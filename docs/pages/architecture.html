@@ -1,0 +1,1864 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Workout Log — ソース依存関係グラフ</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+      :root {
+        --background: #f5f5f7;
+        --foreground: #111827;
+        --card: #ffffff;
+        --card-border: #e5e7eb;
+        --border: #d1d5db;
+        --muted-foreground: #6b7280;
+        --placeholder: #9ca3af;
+        --primary: #2563eb;
+        --primary-foreground: #ffffff;
+        --success: #16a34a;
+        --chart-1: #2563eb;
+        --chart-2: #0d9488;
+        --chart-3: #d97706;
+        --chart-4: #7c3aed;
+        --chart-5: #e11d48;
+        --chart-6: #0284c7;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --background: #0d1117;
+          --foreground: #f3f4f6;
+          --card: #161b22;
+          --card-border: #21262d;
+          --border: #30363d;
+          --muted-foreground: #9ca3af;
+          --placeholder: #6b7280;
+          --primary: #3b82f6;
+          --primary-foreground: #ffffff;
+          --success: #4ade80;
+          --chart-1: #60a5fa;
+          --chart-2: #2dd4bf;
+          --chart-3: #fbbf24;
+          --chart-4: #a78bfa;
+          --chart-5: #fb7185;
+          --chart-6: #38bdf8;
+        }
+      }
+      @keyframes flowDash {
+        to {
+          stroke-dashoffset: -24;
+        }
+      }
+      .edge-animated {
+        stroke-dasharray: 6 6;
+        animation: flowDash 0.9s linear infinite;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .edge-animated {
+          animation: none;
+          stroke-dasharray: none;
+        }
+      }
+      .node-card {
+        transition:
+          opacity 180ms ease,
+          transform 180ms ease;
+        cursor: pointer;
+      }
+      .edge-path {
+        transition:
+          opacity 180ms ease,
+          stroke-width 180ms ease;
+        fill: none;
+        stroke-linecap: round;
+      }
+      .focus-node {
+        transition: opacity 160ms ease;
+        cursor: pointer;
+      }
+      .focus-node:hover rect {
+        stroke-width: 2;
+      }
+    </style>
+  </head>
+  <body
+    class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0 min-h-screen"
+  >
+    <div class="max-w-[1520px] mx-auto px-3 sm:px-5 py-4 space-y-4">
+      <!-- Header -->
+      <header
+        class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-3 border-b border-[var(--border)]"
+      >
+        <div class="space-y-1 min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <h1
+              class="text-lg sm:text-xl font-semibold tracking-tight text-[var(--foreground)]"
+            >
+              Workout Log — ソース依存関係グラフ
+            </h1>
+            <span
+              class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--success)]"
+            >
+              <span class="w-2 h-2 rounded-full bg-[var(--success)]"></span>
+              循環依存 0
+            </span>
+            <a
+              href="../"
+              class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+              >← デモ版</a
+            >
+            <a
+              href="https://github.com/shuuuumai96/workout-log"
+              class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+              >GitHub</a
+            >
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)]">
+            全__FILE_COUNT__ソースファイル・__EDGE_COUNT__本の内部importを静的解析。ノードをクリックまたはホバーして依存方向を探索できます。
+          </p>
+        </div>
+
+        <!-- Summary Stats -->
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <div
+            class="px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] flex items-center gap-2"
+          >
+            <span class="text-[var(--muted-foreground)]">ファイル</span>
+            <span id="stat-files" class="font-mono font-semibold tabular-nums"
+              >__FILE_COUNT__</span
+            >
+          </div>
+          <div
+            class="px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] flex items-center gap-2"
+          >
+            <span class="text-[var(--muted-foreground)]">コード行</span>
+            <span id="stat-lines" class="font-mono font-semibold tabular-nums"
+              >__LINE_COUNT__</span
+            >
+          </div>
+          <div
+            class="px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] flex items-center gap-2"
+          >
+            <span class="text-[var(--muted-foreground)]">依存エッジ</span>
+            <span id="stat-edges" class="font-mono font-semibold tabular-nums"
+              >__EDGE_COUNT__</span
+            >
+          </div>
+          <div
+            class="px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] flex items-center gap-2"
+          >
+            <span class="text-[var(--muted-foreground)]">制約ルール</span>
+            <span class="font-mono font-semibold tabular-nums">20</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- View Tabs & Controls -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div
+          class="inline-flex p-1 rounded-lg bg-[var(--card)] border border-[var(--border)] overflow-x-auto max-w-full"
+          role="tablist"
+        >
+          <button
+            id="tab-layers"
+            role="tab"
+            aria-selected="true"
+            class="px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap bg-[var(--primary)] text-[var(--primary-foreground)]"
+          >
+            アーキテクチャ層
+          </button>
+          <button
+            id="tab-focus"
+            role="tab"
+            aria-selected="false"
+            class="px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+          >
+            ファイルフォーカス探索
+          </button>
+          <button
+            id="tab-rules"
+            role="tab"
+            aria-selected="false"
+            class="px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+          >
+            依存制約ルール (20)
+          </button>
+        </div>
+
+        <!-- Layer view specific controls -->
+        <div
+          id="layer-controls"
+          class="flex flex-wrap items-center gap-3 text-xs"
+        >
+          <label
+            class="inline-flex items-center gap-1.5 cursor-pointer select-none text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+          >
+            <input
+              id="toggle-shared"
+              type="checkbox"
+              checked
+              class="accent-[var(--primary)] rounded"
+            />
+            <span>shared/ への依存線を表示</span>
+          </label>
+          <label
+            class="inline-flex items-center gap-1.5 cursor-pointer select-none text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+          >
+            <input
+              id="toggle-facades"
+              type="checkbox"
+              checked
+              class="accent-[var(--primary)] rounded"
+            />
+            <span>ファサード境界を強調</span>
+          </label>
+          <button
+            id="btn-clear-selection"
+            class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hidden"
+          >
+            選択を解除
+          </button>
+        </div>
+
+        <!-- Focus view specific controls -->
+        <div
+          id="focus-controls"
+          class="hidden flex-wrap items-center gap-2 text-xs w-full sm:w-auto"
+        >
+          <input
+            id="file-search"
+            type="search"
+            placeholder="ファイル名で絞り込み..."
+            class="px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] placeholder-[var(--placeholder)] text-xs w-full sm:w-56 focus:outline-none focus:border-[var(--primary)]"
+          />
+          <select
+            id="group-filter"
+            class="px-2.5 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] text-xs focus:outline-none focus:border-[var(--primary)]"
+          >
+            <option value="all">すべてのモジュール (__FILE_COUNT__)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Main Workspace -->
+      <div
+        id="view-layers"
+        class="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-4 items-start"
+      >
+        <!-- Architecture SVG Canvas -->
+        <section
+          class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3 sm:p-4 overflow-hidden"
+        >
+          <!-- Legend -->
+          <div
+            class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-2 border-b border-[var(--card-border)] text-xs text-[var(--muted-foreground)]"
+          >
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span class="inline-flex items-center gap-1.5">
+                <span
+                  class="w-3 h-0.5 rounded bg-[var(--chart-1)] inline-block"
+                ></span>
+                依存先 (Imports)
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <span
+                  class="w-3 h-0.5 rounded bg-[var(--chart-3)] inline-block"
+                ></span>
+                被依存元 (Imported by)
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <span
+                  class="w-2.5 h-2.5 rounded-sm border border-[var(--chart-2)] inline-block"
+                ></span>
+                ファサード公開境界
+              </span>
+            </div>
+            <span class="text-xs text-[var(--muted-foreground)]"
+              >クリックで固定・再クリックで解除</span
+            >
+          </div>
+
+          <div class="w-full overflow-x-auto">
+            <svg
+              id="arch-svg"
+              viewBox="0 0 1120 730"
+              class="w-full min-w-[760px] h-auto select-none"
+              role="img"
+              aria-label="Workout Log アーキテクチャ依存関係図"
+            >
+              <defs>
+                <marker
+                  id="arrow-default"
+                  viewBox="0 0 10 10"
+                  refX="8"
+                  refY="5"
+                  markerWidth="5"
+                  markerHeight="5"
+                  orient="auto-start-reverse"
+                >
+                  <path
+                    d="M 0 1.5 L 9 5 L 0 8.5 z"
+                    fill="var(--muted-foreground)"
+                    opacity="0.55"
+                  />
+                </marker>
+                <marker
+                  id="arrow-out"
+                  viewBox="0 0 10 10"
+                  refX="8"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--chart-1)" />
+                </marker>
+                <marker
+                  id="arrow-in"
+                  viewBox="0 0 10 10"
+                  refX="8"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--chart-3)" />
+                </marker>
+              </defs>
+              <g id="arch-zones"></g>
+              <g id="arch-edges"></g>
+              <g id="arch-nodes"></g>
+              <g id="arch-edge-labels"></g>
+            </svg>
+          </div>
+        </section>
+
+        <!-- Inspector Sidebar -->
+        <aside
+          id="layer-inspector"
+          class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-4"
+        >
+          <!-- Populated dynamically -->
+        </aside>
+      </div>
+
+      <!-- View 2: File Focus Explorer -->
+      <div
+        id="view-focus"
+        class="hidden grid-cols-1 lg:grid-cols-[270px_1fr_300px] gap-4 items-start"
+      >
+        <!-- File List -->
+        <aside
+          class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3 space-y-2"
+        >
+          <div
+            class="flex items-center justify-between text-xs text-[var(--muted-foreground)] pb-1 border-b border-[var(--card-border)]"
+          >
+            <span>ソースファイル一覧</span>
+            <span id="file-list-count" class="font-mono tabular-nums"
+              >__FILE_COUNT__</span
+            >
+          </div>
+          <div
+            id="file-list"
+            class="max-h-[540px] overflow-y-auto space-y-1 pr-1"
+          ></div>
+        </aside>
+
+        <!-- Focus SVG -->
+        <section
+          class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3 sm:p-4 overflow-hidden"
+        >
+          <div
+            class="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-[var(--card-border)] text-xs text-[var(--muted-foreground)]"
+          >
+            <div class="flex items-center gap-3">
+              <span class="inline-flex items-center gap-1.5">
+                <span
+                  class="w-2.5 h-2.5 rounded-full bg-[var(--chart-3)]"
+                ></span>
+                左: 被依存元 (Imported by)
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <span
+                  class="w-2.5 h-2.5 rounded-full bg-[var(--chart-1)]"
+                ></span>
+                右: 依存先 (Imports)
+              </span>
+            </div>
+            <span>ノードクリックで中心を移動</span>
+          </div>
+          <div class="w-full overflow-x-auto">
+            <svg
+              id="focus-svg"
+              viewBox="0 0 820 560"
+              class="w-full min-w-[600px] h-auto select-none"
+            ></svg>
+          </div>
+        </section>
+
+        <!-- File Inspector -->
+        <aside
+          id="file-inspector"
+          class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-4"
+        ></aside>
+      </div>
+
+      <!-- View 3: Dependency Rules -->
+      <div id="view-rules" class="hidden space-y-4">
+        <div
+          class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="text-sm font-semibold text-[var(--foreground)]">
+                .dependency-cruiser.mjs による機械検証ルール
+              </h2>
+              <p class="text-xs text-[var(--muted-foreground)]">
+                単方向の依存構造とモジュール境界を自動検証しています。ルールをクリックすると対象レイヤーをグラフで表示します。
+              </p>
+            </div>
+            <span
+              class="px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--background)] border border-[var(--border)] text-[var(--success)]"
+            >
+              全20ルール・違反ゼロ
+            </span>
+          </div>
+          <div
+            id="rules-grid"
+            class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"
+          ></div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // === Extracted Source Dependency Dataset (116 files, 428 internal edges) ===
+      const FILES = /*__GENERATED_FILES__*/ [];
+
+      // === Module Metadata & Architecture Layout ===
+      const MODULES = {
+        'frontend/entry': {
+          label: 'main.tsx',
+          sub: 'React 起動',
+          domain: 'frontend',
+          x: 255,
+          y: 58,
+          w: 150,
+          h: 52,
+          color: 'var(--chart-1)',
+          desc: 'Reactアプリの起動・ProviderとRouterの組み立て。features/やcomponents/には直接依存しない。',
+        },
+        'frontend/app': {
+          label: 'app/',
+          sub: '画面構成・ナビ',
+          domain: 'frontend',
+          x: 245,
+          y: 156,
+          w: 170,
+          h: 54,
+          color: 'var(--chart-1)',
+          desc: 'ルーティング、共通ヘッダー、下書き通知、エラー境界、ページ遷移モーションを担当。',
+        },
+        'frontend/features/home': {
+          label: 'home',
+          sub: 'ホーム',
+          domain: 'frontend',
+          x: 36,
+          y: 280,
+          w: 94,
+          h: 58,
+          color: 'var(--chart-4)',
+          desc: 'ホーム画面・今日のサマリー・アクティビティスパークライン。',
+        },
+        'frontend/features/record': {
+          label: 'record',
+          sub: '日別記録',
+          domain: 'frontend',
+          x: 140,
+          y: 280,
+          w: 94,
+          h: 58,
+          color: 'var(--chart-4)',
+          desc: '日別トレーニング記録・セット入力・スワイプ操作・日付移動。最大モジュール。',
+        },
+        'frontend/features/exercises': {
+          label: 'exercises',
+          sub: '種目管理',
+          domain: 'frontend',
+          x: 244,
+          y: 280,
+          w: 94,
+          h: 58,
+          color: 'var(--chart-4)',
+          desc: '種目の選択・新規登録・ライブラリ管理・標準種目カタログ。',
+        },
+        'frontend/features/history': {
+          label: 'history',
+          sub: '履歴・分析',
+          domain: 'frontend',
+          x: 348,
+          y: 280,
+          w: 94,
+          h: 58,
+          color: 'var(--chart-4)',
+          desc: '日付別履歴一覧・ノートブック索引・Rechartsによる推移グラフ。',
+        },
+        'frontend/features/timer': {
+          label: 'timer',
+          sub: 'タイマー',
+          domain: 'frontend',
+          x: 452,
+          y: 280,
+          w: 94,
+          h: 58,
+          color: 'var(--chart-4)',
+          desc: '休憩タイマーの計時・時間編集・Web Push / 音声アラート。',
+        },
+        'frontend/features/settings': {
+          label: 'settings',
+          sub: '設定・移行',
+          domain: 'frontend',
+          x: 556,
+          y: 280,
+          w: 94,
+          h: 58,
+          color: 'var(--chart-4)',
+          desc: 'テーマ切替・JSONエクスポート・インポート＆バックアップ復元。',
+        },
+        'frontend/components': {
+          label: 'components/',
+          sub: '共通UI部品',
+          domain: 'frontend',
+          x: 48,
+          y: 446,
+          w: 170,
+          h: 58,
+          color: 'var(--chart-2)',
+          desc: 'BottomSheet・ItemMenu・PageHeading。Jotai/Routerに依存しない純粋なUI部品。',
+        },
+        'frontend/journal': {
+          label: 'journal/',
+          sub: '状態・自動保存',
+          domain: 'frontend',
+          x: 246,
+          y: 446,
+          w: 186,
+          h: 58,
+          color: 'var(--chart-2)',
+          facade: 'index.ts',
+          desc: 'Jotai状態管理・自動保存・下書き退避・競合検知・ビューキャッシュ。外部からは index.ts 経由のみ公開。',
+        },
+        'frontend/lib': {
+          label: 'lib/',
+          sub: 'HTTP・日付・汎用',
+          domain: 'frontend',
+          x: 460,
+          y: 446,
+          w: 180,
+          h: 58,
+          color: 'var(--chart-2)',
+          facade: 'api.ts',
+          desc: 'HTTPクライアント(api.ts)・日付表示・テーマ・ロガー・スワイプHook。UIフレームワーク非依存。',
+        },
+
+        'backend/entry': {
+          label: 'server / app',
+          sub: 'Fastify 起動',
+          domain: 'backend',
+          x: 810,
+          y: 58,
+          w: 176,
+          h: 52,
+          color: 'var(--chart-5)',
+          desc: 'server.ts / app.ts / openapi.ts / backup.ts。Fastifyサーバー・静的配信・セキュリティヘッダーを組み立てる。',
+        },
+        'backend/routes': {
+          label: 'routes/',
+          sub: 'HTTP API',
+          domain: 'backend',
+          x: 810,
+          y: 156,
+          w: 176,
+          h: 54,
+          color: 'var(--chart-5)',
+          desc: 'TypeBoxによる入力検証・REST API定義・ETag/Gzipキャッシュ。ルート間の横依存は禁止。',
+        },
+        'backend/services': {
+          label: 'services/',
+          sub: '業務ロジック',
+          domain: 'backend',
+          x: 810,
+          y: 280,
+          w: 176,
+          h: 58,
+          color: 'var(--chart-5)',
+          desc: '記録操作・バックアップ変換・分析出力・Web Pushタイマー。DBへは Store 経由でのみアクセス。',
+        },
+        'backend/db': {
+          label: 'db/',
+          sub: 'SQLite / Drizzle',
+          domain: 'backend',
+          x: 702,
+          y: 446,
+          w: 148,
+          h: 58,
+          color: 'var(--chart-2)',
+          facade: 'store.ts',
+          desc: 'SQLiteスキーマ・マイグレーション・クエリ・行単位楽観ロック更新。外部からは store.ts 経由のみ。',
+        },
+        'backend/domain': {
+          label: 'domain/',
+          sub: '整合性検証',
+          domain: 'backend',
+          x: 862,
+          y: 446,
+          w: 112,
+          h: 58,
+          color: 'var(--chart-3)',
+          desc: 'validateState.ts。状態と参照整合性を検証する純粋ドメイン層。インフラ非依存。',
+        },
+        'backend/errors': {
+          label: 'errors / ver',
+          sub: '共通エラー定義',
+          domain: 'backend',
+          x: 986,
+          y: 446,
+          w: 102,
+          h: 58,
+          color: 'var(--chart-3)',
+          desc: 'errors.ts / version.ts。業務エラー型とアプリバージョン情報。',
+        },
+
+        shared: {
+          label: 'shared/',
+          sub: 'TypeBoxスキーマ・ドメイン計算・単位変換・記録判定 (__SHARED_COUNT__ files)',
+          domain: 'shared',
+          x: 160,
+          y: 616,
+          w: 800,
+          h: 66,
+          color: 'var(--chart-6)',
+          desc: 'Frontend と Backend の双方から参照される唯一の共有基盤。上位層への依存を一切持たない純粋モジュール群。',
+        },
+      };
+
+      const RULES = [
+        {
+          name: 'no-circular',
+          cat: '健全性',
+          target: null,
+          desc: 'すべてのソース間で循環依存を禁止する',
+        },
+        {
+          name: 'no-orphans',
+          cat: '健全性',
+          target: null,
+          desc: 'どこからも参照されない孤立モジュールを検出する',
+        },
+        {
+          name: 'no-frontend-to-backend',
+          cat: '境界分離',
+          target: 'frontend/app',
+          desc: 'フロントエンドからバックエンドへの直接依存を禁止',
+        },
+        {
+          name: 'no-backend-to-frontend',
+          cat: '境界分離',
+          target: 'backend/entry',
+          desc: 'バックエンドからフロントエンドへの直接依存を禁止',
+        },
+        {
+          name: 'no-shared-to-app',
+          cat: '境界分離',
+          target: 'shared',
+          desc: 'shared/ から frontend/・backend/ への逆依存を禁止',
+        },
+        {
+          name: 'no-frontend-feature-to-feature',
+          cat: 'Frontend',
+          target: 'frontend/features/record',
+          desc: 'features/<name>/ 間の横方向依存を禁止（共有は lib/components/journal へ）',
+        },
+        {
+          name: 'no-frontend-external-to-journal-internals',
+          cat: 'Frontend',
+          target: 'frontend/journal',
+          desc: 'journal/ 外部からは公開ファサード index.ts 経由のみ許可',
+        },
+        {
+          name: 'no-frontend-external-to-api-internals',
+          cat: 'Frontend',
+          target: 'frontend/lib',
+          desc: 'apiErrors.ts / platformTransport.ts への直接参照を禁止し lib/api.ts に統一',
+        },
+        {
+          name: 'no-frontend-lib-to-upper-layers',
+          cat: 'Frontend',
+          target: 'frontend/lib',
+          desc: 'lib/ から components/journal/features/app/main への逆依存を禁止',
+        },
+        {
+          name: 'no-frontend-lib-to-ui-frameworks',
+          cat: 'Frontend',
+          target: 'frontend/lib',
+          desc: 'lib/ から Konsta / Recharts / React Router への依存を禁止',
+        },
+        {
+          name: 'no-frontend-components-to-upper-layers',
+          cat: 'Frontend',
+          target: 'frontend/components',
+          desc: 'components/ から journal/features/app/main への逆依存を禁止',
+        },
+        {
+          name: 'no-frontend-components-to-router-or-state',
+          cat: 'Frontend',
+          target: 'frontend/components',
+          desc: 'components/ から Jotai / Recharts / Router への直接依存を禁止',
+        },
+        {
+          name: 'no-frontend-journal-to-upper-layers',
+          cat: 'Frontend',
+          target: 'frontend/journal',
+          desc: 'journal/ から components/features/app/main への逆依存を禁止',
+        },
+        {
+          name: 'no-frontend-journal-to-ui-frameworks',
+          cat: 'Frontend',
+          target: 'frontend/journal',
+          desc: 'journal/ から UIライブラリ / グラフ / Router への依存を禁止',
+        },
+        {
+          name: 'no-frontend-features-to-upper-layers',
+          cat: 'Frontend',
+          target: 'frontend/features/home',
+          desc: 'features/ から app/・main.tsx への逆依存を禁止',
+        },
+        {
+          name: 'no-frontend-main-to-features-or-components',
+          cat: 'Frontend',
+          target: 'frontend/entry',
+          desc: 'main.tsx から features/・components/ への直接依存を禁止',
+        },
+        {
+          name: 'no-backend-domain-to-infra',
+          cat: 'Backend',
+          target: 'backend/domain',
+          desc: 'domain/ から db/services/routes/app/server への依存を禁止',
+        },
+        {
+          name: 'no-backend-db-to-upper-layers',
+          cat: 'Backend',
+          target: 'backend/db',
+          desc: 'db/ から services/routes/app 等への逆依存および TypeBox/HTTP依存を禁止',
+        },
+        {
+          name: 'no-backend-services-to-db-internals',
+          cat: 'Backend',
+          target: 'backend/services',
+          desc: 'services/ と routes/ は Store(db/store.ts) 経由のみ許可し ORM 直接依存を禁止',
+        },
+        {
+          name: 'no-backend-route-to-route',
+          cat: 'Backend',
+          target: 'backend/routes',
+          desc: 'ルート定義モジュール間の横方向依存を禁止（共通処理は responses/httpCache へ）',
+        },
+      ];
+
+      // === Derived Indices ===
+      const fileMap = new Map(FILES.map((f) => [f.id, f]));
+      const importedByMap = new Map(FILES.map((f) => [f.id, []]));
+      for (const f of FILES) {
+        for (const target of f.i) {
+          if (importedByMap.has(target)) importedByMap.get(target).push(f.id);
+        }
+      }
+      for (const list of importedByMap.values()) list.sort();
+
+      // Group stats & inter-group edges
+      const groupStats = {};
+      const groupEdges = new Map(); // "from->to" => { from, to, count, pairs: [{fromFile, toFile}] }
+      for (const key of Object.keys(MODULES)) {
+        groupStats[key] = {
+          files: [],
+          lines: 0,
+          external: new Set(),
+          outGroups: new Map(),
+          inGroups: new Map(),
+        };
+      }
+      for (const f of FILES) {
+        const st = groupStats[f.g];
+        if (!st) continue;
+        st.files.push(f);
+        st.lines += f.l;
+        for (const e of f.e) st.external.add(e);
+        for (const imp of f.i) {
+          const tf = fileMap.get(imp);
+          if (!tf || tf.g === f.g) continue;
+          const ek = `${f.g}->${tf.g}`;
+          if (!groupEdges.has(ek))
+            groupEdges.set(ek, { from: f.g, to: tf.g, count: 0, pairs: [] });
+          const edge = groupEdges.get(ek);
+          edge.count++;
+          edge.pairs.push({ fromFile: f.id, toFile: imp });
+          st.outGroups.set(tf.g, (st.outGroups.get(tf.g) || 0) + 1);
+          groupStats[tf.g].inGroups.set(
+            f.g,
+            (groupStats[tf.g].inGroups.get(f.g) || 0) + 1,
+          );
+        }
+      }
+
+      // === State ===
+      let currentTab = 'layers';
+      let selectedModule = null;
+      let hoveredModule = null;
+      let showSharedEdges = true;
+      let showFacades = true;
+      let focusedFile = 'frontend/src/journal/journalAtoms.ts';
+      let fileSearchQuery = '';
+      let fileGroupFilter = 'all';
+
+      // === SVG Helper ===
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+      function el(tag, attrs = {}, text = null) {
+        const node = document.createElementNS(SVG_NS, tag);
+        for (const [k, v] of Object.entries(attrs))
+          node.setAttribute(k, String(v));
+        if (text !== null) node.textContent = text;
+        return node;
+      }
+
+      // === Render Architecture Layer Graph ===
+      function getEdgePath(fromId, toId) {
+        const a = MODULES[fromId];
+        const b = MODULES[toId];
+        const ax = a.x + a.w / 2;
+        const ay = a.y + a.h;
+        const bx = b.x + b.w / 2;
+        const by = b.y;
+
+        // Same row (e.g., journal -> lib, db -> domain, db -> errors)
+        if (Math.abs(a.y - b.y) < 12) {
+          const right = b.x > a.x;
+          const sx = right ? a.x + a.w : a.x;
+          const sy = a.y + a.h * 0.5;
+          const tx = right ? b.x : b.x + b.w;
+          const ty = b.y + b.h * 0.5;
+          const midX = (sx + tx) / 2;
+          const lift = Math.abs(tx - sx) > 150 ? -42 : -18;
+          return {
+            d: `M ${sx} ${sy} Q ${midX} ${sy + lift} ${tx} ${ty}`,
+            lx: midX,
+            ly: sy + lift * 0.55,
+          };
+        }
+
+        // Target is shared (wide bottom bar) - distribute anchor X smoothly
+        if (toId === 'shared') {
+          const clampedBx = Math.max(
+            b.x + 28,
+            Math.min(b.x + b.w - 28, ax * 0.85 + 90),
+          );
+          const dy = by - ay;
+          const c1y = ay + dy * 0.52;
+          const c2y = by - dy * 0.35;
+          return {
+            d: `M ${ax} ${ay} C ${ax} ${c1y}, ${clampedBx} ${c2y}, ${clampedBx} ${by}`,
+            lx: (ax + clampedBx) / 2,
+            ly: (ay + by) / 2,
+          };
+        }
+
+        // Standard top-down cubic bezier
+        const dy = by - ay;
+        const bend = Math.max(36, dy * 0.48);
+        return {
+          d: `M ${ax} ${ay} C ${ax} ${ay + bend}, ${bx} ${by - bend}, ${bx} ${by}`,
+          lx: (ax + bx) / 2,
+          ly: (ay + by) / 2,
+        };
+      }
+
+      function renderArchitecture() {
+        const zonesG = document.getElementById('arch-zones');
+        const edgesG = document.getElementById('arch-edges');
+        const nodesG = document.getElementById('arch-nodes');
+        const labelsG = document.getElementById('arch-edge-labels');
+        zonesG.innerHTML = '';
+        edgesG.innerHTML = '';
+        nodesG.innerHTML = '';
+        labelsG.innerHTML = '';
+
+        // Background Zones
+        const zones = [
+          {
+            x: 18,
+            y: 20,
+            w: 648,
+            h: 520,
+            title: 'FRONTEND (React + Jotai + Konsta UI)',
+            color: 'var(--chart-1)',
+          },
+          {
+            x: 686,
+            y: 20,
+            w: 416,
+            h: 520,
+            title: 'BACKEND (Bun + Fastify + SQLite / Drizzle)',
+            color: 'var(--chart-5)',
+          },
+          {
+            x: 18,
+            y: 582,
+            w: 1084,
+            h: 124,
+            title: 'SHARED (Pure TypeScript + TypeBox Schemas)',
+            color: 'var(--chart-6)',
+          },
+        ];
+        for (const z of zones) {
+          zonesG.appendChild(
+            el('rect', {
+              x: z.x,
+              y: z.y,
+              width: z.w,
+              height: z.h,
+              rx: 14,
+              fill: 'var(--background)',
+              'fill-opacity': '0.55',
+              stroke: 'var(--border)',
+              'stroke-width': 1,
+            }),
+          );
+          zonesG.appendChild(
+            el(
+              'text',
+              {
+                x: z.x + 14,
+                y: z.y + 20,
+                fill: 'var(--muted-foreground)',
+                'font-size': 12,
+                'font-weight': 600,
+                'letter-spacing': '0.04em',
+              },
+              z.title,
+            ),
+          );
+        }
+
+        // Features Sub-container (No horizontal deps)
+        zonesG.appendChild(
+          el('rect', {
+            x: 28,
+            y: 254,
+            width: 630,
+            height: 100,
+            rx: 10,
+            fill: 'none',
+            stroke: 'var(--border)',
+            'stroke-dasharray': '4 4',
+            'stroke-width': 1,
+          }),
+        );
+        zonesG.appendChild(
+          el(
+            'text',
+            {
+              x: 38,
+              y: 271,
+              fill: 'var(--muted-foreground)',
+              'font-size': 12,
+            },
+            'features/ — 横方向依存禁止（独立した6機能）',
+          ),
+        );
+
+        // Vertical boundary wall between Frontend and Backend
+        zonesG.appendChild(
+          el('line', {
+            x1: 676,
+            y1: 30,
+            x2: 676,
+            y2: 536,
+            stroke: 'var(--error)',
+            'stroke-opacity': '0.35',
+            'stroke-dasharray': '5 5',
+            'stroke-width': 1.5,
+          }),
+        );
+
+        const activeId = hoveredModule || selectedModule;
+        const connectedOut = new Set();
+        const connectedIn = new Set();
+        if (activeId) {
+          for (const e of groupEdges.values()) {
+            if (!showSharedEdges && e.to === 'shared' && activeId !== 'shared')
+              continue;
+            if (e.from === activeId) connectedOut.add(e.to);
+            if (e.to === activeId) connectedIn.add(e.from);
+          }
+        }
+
+        // Draw Edges
+        for (const e of groupEdges.values()) {
+          if (!showSharedEdges && e.to === 'shared' && activeId !== 'shared')
+            continue;
+          const { d, lx, ly } = getEdgePath(e.from, e.to);
+          const isOut = activeId && e.from === activeId;
+          const isIn = activeId && e.to === activeId;
+          const dimmed = activeId && !isOut && !isIn;
+
+          const baseWidth = Math.min(4.2, 1.1 + Math.log2(e.count + 1) * 0.72);
+          let stroke = 'var(--muted-foreground)';
+          let opacity = e.to === 'shared' ? 0.16 : 0.28;
+          let marker = 'url(#arrow-default)';
+          let cls = 'edge-path';
+
+          if (isOut) {
+            stroke = 'var(--chart-1)';
+            opacity = 0.95;
+            marker = 'url(#arrow-out)';
+            cls += ' edge-animated';
+          } else if (isIn) {
+            stroke = 'var(--chart-3)';
+            opacity = 0.95;
+            marker = 'url(#arrow-in)';
+            cls += ' edge-animated';
+          } else if (dimmed) {
+            opacity = 0.06;
+          }
+
+          edgesG.appendChild(
+            el('path', {
+              d,
+              class: cls,
+              stroke,
+              'stroke-width':
+                isOut || isIn ? Math.max(2.2, baseWidth + 0.6) : baseWidth,
+              opacity,
+              'marker-end': marker,
+            }),
+          );
+
+          if (isOut || isIn) {
+            const pillW = e.count >= 10 ? 28 : 22;
+            labelsG.appendChild(
+              el('rect', {
+                x: lx - pillW / 2,
+                y: ly - 10,
+                width: pillW,
+                height: 18,
+                rx: 9,
+                fill: 'var(--card)',
+                stroke: isOut ? 'var(--chart-1)' : 'var(--chart-3)',
+                'stroke-width': 1.2,
+              }),
+            );
+            labelsG.appendChild(
+              el(
+                'text',
+                {
+                  x: lx,
+                  y: ly + 3,
+                  'text-anchor': 'middle',
+                  fill: 'var(--foreground)',
+                  'font-size': 12,
+                  'font-weight': 600,
+                },
+                String(e.count),
+              ),
+            );
+          }
+        }
+
+        // Draw Nodes
+        for (const [id, m] of Object.entries(MODULES)) {
+          const st = groupStats[id];
+          const isActive = activeId === id;
+          const isSelected = selectedModule === id;
+          const isOutTarget = connectedOut.has(id);
+          const isInSource = connectedIn.has(id);
+          const dimmed = activeId && !isActive && !isOutTarget && !isInSource;
+
+          const g = el('g', {
+            class: 'node-card',
+            opacity: dimmed ? 0.25 : 1,
+            tabindex: 0,
+            role: 'button',
+            'aria-label': `${m.label} (${st.files.length} files)`,
+          });
+
+          let strokeColor = 'var(--border)';
+          let strokeWidth = 1.2;
+          if (isActive || isSelected) {
+            strokeColor = 'var(--primary)';
+            strokeWidth = 2.4;
+          } else if (isOutTarget) {
+            strokeColor = 'var(--chart-1)';
+            strokeWidth = 2;
+          } else if (isInSource) {
+            strokeColor = 'var(--chart-3)';
+            strokeWidth = 2;
+          } else if (showFacades && m.facade) {
+            strokeColor = 'var(--chart-2)';
+            strokeWidth = 1.8;
+          }
+
+          // Card background
+          g.appendChild(
+            el('rect', {
+              x: m.x,
+              y: m.y,
+              width: m.w,
+              height: m.h,
+              rx: 10,
+              fill: 'var(--card)',
+              stroke: strokeColor,
+              'stroke-width': strokeWidth,
+            }),
+          );
+
+          // Accent top/left bar
+          g.appendChild(
+            el('rect', {
+              x: m.x + 1,
+              y: m.y + 1,
+              width: m.w - 2,
+              height: 4,
+              rx: 2,
+              fill: m.color,
+              opacity: isActive ? 1 : 0.8,
+            }),
+          );
+
+          // Title
+          const centerX = m.x + m.w / 2;
+          g.appendChild(
+            el(
+              'text',
+              {
+                x: centerX,
+                y: m.y + 24,
+                'text-anchor': 'middle',
+                fill: 'var(--foreground)',
+                'font-size': 13,
+                'font-weight': 600,
+              },
+              m.label,
+            ),
+          );
+
+          // Subtitle or count
+          const subText =
+            m.domain === 'shared' ? m.sub : `${m.sub} · ${st.files.length}f`;
+          g.appendChild(
+            el(
+              'text',
+              {
+                x: centerX,
+                y: m.y + 42,
+                'text-anchor': 'middle',
+                fill: 'var(--muted-foreground)',
+                'font-size': 12,
+              },
+              subText,
+            ),
+          );
+
+          // Facade badge
+          if (showFacades && m.facade) {
+            const badgeText = `🔒 ${m.facade}`;
+            const bw = badgeText.length * 7.2 + 12;
+            g.appendChild(
+              el('rect', {
+                x: m.x + m.w - bw - 6,
+                y: m.y - 10,
+                width: bw,
+                height: 18,
+                rx: 9,
+                fill: 'var(--card)',
+                stroke: 'var(--chart-2)',
+                'stroke-width': 1.2,
+              }),
+            );
+            g.appendChild(
+              el(
+                'text',
+                {
+                  x: m.x + m.w - bw / 2 - 6,
+                  y: m.y + 3,
+                  'text-anchor': 'middle',
+                  fill: 'var(--foreground)',
+                  'font-size': 12,
+                },
+                badgeText,
+              ),
+            );
+          }
+
+          g.addEventListener('mouseenter', () => {
+            hoveredModule = id;
+            renderArchitecture();
+            renderLayerInspector(id);
+          });
+          g.addEventListener('mouseleave', () => {
+            hoveredModule = null;
+            renderArchitecture();
+            renderLayerInspector(selectedModule);
+          });
+          g.addEventListener('click', () => {
+            selectedModule = selectedModule === id ? null : id;
+            document
+              .getElementById('btn-clear-selection')
+              .classList.toggle('hidden', !selectedModule);
+            renderArchitecture();
+            renderLayerInspector(selectedModule);
+          });
+          g.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+              ev.preventDefault();
+              selectedModule = selectedModule === id ? null : id;
+              document
+                .getElementById('btn-clear-selection')
+                .classList.toggle('hidden', !selectedModule);
+              renderArchitecture();
+              renderLayerInspector(selectedModule);
+            }
+          });
+
+          nodesG.appendChild(g);
+        }
+      }
+
+      // === Layer Inspector ===
+      function renderLayerInspector(modId) {
+        const box = document.getElementById('layer-inspector');
+        if (!modId) {
+          box.innerHTML = `
+          <div class="space-y-3">
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">アーキテクチャ概要</h2>
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+              左の図のモジュールにホバーまたはクリックすると、ファイル一覧・外部ライブラリ・依存元／依存先の詳細が表示されます。
+            </p>
+            <div class="space-y-2 pt-2 border-t border-[var(--card-border)] text-xs">
+              <div class="font-medium text-[var(--foreground)]">設計上のハイライト</div>
+              <ul class="space-y-2 text-[var(--muted-foreground)] list-disc pl-4">
+                <li><strong class="text-[var(--foreground)]">完全な一方向DAG</strong>：全__FILE_COUNT__ファイルで循環依存ゼロ。</li>
+                <li><strong class="text-[var(--foreground)]">厳格なファサード境界</strong>：<code class="text-[var(--code-foreground)]">journal/index.ts</code>、<code class="text-[var(--code-foreground)]">db/store.ts</code>、<code class="text-[var(--code-foreground)]">lib/api.ts</code> 経由に集約。</li>
+                <li><strong class="text-[var(--foreground)]">機能間の独立性</strong>：6つの <code class="text-[var(--code-foreground)]">features/*</code> 間に横方向依存なし。</li>
+                <li><strong class="text-[var(--foreground)]">共有コア</strong>：<code class="text-[var(--code-foreground)]">shared/</code> がスキーマと業務計算の唯一の正本。</li>
+              </ul>
+            </div>
+            <div class="pt-2 border-t border-[var(--card-border)] space-y-2">
+              <div class="text-xs font-medium text-[var(--foreground)]">コード量トップモジュール</div>
+              <div class="space-y-1.5">
+                ${Object.entries(groupStats)
+                  .sort((a, b) => b[1].lines - a[1].lines)
+                  .slice(0, 6)
+                  .map(([k, st]) => {
+                    const pct = Math.round((st.lines / 3500) * 100);
+                    return `
+                      <button data-pick-mod="${k}" class="w-full text-left group space-y-1 p-1.5 rounded-lg hover:bg-[var(--background)] transition-colors">
+                        <div class="flex justify-between text-xs">
+                          <span class="font-mono text-[var(--foreground)] group-hover:text-[var(--primary)]">${k}</span>
+                          <span class="font-mono tabular-nums text-[var(--muted-foreground)]">${st.lines.toLocaleString()} 行 (${st.files.length}f)</span>
+                        </div>
+                        <div class="h-1.5 rounded-full bg-[var(--background)] overflow-hidden">
+                          <div class="h-full rounded-full" style="width:${Math.min(100, pct)}%; background:${MODULES[k].color}"></div>
+                        </div>
+                      </button>
+                    `;
+                  })
+                  .join('')}
+              </div>
+            </div>
+          </div>
+        `;
+          box.querySelectorAll('[data-pick-mod]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              selectedModule = btn.getAttribute('data-pick-mod');
+              document
+                .getElementById('btn-clear-selection')
+                .classList.remove('hidden');
+              renderArchitecture();
+              renderLayerInspector(selectedModule);
+            });
+          });
+          return;
+        }
+
+        const m = MODULES[modId];
+        const st = groupStats[modId];
+        const outList = [...st.outGroups.entries()].sort((a, b) => b[1] - a[1]);
+        const inList = [...st.inGroups.entries()].sort((a, b) => b[1] - a[1]);
+        const sortedFiles = [...st.files].sort((a, b) => b.l - a.l);
+
+        box.innerHTML = `
+        <div class="space-y-4">
+          <div class="space-y-1 pb-3 border-b border-[var(--card-border)]">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono text-sm font-semibold text-[var(--foreground)]">${modId}</span>
+              ${m.facade ? `<span class="px-2 py-0.5 rounded-full text-xs border border-[var(--chart-2)] text-[var(--foreground)]">🔒 ${m.facade}</span>` : ''}
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${m.desc}</p>
+            <div class="flex gap-3 pt-1 text-xs font-mono tabular-nums text-[var(--muted-foreground)]">
+              <span>${st.files.length} ファイル</span>
+              <span>${st.lines.toLocaleString()} 行</span>
+            </div>
+          </div>
+
+          <!-- Outgoing -->
+          <div class="space-y-1.5">
+            <div class="text-xs font-semibold flex items-center gap-1.5 text-[var(--foreground)]">
+              <span class="w-2 h-2 rounded-full bg-[var(--chart-1)]"></span>
+              依存先 (${outList.length} モジュール)
+            </div>
+            ${
+              outList.length === 0
+                ? '<div class="text-xs text-[var(--muted-foreground)]">他モジュールへの依存なし</div>'
+                : `<div class="flex flex-wrap gap-1.5">
+                  ${outList
+                    .map(
+                      ([g, c]) => `
+                    <button data-jump-mod="${g}" class="px-2 py-1 rounded-md text-xs font-mono bg-[var(--background)] border border-[var(--border)] hover:border-[var(--chart-1)] transition-colors">
+                      ${MODULES[g].label} <span class="text-[var(--muted-foreground)]">(${c})</span>
+                    </button>
+                  `,
+                    )
+                    .join('')}
+                </div>`
+            }
+          </div>
+
+          <!-- Incoming -->
+          <div class="space-y-1.5">
+            <div class="text-xs font-semibold flex items-center gap-1.5 text-[var(--foreground)]">
+              <span class="w-2 h-2 rounded-full bg-[var(--chart-3)]"></span>
+              被依存元 (${inList.length} モジュール)
+            </div>
+            ${
+              inList.length === 0
+                ? '<div class="text-xs text-[var(--muted-foreground)]">エントリポイント（上位からの参照なし）</div>'
+                : `<div class="flex flex-wrap gap-1.5">
+                  ${inList
+                    .map(
+                      ([g, c]) => `
+                    <button data-jump-mod="${g}" class="px-2 py-1 rounded-md text-xs font-mono bg-[var(--background)] border border-[var(--border)] hover:border-[var(--chart-3)] transition-colors">
+                      ${MODULES[g].label} <span class="text-[var(--muted-foreground)]">(${c})</span>
+                    </button>
+                  `,
+                    )
+                    .join('')}
+                </div>`
+            }
+          </div>
+
+          <!-- External packages -->
+          ${
+            st.external.size > 0
+              ? `
+            <div class="space-y-1.5">
+              <div class="text-xs font-semibold text-[var(--foreground)]">外部パッケージ</div>
+              <div class="flex flex-wrap gap-1">
+                ${[...st.external]
+                  .sort()
+                  .map(
+                    (pkg) => `
+                  <span class="px-2 py-0.5 rounded text-xs font-mono bg-[var(--background)] text-[var(--muted-foreground)] border border-[var(--card-border)]">${pkg}</span>
+                `,
+                  )
+                  .join('')}
+              </div>
+            </div>
+          `
+              : ''
+          }
+
+          <!-- Files in module -->
+          <div class="space-y-1.5 pt-2 border-t border-[var(--card-border)]">
+            <div class="text-xs font-semibold text-[var(--foreground)]">含まれるファイル（クリックで詳細探索）</div>
+            <div class="max-h-56 overflow-y-auto space-y-1 pr-1">
+              ${sortedFiles
+                .map(
+                  (f) => `
+                <button data-open-file="${f.id}" class="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md text-xs hover:bg-[var(--background)] transition-colors text-left">
+                  <span class="font-mono truncate text-[var(--foreground)]">${f.id.split('/').pop()}</span>
+                  <span class="font-mono tabular-nums text-[var(--muted-foreground)] shrink-0">${f.l}L</span>
+                </button>
+              `,
+                )
+                .join('')}
+            </div>
+          </div>
+        </div>
+      `;
+
+        box.querySelectorAll('[data-jump-mod]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            selectedModule = btn.getAttribute('data-jump-mod');
+            document
+              .getElementById('btn-clear-selection')
+              .classList.remove('hidden');
+            renderArchitecture();
+            renderLayerInspector(selectedModule);
+          });
+        });
+        box.querySelectorAll('[data-open-file]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            focusedFile = btn.getAttribute('data-open-file');
+            switchTab('focus');
+          });
+        });
+      }
+
+      // === View 2: File Focus Explorer ===
+      function populateGroupFilter() {
+        const sel = document.getElementById('group-filter');
+        for (const [g, st] of Object.entries(groupStats)) {
+          const opt = document.createElement('option');
+          opt.value = g;
+          opt.textContent = `${g} (${st.files.length})`;
+          sel.appendChild(opt);
+        }
+      }
+
+      function renderFileList() {
+        const listEl = document.getElementById('file-list');
+        const q = fileSearchQuery.trim().toLowerCase();
+        const filtered = FILES.filter((f) => {
+          if (fileGroupFilter !== 'all' && f.g !== fileGroupFilter)
+            return false;
+          if (q && !f.id.toLowerCase().includes(q)) return false;
+          return true;
+        });
+        document.getElementById('file-list-count').textContent = String(
+          filtered.length,
+        );
+        listEl.innerHTML = filtered
+          .map((f) => {
+            const active = f.id === focusedFile;
+            const shortName = f.id.split('/').pop();
+            return `
+          <button data-select-file="${f.id}"
+            class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between gap-2 ${active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-medium' : 'hover:bg-[var(--background)] text-[var(--foreground)]'}">
+            <div class="min-w-0">
+              <div class="font-mono truncate">${shortName}</div>
+              <div class="truncate ${active ? 'opacity-80' : 'text-[var(--muted-foreground)]'}">${f.g}</div>
+            </div>
+            <span class="font-mono tabular-nums shrink-0 ${active ? 'opacity-90' : 'text-[var(--muted-foreground)]'}">${f.l}L</span>
+          </button>
+        `;
+          })
+          .join('');
+
+        listEl.querySelectorAll('[data-select-file]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            focusedFile = btn.getAttribute('data-select-file');
+            renderFileList();
+            renderFocusGraph();
+            renderFileInspector();
+          });
+        });
+      }
+
+      function renderFocusGraph() {
+        const svg = document.getElementById('focus-svg');
+        svg.innerHTML = '';
+        const f = fileMap.get(focusedFile);
+        if (!f) return;
+
+        const incoming = importedByMap.get(f.id) || [];
+        const outgoing = f.i || [];
+
+        const maxSide = Math.max(incoming.length, outgoing.length, 1);
+        const rowH = 34;
+        const svgH = Math.max(460, maxSide * rowH + 80);
+        svg.setAttribute('viewBox', `0 0 820 ${svgH}`);
+
+        const centerX = 410;
+        const centerY = svgH / 2;
+        const centerW = 220;
+        const centerH = 68;
+
+        // Helper to render side column
+        function renderColumn(list, isLeft) {
+          const colW = 220;
+          const colX = isLeft ? 20 : 820 - 20 - colW;
+          const totalH = list.length * rowH;
+          const startY = (svgH - totalH) / 2;
+
+          if (list.length === 0) {
+            svg.appendChild(
+              el(
+                'text',
+                {
+                  x: colX + colW / 2,
+                  y: centerY + 4,
+                  'text-anchor': 'middle',
+                  fill: 'var(--muted-foreground)',
+                  'font-size': 12,
+                },
+                isLeft ? '被依存元なし (Entry)' : '内部依存なし (Leaf)',
+              ),
+            );
+            return;
+          }
+
+          list.forEach((targetId, idx) => {
+            const tf = fileMap.get(targetId);
+            const y = startY + idx * rowH + 2;
+            const h = 28;
+            const midY = y + h / 2;
+
+            // Bezier curve
+            const sx = isLeft ? colX + colW : centerX + centerW / 2;
+            const sy = isLeft ? midY : centerY;
+            const tx = isLeft ? centerX - centerW / 2 : colX;
+            const ty = isLeft ? centerY : midY;
+            const dx = Math.abs(tx - sx) * 0.5;
+            const color = isLeft ? 'var(--chart-3)' : 'var(--chart-1)';
+
+            svg.appendChild(
+              el('path', {
+                d: `M ${sx} ${sy} C ${sx + dx} ${sy}, ${tx - dx} ${ty}, ${tx} ${ty}`,
+                fill: 'none',
+                stroke: color,
+                'stroke-width': 1.8,
+                'stroke-opacity': 0.7,
+              }),
+            );
+
+            // Node box
+            const g = el('g', { class: 'focus-node' });
+            g.appendChild(
+              el('rect', {
+                x: colX,
+                y,
+                width: colW,
+                height: h,
+                rx: 7,
+                fill: 'var(--background)',
+                stroke: color,
+                'stroke-width': 1.2,
+              }),
+            );
+
+            const fileName = targetId.split('/').pop();
+            const label =
+              fileName.length > 24 ? fileName.slice(0, 22) + '…' : fileName;
+            g.appendChild(
+              el(
+                'text',
+                {
+                  x: colX + 10,
+                  y: y + 18,
+                  fill: 'var(--foreground)',
+                  'font-size': 12,
+                  'font-family': 'ui-monospace, monospace',
+                },
+                label,
+              ),
+            );
+
+            // Group indicator dot
+            g.appendChild(
+              el('circle', {
+                cx: colX + colW - 12,
+                cy: midY,
+                r: 4,
+                fill: MODULES[tf?.g]?.color || 'var(--muted-foreground)',
+              }),
+            );
+
+            g.addEventListener('click', () => {
+              focusedFile = targetId;
+              renderFileList();
+              renderFocusGraph();
+              renderFileInspector();
+            });
+
+            svg.appendChild(g);
+          });
+        }
+
+        renderColumn(incoming, true);
+        renderColumn(outgoing, false);
+
+        // Center Focused Node
+        const cg = el('g');
+        cg.appendChild(
+          el('rect', {
+            x: centerX - centerW / 2,
+            y: centerY - centerH / 2,
+            width: centerW,
+            height: centerH,
+            rx: 12,
+            fill: 'var(--card)',
+            stroke: 'var(--primary)',
+            'stroke-width': 2.5,
+          }),
+        );
+        cg.appendChild(
+          el('rect', {
+            x: centerX - centerW / 2 + 1,
+            y: centerY - centerH / 2 + 1,
+            width: centerW - 2,
+            height: 5,
+            rx: 2,
+            fill: MODULES[f.g]?.color || 'var(--primary)',
+          }),
+        );
+        const fname = f.id.split('/').pop();
+        cg.appendChild(
+          el(
+            'text',
+            {
+              x: centerX,
+              y: centerY - 2,
+              'text-anchor': 'middle',
+              fill: 'var(--foreground)',
+              'font-size': 13,
+              'font-weight': 700,
+              'font-family': 'ui-monospace, monospace',
+            },
+            fname.length > 24 ? fname.slice(0, 22) + '…' : fname,
+          ),
+        );
+        cg.appendChild(
+          el(
+            'text',
+            {
+              x: centerX,
+              y: centerY + 18,
+              'text-anchor': 'middle',
+              fill: 'var(--muted-foreground)',
+              'font-size': 12,
+            },
+            `${f.g} · ${f.l}行`,
+          ),
+        );
+        svg.appendChild(cg);
+      }
+
+      function renderFileInspector() {
+        const box = document.getElementById('file-inspector');
+        const f = fileMap.get(focusedFile);
+        if (!f) return;
+        const incoming = importedByMap.get(f.id) || [];
+
+        box.innerHTML = `
+        <div class="space-y-4">
+          <div class="space-y-1 pb-3 border-b border-[var(--card-border)]">
+            <div class="font-mono text-xs font-semibold break-all text-[var(--foreground)]">${f.id}</div>
+            <div class="flex flex-wrap gap-2 pt-1 text-xs text-[var(--muted-foreground)]">
+              <span class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)]">${f.g}</span>
+              <span class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono tabular-nums">${f.l} 行</span>
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="text-xs font-semibold flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-[var(--chart-1)]"></span>
+              依存先 (${f.i.length})
+            </div>
+            ${
+              f.i.length === 0
+                ? '<div class="text-xs text-[var(--muted-foreground)]">なし</div>'
+                : `
+              <div class="max-h-40 overflow-y-auto space-y-1">
+                ${f.i
+                  .map(
+                    (id) => `
+                  <button data-focus="${id}" class="w-full text-left px-2 py-1 rounded text-xs font-mono truncate hover:bg-[var(--background)] text-[var(--foreground)]">
+                    ${id}
+                  </button>
+                `,
+                  )
+                  .join('')}
+              </div>
+            `
+            }
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="text-xs font-semibold flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-[var(--chart-3)]"></span>
+              被依存元 (${incoming.length})
+            </div>
+            ${
+              incoming.length === 0
+                ? '<div class="text-xs text-[var(--muted-foreground)]">なし</div>'
+                : `
+              <div class="max-h-40 overflow-y-auto space-y-1">
+                ${incoming
+                  .map(
+                    (id) => `
+                  <button data-focus="${id}" class="w-full text-left px-2 py-1 rounded text-xs font-mono truncate hover:bg-[var(--background)] text-[var(--foreground)]">
+                    ${id}
+                  </button>
+                `,
+                  )
+                  .join('')}
+              </div>
+            `
+            }
+          </div>
+
+          ${
+            f.e.length > 0
+              ? `
+            <div class="space-y-1.5 pt-2 border-t border-[var(--card-border)]">
+              <div class="text-xs font-semibold">外部パッケージ (${f.e.length})</div>
+              <div class="flex flex-wrap gap-1">
+                ${f.e.map((pkg) => `<span class="px-2 py-0.5 rounded text-xs font-mono bg-[var(--background)] border border-[var(--card-border)] text-[var(--muted-foreground)]">${pkg}</span>`).join('')}
+              </div>
+            </div>
+          `
+              : ''
+          }
+        </div>
+      `;
+
+        box.querySelectorAll('[data-focus]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            focusedFile = btn.getAttribute('data-focus');
+            renderFileList();
+            renderFocusGraph();
+            renderFileInspector();
+          });
+        });
+      }
+
+      // === View 3: Rules ===
+      function renderRules() {
+        const grid = document.getElementById('rules-grid');
+        grid.innerHTML = RULES.map(
+          (r) => `
+        <button data-rule-target="${r.target || ''}"
+          class="text-left p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] transition-colors space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="px-2 py-0.5 rounded text-xs font-medium bg-[var(--card)] border border-[var(--card-border)] text-[var(--muted-foreground)]">${r.cat}</span>
+            <span class="text-xs text-[var(--success)] font-medium">PASS</span>
+          </div>
+          <div class="font-mono text-xs font-semibold text-[var(--foreground)] break-all">${r.name}</div>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${r.desc}</p>
+        </button>
+      `,
+        ).join('');
+
+        grid.querySelectorAll('[data-rule-target]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const t = btn.getAttribute('data-rule-target');
+            if (t) {
+              selectedModule = t;
+              document
+                .getElementById('btn-clear-selection')
+                .classList.remove('hidden');
+            }
+            switchTab('layers');
+          });
+        });
+      }
+
+      // === Tab Switching ===
+      function switchTab(tab) {
+        currentTab = tab;
+        const tabs = ['layers', 'focus', 'rules'];
+        for (const t of tabs) {
+          const btn = document.getElementById(`tab-${t}`);
+          const view = document.getElementById(`view-${t}`);
+          const active = t === tab;
+          btn.setAttribute('aria-selected', String(active));
+          btn.className = active
+            ? 'px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap bg-[var(--primary)] text-[var(--primary-foreground)]'
+            : 'px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
+          if (t === 'rules') {
+            view.classList.toggle('hidden', !active);
+          } else {
+            view.classList.toggle('hidden', !active);
+            view.classList.toggle('grid', active);
+          }
+        }
+        document
+          .getElementById('layer-controls')
+          .classList.toggle('hidden', tab !== 'layers');
+        document
+          .getElementById('layer-controls')
+          .classList.toggle('flex', tab === 'layers');
+        document
+          .getElementById('focus-controls')
+          .classList.toggle('hidden', tab !== 'focus');
+        document
+          .getElementById('focus-controls')
+          .classList.toggle('flex', tab === 'focus');
+
+        if (tab === 'layers') {
+          renderArchitecture();
+          renderLayerInspector(selectedModule);
+        } else if (tab === 'focus') {
+          renderFileList();
+          renderFocusGraph();
+          renderFileInspector();
+        }
+      }
+
+      // === Event Wiring ===
+      document
+        .getElementById('tab-layers')
+        .addEventListener('click', () => switchTab('layers'));
+      document
+        .getElementById('tab-focus')
+        .addEventListener('click', () => switchTab('focus'));
+      document
+        .getElementById('tab-rules')
+        .addEventListener('click', () => switchTab('rules'));
+
+      document
+        .getElementById('toggle-shared')
+        .addEventListener('change', (e) => {
+          showSharedEdges = e.target.checked;
+          renderArchitecture();
+        });
+      document
+        .getElementById('toggle-facades')
+        .addEventListener('change', (e) => {
+          showFacades = e.target.checked;
+          renderArchitecture();
+        });
+      document
+        .getElementById('btn-clear-selection')
+        .addEventListener('click', () => {
+          selectedModule = null;
+          document
+            .getElementById('btn-clear-selection')
+            .classList.add('hidden');
+          renderArchitecture();
+          renderLayerInspector(null);
+        });
+      document.getElementById('file-search').addEventListener('input', (e) => {
+        fileSearchQuery = e.target.value;
+        renderFileList();
+      });
+      document
+        .getElementById('group-filter')
+        .addEventListener('change', (e) => {
+          fileGroupFilter = e.target.value;
+          renderFileList();
+        });
+
+      window.addEventListener('themechange', () => {
+        if (currentTab === 'layers') renderArchitecture();
+        if (currentTab === 'focus') renderFocusGraph();
+      });
+
+      // === Init ===
+      populateGroupFilter();
+      renderRules();
+      renderArchitecture();
+      renderLayerInspector(null);
+    </script>
+  </body>
+</html>

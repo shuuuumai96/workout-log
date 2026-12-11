@@ -93,7 +93,7 @@ Dockerでは `docker compose exec workout-log bun run backup` で `/app/data/bac
 
 ## 推奨構成と本番配置
 
-スマートフォンや複数の PC から安全に利用するため、**自宅サーバー／PC（Docker Compose）＋ Tailscale Serve** の構成を推奨します。
+スマートフォンや複数の PC から安全に利用するため、**外部から閉ざされたサーバー（自宅PC・VPS・クラウド等）＋ Docker Compose ＋ Tailscale Serve** の構成を推奨します。
 
 ```mermaid
 flowchart LR

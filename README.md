@@ -12,6 +12,7 @@
   <a href="https://github.com/shuuuumai96/workout-log/actions/workflows/deploy-pages.yml"><img src="https://github.com/shuuuumai96/workout-log/actions/workflows/deploy-pages.yml/badge.svg" alt="Deploy GitHub Pages Demo" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" alt="License: AGPL-3.0" /></a>
   <a href="https://shuuuumai96.github.io/workout-log/"><img src="https://img.shields.io/badge/Demo-GitHub%20Pages-2ea44f?logo=githubpages&logoColor=white" alt="Demo on GitHub Pages" /></a>
+  <a href="https://shuuuumai96.github.io/workout-log/architecture/"><img src="https://img.shields.io/badge/Architecture-Dependency%20Graph-7c3aed" alt="Architecture Dependency Graph" /></a>
   <a href="https://open.vscode.dev/shuuuumai96/workout-log"><img src="https://img.shields.io/static/v1?logo=visualstudiocode&amp;label=&amp;message=Open%20in%20Visual%20Studio%20Code&amp;labelColor=2c2c32&amp;color=007acc&amp;logoColor=007acc" alt="Open in Visual Studio Code" /></a>
 </p>
 
@@ -26,6 +27,7 @@
 筋トレの重量と回数、有酸素運動の時間と距離を残す、個人用のトレーニング記録アプリです。前回の値を見ながら入力し、日別の履歴で振り返れます。自分のPCやサーバーで動かして使います。
 
 **[デモ版を試す（GitHub Pages）](https://shuuuumai96.github.io/workout-log/)** — インストール不要。サンプルデータ入りで、入力内容はブラウザ内にのみ保存されます。
+**[ソース依存関係グラフを見る](https://shuuuumai96.github.io/workout-log/architecture/)** — フロントエンド・バックエンド・共有層のモジュール構成と依存制約をブラウザで探索できます。
 
 ## まずはPCで使ってみる
 
@@ -45,35 +47,6 @@ bun run start
 
 Bunをホストに入れずに使う場合は、[Dockerでの起動手順](docs/development.md#推奨構成と本番配置)も利用できます。コードを編集する場合は、[開発用のDocker Compose手順](docs/development.md#docker-composeで起動)を参照してください。
 
-## 推奨構成
-
-自宅のサーバーや常時起動PCでアプリを動かし、スマートフォンや別のPCからは **Tailscale（Tailnet）経由の HTTPS** で接続する構成を推奨しています。
-
-```mermaid
-flowchart LR
-  subgraph Devices["利用端末"]
-    Phone["スマートフォン<br/>PWA / ホーム画面追加"]
-    PC["PC ブラウザー"]
-  end
-
-  TS["Tailscale Serve<br/>HTTPS 終端・端末制限"]
-
-  subgraph Host["自宅サーバー / PC"]
-    App["Workout Log<br/>127.0.0.1:3000"]
-    DB[("SQLite<br/>workout.db")]
-  end
-
-  Phone & PC -- "HTTPS（Tailnet内のみ）" --> TS
-  TS -- "http://127.0.0.1:3000" --> App
-  App <--> DB
-```
-
-- **外部へ直接公開しない**: アプリはホストの `127.0.0.1:3000` でのみ待ち受け、インターネットには公開しません（Tailscale Funnel からのアクセスもサーバー側で拒否します）。
-- **HTTPS と端末制限を Tailscale に任せる**: Tailscale Serve で HTTPS を終端することで、PWA のホーム画面追加や休憩タイマーの Web Push 通知が利用でき、Tailnet のアクセス制御で自分の端末だけに限定できます。
-- **複数端末で同じ記録を扱う**: データはサーバーの SQLite に集約されるため、ジムではスマートフォンから記録し、自宅では PC から振り返るといった使い方ができます。
-
-具体的な起動・Tailscale Serve 設定手順は [開発・運用ガイド](docs/development.md#推奨構成と本番配置) を参照してください。
-
 ## 画面で見る
 
 <p align="center">
@@ -89,6 +62,35 @@ flowchart LR
 セットを終えたら重量と回数を残し、休憩の間に前回の記録を見て次のセットを決める——その短い往復を少ない操作で済ませたくて、前回の値を入力欄の隣に置きました。同じ内容ならそのままコピーして、変わったところだけ直せます。必要な値が揃えば、実施済みとして自動で保存されます。
 
 続けてきた記録を、自分の手元に持ち続けられることも大切にしています。数か月前の重量も、その日に残したメモも、次のトレーニングの手がかりになるからです。データは自分のサーバーで管理でき、分析用の書き出しやバックアップ・復元もJSON形式で行えます。
+
+## 推奨構成
+
+自宅のPCやVPS・クラウドなど、外部から閉ざされたサーバー上でアプリを動かし、スマートフォンやPCからは **Tailscale（Tailnet）経由の HTTPS** で接続する構成を推奨しています。
+
+```mermaid
+flowchart LR
+  subgraph Devices["利用端末"]
+    Phone["スマートフォン<br/>PWA / ホーム画面追加"]
+    PC["PC ブラウザー"]
+  end
+
+  TS["Tailscale Serve<br/>HTTPS 終端・端末制限"]
+
+  subgraph Host["サーバー（自宅PC / VPS / クラウド）"]
+    App["Workout Log<br/>127.0.0.1:3000"]
+    DB[("SQLite<br/>workout.db")]
+  end
+
+  Phone & PC -- "HTTPS（Tailnet内のみ）" --> TS
+  TS -- "http://127.0.0.1:3000" --> App
+  App <--> DB
+```
+
+- **外部へ直接公開しない**: アプリはホストの `127.0.0.1:3000` でのみ待ち受け、インターネットには公開しません（Tailscale Funnel からのアクセスもサーバー側で拒否します）。
+- **HTTPS と端末制限を Tailscale に任せる**: Tailscale Serve で HTTPS を終端することで、PWA のホーム画面追加や休憩タイマーの Web Push 通知が利用でき、Tailnet のアクセス制御で自分の端末だけに限定できます。
+- **複数端末で同じ記録を扱う**: データはサーバーの SQLite に集約されるため、ジムではスマートフォンから記録し、あとから PC で振り返るといった使い方ができます。
+
+具体的な起動・Tailscale Serve 設定手順は [開発・運用ガイド](docs/development.md#推奨構成と本番配置) を参照してください。
 
 ## 保存と利用上の注意
 

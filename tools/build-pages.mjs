@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { generateArchitecturePage } from './generate-architecture-page.mjs';
 
 const basePath = process.env.VITE_BASE_PATH || '/workout-log/';
 
@@ -23,3 +24,4 @@ for (const filename of ['manifest.webmanifest', 'sw.js']) {
 }
 
 copyFileSync(resolve('dist', 'index.html'), resolve('dist', '404.html'));
+generateArchitecturePage();
