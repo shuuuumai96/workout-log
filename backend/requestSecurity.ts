@@ -1,0 +1,92 @@
+import type { FastifyInstance } from 'fastify';
+import { HTTP_STATUS } from '../shared/httpStatus.js';
+import { DomainError } from './errors.js';
+
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+const READ_ONLY_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+const HOST_AUTHORITY = /^(?:[a-z\d.-]+|\[[a-f\d:.]+\])(?::\d{1,5})?$/i;
+const HTTP_ORIGIN = /^(https?):\/\/([^/]+)\/?$/i;
+const DOCUMENT_POLICY =
+  "frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
+
+function requestUrl(protocol: string, host: string) {
+  return HOST_AUTHORITY.test(host) ? URL.parse(`${protocol}://${host}`) : null;
+}
+
+function configuredOrigins(value: string) {
+  const allowed = new Set<string>();
+
+  for (const entry of value.split(',')) {
+    const text = entry.trim();
+
+    if (!text) {
+      continue;
+    }
+
+    const match = HTTP_ORIGIN.exec(text);
+    const url = match && requestUrl(match[1], match[2]);
+
+    if (!url) {
+      throw new Error(
+        'WORKOUT_ALLOWED_ORIGINS には HTTP(S) のオリジンを指定してください',
+      );
+    }
+
+    allowed.add(url.origin);
+  }
+
+  return allowed;
+}
+
+export function registerRequestSecurity(
+  app: FastifyInstance,
+  originList: string,
+) {
+  const allowed = configuredOrigins(originList);
+
+  app.addHook('onRequest', async (request, reply) => {
+    reply.header('Content-Security-Policy', DOCUMENT_POLICY);
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header('X-Content-Type-Options', 'nosniff');
+
+    if (
+      request.routeOptions.url?.startsWith('/api/') ||
+      request.url.startsWith('/api/')
+    ) {
+      reply.header('Cache-Control', 'no-store');
+    }
+
+    // Tailscale Serve は HTTP バックエンドへの転送で元の Host を維持する。
+    const http = requestUrl('http', request.host);
+    const https = requestUrl('https', request.host);
+    const httpAllowed =
+      http && (LOOPBACK_HOSTS.has(http.hostname) || allowed.has(http.origin));
+    const httpsAllowed = https && allowed.has(https.origin);
+
+    if (
+      (!httpAllowed && !httpsAllowed) ||
+      request.headers['tailscale-funnel-request'] === '?1'
+    ) {
+      throw new DomainError(
+        'この接続先へのアクセスは許可されていません',
+        HTTP_STATUS.FORBIDDEN,
+      );
+    }
+
+    const { origin, 'sec-fetch-site': site } = request.headers;
+
+    if (
+      !READ_ONLY_METHODS.has(request.method) &&
+      (site === 'cross-site' ||
+        site === 'same-site' ||
+        (origin !== undefined &&
+          !(httpAllowed && origin === http.origin) &&
+          !(httpsAllowed && origin === https.origin)))
+    ) {
+      throw new DomainError(
+        '別のオリジンからの更新は許可されていません',
+        HTTP_STATUS.FORBIDDEN,
+      );
+    }
+  });
+}

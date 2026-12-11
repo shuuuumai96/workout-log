@@ -1,0 +1,65 @@
+# ソース構成
+
+機能を変更する際は、対象の画面・APIから担当モジュールをたどる。共通化は複数の呼び出し元に必要な処理に限り、機能固有のコードはその機能の近くに置く。
+
+```text
+frontend/src/
+├── main.tsx                Reactの起動
+├── app/                    画面の組み立て・ナビゲーション・保存/下書きフィードバック
+├── components/             複数機能で共有するプレゼンテーションUI部品
+├── features/
+│   ├── home/               ホーム・カレンダー
+│   ├── record/             日別記録・セット入力・成果表示
+│   ├── exercises/          種目選択・登録・管理・標準種目
+│   ├── history/            履歴・分析・グラフ
+│   ├── timer/              休憩タイマー・通知
+│   └── settings/           設定・データ管理
+├── journal/                自動保存・下書き・入力プレビュー・キャッシュ（index.ts経由で公開）
+├── lib/                    HTTPクライアント・日付表示・表示テーマ・共通ラベル・ID生成
+└── styles/index.css        TailwindとKonstaテーマの読み込み・最小限の共通設定
+
+backend/
+├── server.ts               サーバー起動
+├── app.ts                  DB・ルート・静的配信の組み立て
+├── errorHandler.ts         HTTPエラーの整形とログ
+├── errors.ts               業務エラー・HTTPステータス
+├── routes/                 TypeBoxによる入力検証・API登録・HTTPキャッシュ補助
+├── services/               記録操作・バックアップ変換・分析出力・Web Pushタイマー
+├── db/                     SQLite初期化・読込・保存・トランザクション（Store経由で公開）
+└── domain/                 状態・参照整合性の純粋ドメイン検証
+
+shared/                     TypeBoxスキーマ・型・計算・記録判定
+tests/
+├── *.test.ts               API・DB・計算・記録判定
+├── helpers/                テスト用データ
+└── browser/                実際の画面操作
+```
+
+## 依存の向き
+
+- フロントエンドとバックエンドは `shared/` のスキーマと業務計算を使う。`shared/` から画面やバックエンドへ依存させない。
+- フロントエンドは `main.tsx` → `app/` → `features/` → `components/`・`journal/`（外部からは `journal/index.ts` 経由のみ）・`lib/` の一方向に保ち、`features/<name>/` 間の横方向依存を禁止する。
+- HTTPルートは入出力を扱い、業務処理は `services/`、永続化は `db/`（外部からは `Store` 経由のみ）、純粋な整合性検証は `domain/` に置く。フロントエンド・バックエンド双方の依存方向は `.dependency-cruiser.mjs` で機械検証する。
+- 記録画面は `Record` が日別の操作、`ExercisePanel` が種目、`SetRow` がセット行、`NumberInput` が入力途中の文字列を担当する。
+- アプリのJotai `Provider` に、記録データ、保存状態、入力プレビュー、表示テーマを保持する。ヘッダーは保存状態を、各画面は必要な記録データを購読する。入力途中の文字列やフォーカスは各コンポーネントで管理する。
+- `useSetEditor` はセット編集の操作を扱う。`recordPreviewAtoms.ts` は空フォームと保存対象の入力を区別する。`journalAtoms.ts` は記録と保存状態の更新、`journalPersistence.ts` はAPIとの読み書き、`JournalLifecycle` は自動保存の予約とページ離脱の監視を担当する。
+- 種目別の完了条件は `shared/exerciseRules.ts`、セットの数値制約は `shared/setFields.ts` に置く。API・記録フォームは共通の定義を参照し、画面の列名と表示形式は各機能が持つ。
+- SQLiteの正規化テーブル定義は `backend/db/schema.ts`（Drizzle ORM）、スコープ付き読み取りとSQL集計は `backend/db/queries.ts`、行単位の楽観ロック差分更新は `backend/db/mutations.ts` が担当する。
+- `RecordControls` が日付と表示単位の操作を、`RestTimer` がタイマーの表示を担当する。`App` が `Record` へ `RestTimer` を注入して組み立て、計時と通知は `RestTimer` 内の `useRestTimer` で管理する。記録画面は初めて開いたときにマウントし、その後は画面を切り替えてもタイマーが続くように隠して保持する。
+- 設定画面は記録の取得中も表示し、テーマ変更と書き出しを操作できる。復元は現在のリビジョンが必要なため、記録の読み込み後に有効にする。
+
+## スタイルと生成物
+
+画面部品は [Konsta UI](https://konstaui.com/react/installation) のiOSテーマに統一する。ナビゲーションは `Navbar` / `Tabbar`、操作は `Button` / `Segmented` / `Chip`、一覧は `List` / `ListItem`、入力フォームは `ListInput` を使う。配置にはTailwind CSSを使い、部品の色・枠・角丸を画面ごとのCSSで作り直さない。
+
+共通CSSは `styles/index.css` だけに置く。フレームワークの読み込み、ネイティブHTML要素の既定値、固定ヘッダーを避けるスクロール位置、スクロール抑止、動きを減らす設定に限る。追加CSSで標準部品を上書きする前に、その部品のpropsとTailwindユーティリティで対応できるか確認する。
+
+セット詳細は `components/BottomSheet` のネイティブ `dialog` で開く。モーダル中の背景操作・フォーカス移動の抑止、Escape・背景タップによる終了、元のボタンへのフォーカス復帰を担当する。外観はTailwindの配置とKonstaの部品を使う。
+
+`dist/`、`test-results/`、`data/`、`backups/` は生成物・実行時データであり、ソースへ混ぜない。既存のDBやバックアップはファイル整理の対象にしない。`docs/openapi.json` はAPI仕様の生成成果物として管理する。
+
+初回の起動は [README](../README.md)、開発・テストコマンドは [開発・運用ガイド](development.md) を参照する。
+
+### 日常の保存とスコープ付き取得
+
+ブラウザは起動時に `GET /api/v1/bootstrap` で軽量な種目・テンプレート・設定マスターのみを取得し、ホーム（`/api/v1/home`）、日別記録（`/api/v1/record-day`）、履歴一覧（`/api/v1/history` のカーソルページネーション）、分析（`/api/v1/analytics/summary` のSQL集計）はそれぞれ表示範囲だけをSQLから取得する。編集時は変更行の旧値・新値と冪等キー `mutation_id` を `POST /api/v1/mutations` へ送り、1つの即時トランザクションで対象行だけを検証・更新して `revision` を進める。競合（HTTP 409）時は `POST /api/v1/mutations/inspect` で対象ID・日付の最新値だけを取得して比較・再適用できる。全データの置換はバックアップ復元（`POST /api/v1/import/backup`）のみが行う。

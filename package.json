@@ -1,0 +1,81 @@
+{
+  "name": "workout-log",
+  "version": "1.0.0",
+  "description": "筋トレ・有酸素運動を記録し、前回の実績を見ながら入力できる個人用トレーニング記録アプリ。",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "dev": "bun --watch backend/server.ts",
+    "dev:web": "vite --host 127.0.0.1",
+    "start": "bun backend/server.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "bun run lint:correctness && bun run lint:readability && bun run lint:deps",
+    "lint:fix": "oxlint --type-aware --deny-warnings --report-unused-disable-directives --fix . && eslint . --fix --max-warnings 0 && prettier --write .",
+    "build": "bun run typecheck && vite build && bun tools/compress-web-assets.mjs && bun run openapi",
+    "build:pages": "bun run typecheck && bun tools/build-pages.mjs",
+    "openapi": "bun backend/openapi.ts",
+    "test": "bun test .test.ts",
+    "test:ui": "playwright test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "backup": "bun backend/backup.ts",
+    "lint:correctness": "oxlint --type-aware --deny-warnings --report-unused-disable-directives .",
+    "lint:readability": "eslint . --max-warnings 0",
+    "lint:deps": "depcruise backend frontend/src shared --config .dependency-cruiser.mjs",
+    "check": "bun run lint && bun run format:check && bun run typecheck && bun run test"
+  },
+  "keywords": [],
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "dependencies": {
+    "@fastify/static": "^10.1.8",
+    "@fastify/swagger": "^9.9.2",
+    "@sinclair/typebox": "^0.34.52",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.8"
+  },
+  "devDependencies": {
+    "@babel/core": "8.0.10",
+    "@babel/eslint-parser": "8.0.7",
+    "@playwright/test": "^1.64.1",
+    "@stylistic/eslint-plugin": "5.10.0",
+    "@swc/core": "^1.16.30",
+    "@tailwindcss/vite": "4.3.3",
+    "@types/bun": "1.4.5",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "dependency-cruiser": "^18.9.0",
+    "drizzle-kit": "^0.31.11",
+    "eslint": "10.14.0",
+    "jotai": "^3.0.2",
+    "konsta": "5.5.0",
+    "oxlint": "^1.90.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "prettier": "^3.9.10",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.5",
+    "recharts": "^3.10.1",
+    "tailwindcss": "4.3.3",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.7"
+  },
+  "private": true,
+  "packageManager": "bun@1.4.5",
+  "engines": {
+    "bun": ">=1.4.0"
+  },
+  "overrides": {
+    "@fastify/static": {
+      "glob": "^14.0.3"
+    },
+    "glob": {
+      "minimatch": "^11.0.8"
+    },
+    "minimatch": "^11.0.8"
+  }
+}

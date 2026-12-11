@@ -1,0 +1,190 @@
+import { Button, Segmented, SegmentedButton } from 'konsta/react';
+import { memo, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { localDate } from '../../../../shared/domain';
+import { dateLabel, shiftDate } from '../../lib/dates';
+import type { TimeUnit, WeightUnit } from './setPresentation';
+
+export const RecordControls = memo(function RecordControls({
+  date,
+  onDateChange,
+  onPickExercise,
+  shown,
+  recordVisible,
+  exerciseCount,
+  completeCount,
+  hasStrength,
+  hasCardio,
+  unit,
+  timeUnit,
+  setUnit,
+  setTimeUnit,
+  renderTimer,
+}: {
+  date: string;
+  onDateChange: (value: string) => void;
+  onPickExercise: () => void;
+  shown: boolean;
+  recordVisible: boolean;
+  exerciseCount: number;
+  completeCount: number;
+  hasStrength: boolean;
+  hasCardio: boolean;
+  unit: WeightUnit;
+  timeUnit: TimeUnit;
+  setUnit: (value: WeightUnit) => void;
+  setTimeUnit: (value: TimeUnit) => void;
+  renderTimer?: (shown: boolean) => ReactNode;
+}) {
+  const controlsRef = useRef<HTMLDivElement>(null);
+  const hasExercises = exerciseCount > 0;
+
+  useLayoutEffect(() => {
+    const controls = controlsRef.current;
+    const page = controls?.parentElement;
+
+    if (!shown || !recordVisible || !controls || !page) {
+      return;
+    }
+
+    // 固定部分の実寸を使い、種目への移動や入力欄のフォーカスで隠れないようにする。
+    const measure = () => {
+      const height = controls.getBoundingClientRect().height;
+
+      if (height > 0) {
+        page.style.setProperty('--record-controls-height', `${height}px`);
+      }
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+
+    observer.observe(controls);
+
+    return () => observer.disconnect();
+  }, [shown, recordVisible, hasExercises]);
+
+  return (
+    <div
+      className="record-controls sticky top-0 z-20 -mx-4 border-b border-app-ink/10 bg-app-surface px-4 pb-2"
+      ref={controlsRef}
+      hidden={!shown}
+      role="region"
+      aria-label="記録の操作"
+    >
+      <div className="record-toolbar flex min-h-12 items-center justify-between gap-2">
+        <h1 className="visually-hidden sr-only">日別の記録</h1>
+        <div className="record-date flex min-w-0 items-center">
+          <Button
+            rounded
+            large
+            inline
+            clear
+            className="icon-button size-11! shrink-0 p-0! text-xl!"
+            aria-label="前日"
+            onClick={() => onDateChange(shiftDate(date, -1))}
+          >
+            ‹
+          </Button>
+          <label className="date-control relative m-0 flex h-11 items-center text-base font-semibold text-app-ink [&>input]:absolute [&>input]:inset-0 [&>input]:m-0 [&>input]:h-full [&>input]:opacity-0">
+            <span>{dateLabel(date)}</span>
+            <input
+              type="date"
+              aria-label="記録日"
+              value={date}
+              onChange={(e) => {
+                if (e.target.value) {
+                  onDateChange(e.target.value);
+                }
+              }}
+            />
+          </label>
+          <Button
+            rounded
+            large
+            inline
+            clear
+            className="icon-button size-11! shrink-0 p-0! text-xl!"
+            aria-label="翌日"
+            onClick={() => onDateChange(shiftDate(date, 1))}
+          >
+            ›
+          </Button>
+          <Button
+            rounded
+            large
+            inline
+            clear
+            className="text-button"
+            onClick={() => onDateChange(localDate())}
+          >
+            今日
+          </Button>
+        </div>
+
+        <Button
+          rounded
+          large
+          inline
+          className="primary record-add size-11! shrink-0 p-0! text-xl!"
+          aria-label="種目を追加"
+          onClick={onPickExercise}
+        >
+          <span aria-hidden="true">＋</span>
+        </Button>
+      </div>
+      <div className="record-summary flex items-center justify-between py-1 text-xs text-app-ink/55">
+        <span>
+          {exerciseCount}種目 <span className="separator px-1">/</span>{' '}
+          {completeCount}セット記録
+        </span>
+        <div className="flex flex-wrap justify-end gap-2 [&_button[aria-pressed=false]]:text-app-ink/75!">
+          {(hasStrength || !hasCardio) && (
+            <Segmented
+              strong
+              className={hasCardio ? 'unit-switch w-24' : 'unit-switch w-28'}
+              aria-label="重量の表示単位"
+            >
+              <SegmentedButton
+                active={unit === 'kg'}
+                aria-pressed={unit === 'kg'}
+                onClick={() => setUnit('kg')}
+              >
+                kg
+              </SegmentedButton>
+              <SegmentedButton
+                active={unit === 'lbs'}
+                aria-pressed={unit === 'lbs'}
+                onClick={() => setUnit('lbs')}
+              >
+                lbs
+              </SegmentedButton>
+            </Segmented>
+          )}
+          {hasCardio && (
+            <Segmented
+              strong
+              className="time-unit-switch w-24"
+              aria-label="時間の入力単位"
+            >
+              <SegmentedButton
+                active={timeUnit === 'minutes'}
+                aria-pressed={timeUnit === 'minutes'}
+                onClick={() => setTimeUnit('minutes')}
+              >
+                分
+              </SegmentedButton>
+              <SegmentedButton
+                active={timeUnit === 'seconds'}
+                aria-pressed={timeUnit === 'seconds'}
+                onClick={() => setTimeUnit('seconds')}
+              >
+                秒
+              </SegmentedButton>
+            </Segmented>
+          )}
+        </div>
+      </div>
+      {renderTimer?.(shown && hasExercises)}
+    </div>
+  );
+});

@@ -1,0 +1,9 @@
+node_modules
+dist
+data
+backups
+docs/openapi.json
+bun.lock
+.agents
+.specify
+skills-lock.json

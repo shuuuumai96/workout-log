@@ -1,0 +1,360 @@
+@import 'tailwindcss';
+@import 'konsta/react/theme.css';
+
+@theme inline {
+  --color-app-ink: var(--app-ink);
+  --color-app-surface: var(--app-surface);
+  --color-app-panel: var(--app-panel);
+  --color-app-action: var(--app-action);
+}
+
+:root {
+  --app-ink: var(--color-black);
+  --app-surface: var(--color-ios-light-surface);
+  --app-panel: var(--color-white);
+  --app-action: var(--color-blue-700);
+  --motion-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --motion-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --motion-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+:root.dark {
+  color-scheme: dark;
+  --app-ink: var(--color-white);
+  --app-surface: var(--color-ios-dark-surface);
+  --app-panel: var(--color-ios-dark-surface-1);
+  --app-action: var(--color-blue-300);
+}
+
+/* コンポーネントの見た目はKonsta UIに委ね、ここではネイティブ要素の既定値のみ整える。 */
+@layer base {
+  html {
+    color-scheme: only light;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior: none;
+  }
+  body {
+    @apply m-0 bg-app-surface text-app-ink antialiased;
+  }
+  [hidden] {
+    display: none !important;
+  }
+  h1 {
+    @apply text-2xl leading-9 font-bold;
+  }
+  h2 {
+    @apply text-lg font-semibold;
+  }
+  h3 {
+    @apply text-base font-semibold;
+  }
+  p {
+    @apply my-3 leading-relaxed;
+  }
+  small {
+    @apply text-xs text-app-ink/55;
+  }
+  label {
+    @apply block text-sm text-app-ink/60;
+  }
+  label > input,
+  label > select,
+  label > textarea {
+    @apply mt-2;
+  }
+  input:not([type='checkbox']):not(.k-list-input input),
+  select:not(.k-list-input select),
+  textarea:not(.k-list-input textarea) {
+    @apply w-full min-w-0 rounded-lg border border-app-ink/10 bg-app-panel px-3 py-2.5 text-base text-app-ink outline-none focus:border-primary focus:ring-1 focus:ring-primary;
+  }
+  input[type='file'] {
+    @apply text-sm;
+  }
+  textarea {
+    @apply min-h-24 resize-y;
+  }
+  summary {
+    @apply cursor-pointer py-3;
+  }
+  a,
+  button,
+  summary,
+  input,
+  select,
+  textarea {
+    -webkit-tap-highlight-color: transparent;
+  }
+  button,
+  a,
+  summary,
+  [role='button'] {
+    touch-action: manipulation;
+  }
+  button,
+  summary,
+  .app-nav a {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  button,
+  a,
+  summary {
+    @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary;
+  }
+}
+
+/* 入力欄を記録操作の固定領域より下に表示する。 */
+.record-page :is(.workout-panel, input, textarea, select) {
+  scroll-margin-top: calc(var(--record-controls-height, 0px) + 16px);
+}
+
+.history-list :is(.history-day, .history-exercise) {
+  @apply scroll-mt-6;
+}
+
+/* 画面外の日別ノートはレイアウト・描画を遅延し、長い履歴でも軽快に保つ。 */
+.history-day {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 24rem;
+}
+
+/* 週表示では固定された日付索引の下に移動先を表示する。 */
+.history-list:has(> .notebook-index[data-period='week'])
+  :is(.history-day, .history-exercise) {
+  @apply scroll-mt-56;
+}
+
+.app-scroll:has(dialog[open]) {
+  overflow-y: hidden;
+}
+
+.bottom-sheet {
+  overscroll-behavior: contain;
+}
+
+.workout-heading,
+.set-row {
+  transition:
+    background-color 160ms var(--motion-ease-out),
+    border-color 160ms var(--motion-ease-out),
+    color 160ms var(--motion-ease-out);
+}
+
+button:not(:disabled),
+summary,
+.app-nav a {
+  transition:
+    background-color 160ms var(--motion-ease-out),
+    color 160ms var(--motion-ease-out),
+    opacity 160ms var(--motion-ease-out);
+}
+
+summary:active {
+  opacity: 0.65;
+  transition-duration: 90ms;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-sparkline-bar {
+    transform-origin: bottom;
+    animation: grow-bar 280ms var(--motion-ease-out);
+  }
+
+  .bottom-sheet[open] {
+    animation: sheet-enter 340ms var(--motion-ease-drawer);
+  }
+  .bottom-sheet[open]::backdrop {
+    animation: backdrop-enter 260ms var(--motion-ease-out);
+  }
+  .bottom-sheet[open] > * {
+    animation: rise-enter 340ms var(--motion-ease-drawer);
+    --enter-y: 1.25rem;
+  }
+  .date-calendar-grid {
+    animation: calendar-enter 240ms var(--motion-ease-out);
+  }
+  .date-calendar-grid[data-direction='forward'] {
+    --enter-x: 2rem;
+  }
+  .date-calendar-grid[data-direction='backward'] {
+    --enter-x: -2rem;
+  }
+  .disclosure-chevron {
+    display: inline-block;
+    transition: transform 200ms var(--motion-ease-out);
+  }
+  details[open] > summary .disclosure-chevron {
+    transform: rotate(180deg);
+  }
+  details:not(.item-menu)[open] > :not(summary) {
+    animation: disclosure-enter 200ms var(--motion-ease-out);
+  }
+  .settings-pane {
+    animation: rise-enter 220ms var(--motion-ease-out);
+    --enter-y: 0.5rem;
+  }
+  .app-nav a svg {
+    transition:
+      translate 240ms var(--motion-ease-out),
+      scale 240ms var(--motion-ease-out);
+  }
+  .app-nav a[data-active='true'] svg {
+    translate: 0 -2px;
+    scale: 1.12;
+  }
+  .receipt-list > div {
+    animation: rise-enter 260ms var(--motion-ease-out);
+    --enter-y: 0.5rem;
+    animation-fill-mode: both;
+  }
+  .import-preview,
+  .import-error,
+  .import-panel [role='status'] {
+    animation: fade-enter 200ms var(--motion-ease-out);
+  }
+  .set-recorded,
+  .exercise-best,
+  .set-best {
+    animation: feedback-pop 280ms var(--motion-ease-out);
+  }
+  .session-receipt .receipt-top {
+    animation: rise-enter 260ms var(--motion-ease-out);
+    --enter-y: 0.5rem;
+  }
+  .receipt-count strong {
+    animation: feedback-pop 320ms var(--motion-ease-out);
+  }
+  .rest-timer[data-finished='true'] .timer-display {
+    animation: timer-finish 450ms var(--motion-ease-out);
+  }
+  .item-menu[open] > div,
+  .timer-notifications-popover {
+    transform-origin: top right;
+    animation: menu-enter 200ms var(--motion-ease-out);
+  }
+  button:not(:disabled):not([role='tab']),
+  .app-nav a {
+    transition:
+      scale 160ms var(--motion-ease-out),
+      background-color 160ms var(--motion-ease-out),
+      color 160ms var(--motion-ease-out),
+      opacity 160ms var(--motion-ease-out);
+  }
+  button:not(:disabled):not([role='tab']):active,
+  .app-nav a:active {
+    scale: 0.97;
+    transition-duration: 100ms;
+  }
+  .k-list-item button:not(:disabled):active {
+    scale: none;
+  }
+}
+@keyframes grow-bar {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes feedback-pop {
+  0% {
+    opacity: 0;
+    scale: 0.85;
+  }
+  65% {
+    opacity: 1;
+    scale: 1.06;
+  }
+  100% {
+    opacity: 1;
+    scale: 1;
+  }
+}
+@keyframes timer-finish {
+  0%,
+  100% {
+    scale: 1;
+  }
+  40% {
+    scale: 1.06;
+    color: var(--color-primary);
+  }
+}
+@keyframes menu-enter {
+  from {
+    opacity: 0;
+    scale: 0.96;
+    translate: 0 -0.375rem;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+  }
+}
+@keyframes sheet-enter {
+  from {
+    opacity: 0;
+    clip-path: inset(1.5rem 0 0 round 1rem);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 round 1rem);
+  }
+}
+@keyframes backdrop-enter {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes calendar-enter {
+  from {
+    opacity: 0.35;
+    translate: var(--enter-x, 0px) 0;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes rise-enter {
+  from {
+    opacity: 0.45;
+    translate: var(--enter-x, 0px) var(--enter-y, 0px);
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes disclosure-enter {
+  from {
+    opacity: 0;
+    translate: 0 -0.25rem;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes fade-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bottom-sheet[open],
+  .bottom-sheet[open]::backdrop,
+  details:not(.item-menu)[open] > :not(summary),
+  .item-menu[open] > div,
+  .timer-notifications-popover {
+    animation: fade-enter 160ms ease;
+  }
+  .disclosure-chevron {
+    transition: none;
+  }
+}

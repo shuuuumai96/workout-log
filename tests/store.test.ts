@@ -1,0 +1,763 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fixture } from './helpers/fixture.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  CURRENT_LINK_METRICS_VERSION,
+  LINK_METRICS_VERSION_META_KEY,
+  rebuildLinkMetrics,
+} from '../backend/db/migrations.js';
+import { Store } from '../backend/db/store.js';
+import { DomainError } from '../backend/errors.js';
+import { HTTP_STATUS } from '../shared/httpStatus.js';
+import { POUNDS_PER_KG } from '../shared/domain.js';
+import type { SetData } from '../shared/schemas.js';
+import { emptyState } from '../shared/state.js';
+
+test('SQLite永続化、整数保存、参照制約、ロールバック', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'workout-'));
+  const path = join(folder, 'workout.db');
+  const state = fixture();
+  let store = new Store(path);
+
+  try {
+    assert.equal(store.replaceBackupState(state, 0), 1);
+    const storedWeight = store.db
+      .query<{ weight_g: number }, []>('SELECT weight_g FROM strength_sets')
+      .get();
+
+    assert.equal(storedWeight?.weight_g, 42500);
+    store.close();
+    store = new Store(path);
+    assert.deepEqual(store.readBackupState(), state);
+    assert.throws(() => store.replaceBackupState(state, 0), /別の端末/);
+    const bad = structuredClone(state);
+
+    bad.sets[0].workout_exercise_id = crypto.randomUUID();
+    assert.throws(() => store.replaceBackupState(bad, 1), /参照/);
+    assert.deepEqual(store.readBackupState(), state);
+    assert.throws(
+      () =>
+        store.db
+          .prepare(
+            `INSERT INTO workout_exercises (
+              id, session_id, exercise_id, order_index, rest_seconds, notes, created_at, updated_at
+            ) VALUES (?,?,?,?,?,?,?,?)`,
+          )
+          .run(
+            crypto.randomUUID(),
+            crypto.randomUUID(),
+            crypto.randomUUID(),
+            0,
+            180,
+            '',
+            '2026-11-01T00:00:00.000Z',
+            '2026-11-01T00:00:00.000Z',
+          ),
+      /FOREIGN KEY/,
+    );
+    assert.equal(store.revision(), 1);
+  } finally {
+    store.close();
+    rmSync(folder, { recursive: true });
+  }
+});
+
+test('全件置換の途中でSQLiteが書き込みを拒否しても、元の全記録と更新番号を維持する', () => {
+  const store = new Store(':memory:');
+
+  try {
+    const original = fixture();
+    const revision = store.replaceBackupState(original, 0);
+    const replacement = fixture();
+
+    store.db.run(`
+      CREATE TRIGGER reject_strength_insert BEFORE INSERT ON strength_sets
+      BEGIN
+        SELECT RAISE(ABORT, 'test write failure');
+      END;
+    `);
+
+    assert.throws(
+      () => store.replaceBackupState(replacement, revision),
+      /test write failure/,
+    );
+    assert.deepEqual(store.readBackupState(), original);
+    assert.equal(store.revision(), revision);
+
+    store.db.run('DROP TRIGGER reject_strength_insert');
+    assert.equal(store.replaceBackupState(replacement, revision), revision + 1);
+    assert.deepEqual(store.readBackupState(), replacement);
+  } finally {
+    store.close();
+  }
+});
+
+test('種目の記録方式を変えると既存セットを移し、整数保存とIDを維持する', () => {
+  const store = new Store(':memory:');
+
+  try {
+    const original = fixture();
+    const id = original.sets[0].id;
+
+    store.replaceBackupState(original, 0);
+    const cardioExercise = {
+      ...original.exercises[0],
+      tracking_type: 'cardio' as const,
+      equipment: 'cardio' as const,
+    };
+    const cardioSet = {
+      ...original.sets[0],
+      duration_seconds: 61,
+      distance_km: 1.234,
+    };
+
+    store.applyMutations(
+      {
+        mutation_id: crypto.randomUUID(),
+        before: {
+          ...emptyState(),
+          exercises: [original.exercises[0]],
+          sets: [original.sets[0]],
+        },
+        after: {
+          ...emptyState(),
+          exercises: [cardioExercise],
+          sets: [cardioSet],
+        },
+      },
+      '保存競合',
+    );
+
+    assert.deepEqual(store.db.query('SELECT id FROM strength_sets').all(), []);
+    assert.equal(
+      store.db
+        .query<{ distance_m: number }, [string]>(
+          'SELECT distance_m FROM cardio_sets WHERE id=?',
+        )
+        .get(id)?.distance_m,
+      1234,
+    );
+    assert.equal(store.readBackupState().sets[0].distance_km, 1.234);
+    assert.equal(store.readBackupState().sets[0].duration_seconds, 61);
+
+    const strengthExercise = {
+      ...cardioExercise,
+      tracking_type: 'strength' as const,
+      equipment: 'barbell' as const,
+    };
+
+    store.applyMutations(
+      {
+        mutation_id: crypto.randomUUID(),
+        before: { ...emptyState(), exercises: [cardioExercise] },
+        after: { ...emptyState(), exercises: [strengthExercise] },
+      },
+      '保存競合',
+    );
+
+    assert.deepEqual(store.db.query('SELECT id FROM cardio_sets').all(), []);
+    assert.equal(
+      store.db
+        .query<{ weight_g: number }, [string]>(
+          'SELECT weight_g FROM strength_sets WHERE id=?',
+        )
+        .get(id)?.weight_g,
+      42500,
+    );
+    assert.equal(store.readBackupState().sets[0].id, id);
+    assert.equal(store.revision(), 3);
+  } finally {
+    store.close();
+  }
+});
+
+test('セットだけの差分は実施条件と旧値を照合し、同一mutation_idの再送を冪等に扱う', (t) => {
+  const store = new Store(':memory:');
+
+  t.after(() => store.close());
+  const state = fixture();
+  const [initial] = state.sets;
+  const [cardio] = fixture().exercises;
+  const link = {
+    ...state.workout_exercises[0],
+    id: crypto.randomUUID(),
+    exercise_id: cardio.id,
+    order_index: 1,
+  };
+
+  Object.assign(cardio, { tracking_type: 'cardio', equipment: 'cardio' });
+  state.exercises.push(cardio);
+  state.workout_exercises.push(link);
+  const revision = store.replaceBackupState(state, 0);
+  const apply = (
+    before: SetData[],
+    after: SetData[],
+    mutationId = crypto.randomUUID(),
+  ) =>
+    store.applyMutations(
+      {
+        mutation_id: mutationId,
+        before: { ...emptyState(), sets: before },
+        after: { ...emptyState(), sets: after },
+      },
+      '保存競合',
+    );
+  const moved = {
+    ...initial,
+    workout_exercise_id: link.id,
+    duration_seconds: 61,
+    distance_km: 1.234,
+  };
+
+  assert.throws(
+    () => apply([initial], [{ ...moved, duration_seconds: null }]),
+    /運動時間/,
+  );
+  assert.throws(
+    () =>
+      apply(
+        [initial],
+        [{ ...moved, workout_exercise_id: crypto.randomUUID() }],
+      ),
+    /参照/,
+  );
+  store.db.run(`
+    CREATE TRIGGER reject_cardio_insert BEFORE INSERT ON cardio_sets
+    BEGIN
+      SELECT RAISE(ABORT, 'test write failure');
+    END;
+  `);
+  assert.throws(() => apply([initial], [moved]), /test write failure/);
+  assert.equal(store.revision(), revision);
+  assert.deepEqual(store.readBackupState(), state);
+
+  store.db.run('DROP TRIGGER reject_cardio_insert');
+  const moveMutationId = crypto.randomUUID();
+
+  assert.equal(apply([initial], [moved], moveMutationId), revision + 1);
+  // 同じmutation_idの再送は競合させず同じリビジョンを返す。
+  assert.equal(apply([initial], [moved], moveMutationId), revision + 1);
+  assert.deepEqual(store.db.query('SELECT id FROM strength_sets').all(), []);
+  assert.equal(
+    store.db
+      .query<{ distance_m: number }, [string]>(
+        'SELECT distance_m FROM cardio_sets WHERE id=?',
+      )
+      .get(initial.id)?.distance_m,
+    1234,
+  );
+  assert.throws(
+    () => apply([initial], [moved]),
+    (error: unknown) =>
+      error instanceof DomainError &&
+      error.status === HTTP_STATUS.CONFLICT &&
+      error.conflict?.revision === revision + 1 &&
+      error.conflict.current.sets[0]?.id === initial.id,
+  );
+  assert.deepEqual(store.readBackupState().sets, [moved]);
+  assert.equal(store.revision(), revision + 1);
+  assert.equal(apply([moved], []), revision + 2);
+  assert.equal(apply([], [initial]), revision + 3);
+  assert.deepEqual(store.readBackupState().sets, [initial]);
+});
+
+test('lbs換算の端数、複数日の日付入れ替え、同日の同時作成を正しく扱う', (t) => {
+  const store = new Store(':memory:');
+
+  t.after(() => store.close());
+  const state = fixture();
+  const weightKg = 100 / POUNDS_PER_KG;
+
+  state.sets[0].weight_kg = weightKg;
+  state.sets[0].reps = null;
+  state.sets[0].is_completed = false;
+  store.applyMutations(
+    {
+      mutation_id: crypto.randomUUID(),
+      before: emptyState(),
+      after: state,
+    },
+    '保存競合',
+  );
+  const editedSet = {
+    ...state.sets[0],
+    reps: 10,
+    is_completed: true,
+  };
+
+  assert.equal(
+    store.applyMutations(
+      {
+        mutation_id: crypto.randomUUID(),
+        before: { ...emptyState(), sets: [state.sets[0]] },
+        after: { ...emptyState(), sets: [editedSet] },
+      },
+      '保存競合',
+    ),
+    2,
+  );
+
+  const day1 = state.workouts[0];
+  const day2 = {
+    ...day1,
+    id: crypto.randomUUID(),
+    local_date: '2026-11-02',
+    notes: '2日目',
+  };
+
+  store.applyMutations(
+    {
+      mutation_id: crypto.randomUUID(),
+      before: emptyState(),
+      after: { ...emptyState(), workouts: [day2] },
+    },
+    '保存競合',
+  );
+  assert.equal(
+    store.applyMutations(
+      {
+        mutation_id: crypto.randomUUID(),
+        before: { ...emptyState(), workouts: [day1, day2] },
+        after: {
+          ...emptyState(),
+          workouts: [
+            { ...day1, local_date: '2026-11-02' },
+            { ...day2, local_date: '2026-11-03' },
+          ],
+        },
+      },
+      '保存競合',
+    ),
+    4,
+  );
+
+  const duplicateDay = {
+    ...day1,
+    id: crypto.randomUUID(),
+    local_date: '2026-11-02',
+  };
+
+  assert.throws(
+    () =>
+      store.applyMutations(
+        {
+          mutation_id: crypto.randomUUID(),
+          before: emptyState(),
+          after: { ...emptyState(), workouts: [duplicateDay] },
+        },
+        '保存競合',
+      ),
+    (error: unknown) =>
+      error instanceof DomainError && error.status === HTTP_STATUS.CONFLICT,
+  );
+  assert.throws(
+    () =>
+      store.applyMutations(
+        {
+          mutation_id: crypto.randomUUID(),
+          before: emptyState(),
+          after: {
+            ...emptyState(),
+            workouts: [{ ...duplicateDay, local_date: '2026-02-30' }],
+          },
+        },
+        '保存競合',
+      ),
+    /日付が不正/,
+  );
+});
+
+test('link_metricsが日付移動・種目属性変更・削除・既存DB再構築で正本と常に一致する', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'workout-metrics-'));
+  const path = join(folder, 'workout.db');
+  let store = new Store(path);
+
+  try {
+    const base = fixture();
+    const strengthEx = base.exercises[0];
+    const cardioEx = {
+      ...strengthEx,
+      id: crypto.randomUUID(),
+      name: 'ランニング',
+      muscle_group: '有酸素',
+      equipment: 'cardio' as const,
+      tracking_type: 'cardio' as const,
+      uses_assistance: false,
+    };
+    const workout1 = { ...base.workouts[0], local_date: '2026-11-01' };
+    const workout2 = {
+      ...workout1,
+      id: crypto.randomUUID(),
+      local_date: '2026-11-05',
+      notes: '',
+    };
+    const link1 = { ...base.workout_exercises[0], session_id: workout1.id };
+    const link2 = {
+      ...link1,
+      id: crypto.randomUUID(),
+      session_id: workout2.id,
+      order_index: 0,
+    };
+    const linkCardio = {
+      ...link1,
+      id: crypto.randomUUID(),
+      session_id: workout2.id,
+      exercise_id: cardioEx.id,
+      order_index: 1,
+    };
+    const set1 = {
+      ...base.sets[0],
+      workout_exercise_id: link1.id,
+      weight_kg: 50,
+      reps: 10,
+      is_completed: true,
+    };
+    const set2 = {
+      ...set1,
+      id: crypto.randomUUID(),
+      workout_exercise_id: link2.id,
+      weight_kg: 60,
+      reps: 8,
+    };
+    const setCardio = {
+      ...set1,
+      id: crypto.randomUUID(),
+      workout_exercise_id: linkCardio.id,
+      weight_kg: null,
+      reps: null,
+      duration_seconds: 1200,
+      distance_km: 3.5,
+      is_completed: true,
+    };
+
+    const initial = {
+      ...emptyState(),
+      exercises: [strengthEx, cardioEx],
+      workouts: [workout1, workout2],
+      workout_exercises: [link1, link2, linkCardio],
+      sets: [set1, set2, setCardio],
+    };
+
+    store.replaceBackupState(initial, 0);
+
+    const home1 = store.homeOverview('2026-11-05', '2026-11');
+
+    assert.equal(home1.completedDaysCount, 2);
+    assert.equal(home1.volume, 480);
+    assert.equal(home1.cardioSeconds, 1200);
+
+    const record2 = store.recordDay('2026-11-05');
+
+    assert.equal(record2.lastUsed[strengthEx.id], '2026-11-05');
+    assert.equal(record2.lastUsed[cardioEx.id], '2026-11-05');
+    assert.equal(record2.previous[0]?.previousMaximum, 50);
+
+    const history1 = store.historyPage({ completion: 'all', limit: 40 });
+
+    assert.deepEqual(history1.dates, ['2026-11-05', '2026-11-01']);
+    assert.deepEqual(history1.previousByLink[link2.id], {
+      linkId: link1.id,
+      date: '2026-11-01',
+    });
+
+    const analytics1 = store.analyticsSummary({ completion: 'completed' });
+
+    assert.equal(analytics1.length, 2);
+    assert.equal(analytics1[0].volume, 500);
+    assert.equal(analytics1[1].volume, 480);
+    assert.equal(analytics1[1].distance_km, 3.5);
+
+    const movedWorkout2 = { ...workout2, local_date: '2026-11-10' };
+
+    store.applyMutations(
+      {
+        mutation_id: crypto.randomUUID(),
+        before: { ...emptyState(), workouts: [workout2] },
+        after: { ...emptyState(), workouts: [movedWorkout2] },
+      },
+      '保存競合',
+    );
+    assert.deepEqual(store.historyPage({ completion: 'all' }).dates, [
+      '2026-11-10',
+      '2026-11-01',
+    ]);
+    assert.equal(
+      store.recordDay('2026-11-10').lastUsed[cardioEx.id],
+      '2026-11-10',
+    );
+
+    const bodyweightEx = { ...strengthEx, equipment: 'bodyweight' as const };
+
+    store.applyMutations(
+      {
+        mutation_id: crypto.randomUUID(),
+        before: { ...emptyState(), exercises: [strengthEx] },
+        after: { ...emptyState(), exercises: [bodyweightEx] },
+      },
+      '保存競合',
+    );
+    const analyticsAfterTrait = store.analyticsSummary({
+      completion: 'completed',
+    });
+
+    assert.equal(analyticsAfterTrait[0].volume, 0);
+    assert.equal(analyticsAfterTrait[0].reps, 10);
+    assert.equal(analyticsAfterTrait[1].volume, 0);
+    assert.equal(analyticsAfterTrait[1].reps, 8);
+
+    store.deleteResource('sets', setCardio.id);
+    assert.equal(store.homeOverview('2026-11-10', '2026-11').cardioSeconds, 0);
+
+    store.db.run('DELETE FROM link_metrics');
+    store.close();
+    store = new Store(path);
+    assert.equal(
+      store.homeOverview('2026-11-10', '2026-11').completedDaysCount,
+      2,
+    );
+    assert.equal(
+      store.analyticsSummary({ completion: 'completed' })[1].reps,
+      8,
+    );
+
+    store.db
+      .query('UPDATE link_metrics SET non_warmup_completed_reps = 9999')
+      .run();
+    store.db
+      .query('UPDATE meta SET value = ? WHERE key = ?')
+      .run('0', LINK_METRICS_VERSION_META_KEY);
+    store.close();
+    store = new Store(path);
+    assert.equal(
+      store.analyticsSummary({ completion: 'completed' })[1].reps,
+      8,
+    );
+    assert.equal(
+      store.db
+        .query<{ value: string }, [string]>(
+          'SELECT value FROM meta WHERE key = ?',
+        )
+        .get(LINK_METRICS_VERSION_META_KEY)?.value,
+      String(CURRENT_LINK_METRICS_VERSION),
+    );
+  } finally {
+    store.close();
+    rmSync(folder, { recursive: true });
+  }
+});
+
+function readLinkMetricsSnapshot(store: Store) {
+  return store.db
+    .query(
+      'SELECT * FROM link_metrics ORDER BY local_date, order_index, workout_exercise_id',
+    )
+    .all();
+}
+
+function assertLinkMetricsMatchesRebuild(store: Store) {
+  const incremental = readLinkMetricsSnapshot(store);
+
+  rebuildLinkMetrics(store.db);
+  const rebuilt = readLinkMetricsSnapshot(store);
+
+  assert.deepEqual(incremental, rebuilt);
+}
+
+test('セット追加・更新・移動・削除・日付移動・種目属性変更でlink_metricsが全再構築と完全一致する', (t) => {
+  const store = new Store(':memory:');
+
+  t.after(() => store.close());
+  const base = fixture();
+  const strengthEx = base.exercises[0];
+  const cardioEx = {
+    ...strengthEx,
+    id: crypto.randomUUID(),
+    name: 'バイク',
+    muscle_group: '有酸素',
+    equipment: 'cardio' as const,
+    tracking_type: 'cardio' as const,
+    uses_assistance: false,
+  };
+  const workout1 = { ...base.workouts[0], local_date: '2026-11-01' };
+  const workout2 = {
+    ...workout1,
+    id: crypto.randomUUID(),
+    local_date: '2026-11-02',
+    notes: '',
+  };
+  const link1 = { ...base.workout_exercises[0], session_id: workout1.id };
+  const link2 = {
+    ...link1,
+    id: crypto.randomUUID(),
+    session_id: workout2.id,
+    order_index: 0,
+    notes: '',
+  };
+  const set1 = {
+    ...base.sets[0],
+    workout_exercise_id: link1.id,
+    weight_kg: 60,
+    reps: 10,
+    is_completed: true,
+  };
+
+  store.replaceBackupState(
+    {
+      ...emptyState(),
+      exercises: [strengthEx, cardioEx],
+      workouts: [workout1, workout2],
+      workout_exercises: [link1, link2],
+      sets: [set1],
+    },
+    0,
+  );
+  assertLinkMetricsMatchesRebuild(store);
+
+  const warmupSet = {
+    ...set1,
+    id: crypto.randomUUID(),
+    set_index: 1,
+    set_type: 'warmup' as const,
+    weight_kg: 40,
+    reps: 10,
+    is_completed: true,
+  };
+  const draftSet = {
+    ...set1,
+    id: crypto.randomUUID(),
+    set_index: 2,
+    weight_kg: 70,
+    reps: null,
+    is_completed: false,
+    notes: '入力途中',
+  };
+
+  store.applyMutations(
+    {
+      mutation_id: crypto.randomUUID(),
+      before: emptyState(),
+      after: { ...emptyState(), sets: [warmupSet, draftSet] },
+    },
+    '保存競合',
+  );
+  assertLinkMetricsMatchesRebuild(store);
+
+  const updatedSet1 = { ...set1, weight_kg: 65, reps: 8 };
+  const movedDraftSet = {
+    ...draftSet,
+    workout_exercise_id: link2.id,
+    set_index: 0,
+    reps: 5,
+    is_completed: true,
+  };
+  const notedLink2 = { ...link2, notes: '調子良好', order_index: 1 };
+
+  store.applyMutations(
+    {
+      mutation_id: crypto.randomUUID(),
+      before: {
+        ...emptyState(),
+        workout_exercises: [link2],
+        sets: [set1, draftSet],
+      },
+      after: {
+        ...emptyState(),
+        workout_exercises: [notedLink2],
+        sets: [updatedSet1, movedDraftSet],
+      },
+    },
+    '保存競合',
+  );
+  assertLinkMetricsMatchesRebuild(store);
+
+  const movedWorkout1 = { ...workout1, local_date: '2026-11-02' };
+  const movedWorkout2 = { ...workout2, local_date: '2026-11-03' };
+
+  store.applyMutations(
+    {
+      mutation_id: crypto.randomUUID(),
+      before: { ...emptyState(), workouts: [workout1, workout2] },
+      after: { ...emptyState(), workouts: [movedWorkout1, movedWorkout2] },
+    },
+    '保存競合',
+  );
+  assertLinkMetricsMatchesRebuild(store);
+
+  const assistedEx = {
+    ...strengthEx,
+    equipment: 'assisted' as const,
+    uses_assistance: true,
+  };
+
+  store.applyMutations(
+    {
+      mutation_id: crypto.randomUUID(),
+      before: { ...emptyState(), exercises: [strengthEx] },
+      after: { ...emptyState(), exercises: [assistedEx] },
+    },
+    '保存競合',
+  );
+  assertLinkMetricsMatchesRebuild(store);
+
+  store.applyMutations(
+    {
+      mutation_id: crypto.randomUUID(),
+      before: {
+        ...emptyState(),
+        workout_exercises: [notedLink2],
+        sets: [
+          { ...warmupSet, is_completed: false },
+          { ...movedDraftSet, is_completed: false },
+        ],
+      },
+      after: emptyState(),
+    },
+    '保存競合',
+  );
+  assertLinkMetricsMatchesRebuild(store);
+
+  store.deleteResource('sets', updatedSet1.id);
+  assertLinkMetricsMatchesRebuild(store);
+  store.deleteResource('workouts', movedWorkout1.id);
+  assertLinkMetricsMatchesRebuild(store);
+});
+
+test('readRecordDayのlastUsedは未使用種目混在時も部分カバリングインデックスで正しく取得する', () => {
+  const store = new Store(':memory:');
+
+  try {
+    const state = fixture();
+    const unusedExercise = {
+      ...state.exercises[0],
+      id: crypto.randomUUID(),
+      name: '未使用種目',
+    };
+
+    state.exercises.push(unusedExercise);
+    store.replaceBackupState(state, 0);
+
+    const day = store.recordDay('2026-11-10');
+
+    assert.equal(day.lastUsed[state.exercises[0].id], '2026-11-01');
+    assert.equal(day.lastUsed[unusedExercise.id], undefined);
+
+    const plan = store.db
+      .query<{ detail: string }, [string]>(
+        `EXPLAIN QUERY PLAN
+        SELECT exercise_id, MAX(local_date) AS local_date
+        FROM link_metrics
+        WHERE completed_sets > 0 AND local_date <= ?
+        GROUP BY exercise_id`,
+      )
+      .all('2026-11-10')
+      .map((row) => row.detail)
+      .join('\n');
+
+    assert.match(plan, /COVERING INDEX link_metrics_exercise_completed_date/);
+  } finally {
+    store.close();
+  }
+});

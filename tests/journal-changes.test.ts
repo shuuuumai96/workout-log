@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Store } from '../backend/db/store.js';
+import {
+  deleteResource,
+  updateResource,
+} from '../backend/services/resources.js';
+import {
+  applyJournalChanges,
+  journalChanges,
+} from '../shared/journalChanges.js';
+import { emptyState } from '../shared/state.js';
+import { fixture } from './helpers/fixture.js';
+
+test('個別更新と差分保存は対象外の行を維持し、古い全体置換と同一行の競合を拒否する', () => {
+  const store = new Store(':memory:');
+
+  try {
+    const original = fixture();
+    const revision = store.replaceBackupState(original, 0);
+    const draft = structuredClone(original);
+
+    draft.sets[0].reps = 20;
+    store.db.run(`
+      CREATE TRIGGER keep_exercises BEFORE DELETE ON exercises
+      BEGIN SELECT RAISE(ABORT, 'unexpected delete'); END;
+    `);
+    updateResource(store, 'exercises', original.exercises[0].id, {
+      name: '変更後',
+    });
+    const edit = journalChanges(original, draft);
+
+    assert.equal(
+      store.applyMutations(
+        { mutation_id: crypto.randomUUID(), ...edit },
+        '保存競合',
+      ),
+      revision + 2,
+    );
+    const saved = store.readBackupState();
+
+    assert.equal(saved.exercises[0].name, '変更後');
+    assert.equal(saved.sets[0].reps, 20);
+    assert.throws(() => store.replaceBackupState(original, revision), {
+      status: 409,
+    });
+    assert.throws(
+      () =>
+        store.applyMutations(
+          { mutation_id: crypto.randomUUID(), ...edit },
+          '保存競合',
+        ),
+      { status: 409 },
+    );
+    assert.equal(store.revision(), revision + 2);
+  } finally {
+    store.close();
+  }
+});
+
+test('親の削除に失敗すると、先に削除した子と更新番号も元に戻る', () => {
+  const store = new Store(':memory:');
+
+  try {
+    const original = fixture();
+    const revision = store.replaceBackupState(original, 0);
+
+    store.db.run(`
+      CREATE TRIGGER reject_parent BEFORE DELETE ON workout_sessions
+      BEGIN SELECT RAISE(ABORT, 'parent delete failed'); END;
+    `);
+    assert.throws(
+      () => deleteResource(store, 'workouts', original.workouts[0].id),
+      /parent delete failed/,
+    );
+    assert.deepEqual(store.readBackupState(), original);
+    assert.equal(store.revision(), revision);
+  } finally {
+    store.close();
+  }
+});
+
+test('設定に競合があると、先に照合したセットの差分も反映しない', () => {
+  const before = fixture();
+
+  before.settings.theme = 'system';
+  const draft = structuredClone(before);
+
+  draft.settings.theme = 'dark';
+  draft.sets[0].reps = 12;
+  const current = structuredClone(before);
+
+  current.settings.theme = 'light';
+  const original = structuredClone(current);
+
+  assert.equal(
+    applyJournalChanges(current, journalChanges(before, draft)),
+    false,
+  );
+  assert.deepEqual(current, original);
+});
+
+test('並べ替えが混ざっても、追加・更新・削除した行を旧値・新値それぞれの順序で抽出する', () => {
+  const base = fixture();
+  const original = base.sets[0];
+  const removed = { ...original, id: crypto.randomUUID(), set_index: 1 };
+  const unchanged = { ...original, id: crypto.randomUUID(), set_index: 2 };
+  const { reps, ...remainingFields } = unchanged;
+  const added = { ...original, id: crypto.randomUUID(), set_index: 3 };
+  const updated = { ...original, reps: 12 };
+
+  const before = { ...base, sets: [removed, unchanged, original] };
+  const after = {
+    ...base,
+    sets: [added, updated, { ...remainingFields, reps }],
+  };
+
+  assert.deepEqual(journalChanges(before, after), {
+    before: { ...emptyState(), sets: [removed, original] },
+    after: { ...emptyState(), sets: [added, updated] },
+  });
+});

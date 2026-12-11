@@ -1,0 +1,76 @@
+import { localStorageBootstrapCache } from './bootstrapCache';
+import { preloadBootstrap } from './journalPersistence';
+import { preloadInitialRoute } from './viewCache';
+
+export { JournalLifecycle } from './JournalLifecycle';
+
+export { clearDraft, readDrafts } from './draftStorage';
+
+export {
+  clearJournalErrorAtom,
+  dayContextsAtom,
+  dayLoadErrorsAtom,
+  ensureExerciseContextAtom,
+  ensureRecordDayAtom,
+  journalDataAtom,
+  journalDirtyAtom,
+  journalErrorAtom,
+  journalReadyAtom,
+  journalReviewAtom,
+  journalRevisionAtom,
+  journalStatusAtom,
+  loadedRecordDaysAtom,
+  loadJournalAtom,
+  loadingRecordDaysAtom,
+  resolveConflictAtom,
+  resumeDraftAtom,
+  retryJournalAtom,
+  reviewConflictAtom,
+  updateJournalAtom,
+} from './journalAtoms';
+
+export {
+  fetchHistoryPage,
+  fetchWorkoutCalendar,
+  type AnalyticsSummaryRow,
+} from './journalPersistence';
+
+export {
+  clearRecordPreviewAtom,
+  recordPreviewAtom,
+  stageRecordAtom,
+  updateRecordAtom,
+  updateSetAtom,
+  updateWorkoutNotesAtom,
+} from './recordPreviewAtoms';
+
+export {
+  addToDate,
+  clonedSet,
+  copyableSetValues,
+  freshSet,
+  selectExerciseOnDate,
+} from './recordState';
+
+export { journalStatus, type JournalStatus } from './status';
+
+export type { UpdateJournal, UpdateSet } from './types';
+
+export {
+  getCachedAnalyticsSummary,
+  getCachedHistoryPage,
+  getCachedHomeOverview,
+  loadAnalyticsSummaryCached,
+  loadHistoryPageCached,
+  loadHomeOverviewCached,
+  scheduleIdleTask,
+} from './viewCache';
+
+export function preloadInitialJournal(
+  pathname: string,
+  search: string,
+  today: string,
+) {
+  preloadBootstrap(localStorageBootstrapCache.read());
+  preloadInitialRoute(pathname, search, today);
+}

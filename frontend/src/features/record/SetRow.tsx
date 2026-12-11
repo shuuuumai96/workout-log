@@ -1,0 +1,348 @@
+import { Button } from 'konsta/react';
+import { memo, useRef } from 'react';
+import type { ExerciseRecord, SetData } from '../../../../shared/schemas';
+import { INCLINE_UNITS, type SetField } from '../../../../shared/setFields';
+import { formatPace, pace } from '../../../../shared/domain';
+import { SetFeedback } from './SetFeedback';
+import { previousLabel, type InputColumn } from './setPresentation';
+import type { SetEditor } from './useSetEditor';
+import { copyableSetValues } from '../../journal';
+import { SET_TYPE_LABELS } from '../../lib/labels';
+import { BottomSheet } from '../../components/BottomSheet';
+import { SET_SWIPE_ACTION_WIDTH, useSetSwipe } from './useSetSwipe';
+
+const SET_TYPE_OPTIONS = Object.entries(SET_TYPE_LABELS);
+const DELETE_COLLAPSE_DURATION_MS = 180;
+const DELETE_COLLAPSE_EASING = 'cubic-bezier(0.23, 1, 0.32, 1)';
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+
+export const SetRow = memo(function SetRow({
+  exercise,
+  columns,
+  previous,
+  set,
+  index,
+  count,
+  nextSetIndex,
+  editor,
+  active,
+  best,
+  expanded,
+  swipeOpen,
+  onBeforeReorder,
+}: {
+  exercise: ExerciseRecord;
+  columns: InputColumn[];
+  previous: SetData | undefined;
+  set: SetData;
+  index: number;
+  count: number;
+  nextSetIndex: number;
+  editor: SetEditor;
+  active: boolean;
+  best: boolean;
+  expanded: boolean;
+  swipeOpen: boolean;
+  onBeforeReorder?: () => void;
+}) {
+  const { setExpanded, copySet, factor, update } = editor;
+  const rowRef = useRef<HTMLDivElement>(null);
+  const deletingRef = useRef(false);
+  const cardio = exercise.tracking_type === 'cardio';
+  const linkId = set.workout_exercise_id;
+  const badge = SET_TYPE_LABELS[set.set_type].badge;
+  const swipe = useSetSwipe(swipeOpen, (open) =>
+    editor.setSwipedSetId(open ? set.id : null),
+  );
+  const patch = (values: Partial<SetData>) =>
+    editor.updateSet(set, values, exercise);
+  const numeric = (field: SetField, label: string) =>
+    editor.numeric(set, field, label, exercise);
+
+  function deleteSet() {
+    if (deletingRef.current || !confirm('このセットを削除しますか？')) {
+      return;
+    }
+
+    deletingRef.current = true;
+    editor.setSwipedSetId(null);
+    const commitDelete = () => {
+      update((d) => {
+        d.sets = d.sets.filter((x) => x.id !== set.id);
+      });
+    };
+    const row = rowRef.current;
+
+    if (!row || expanded || window.matchMedia(REDUCED_MOTION_QUERY).matches) {
+      commitDelete();
+
+      return;
+    }
+
+    const animation = row.animate(
+      [
+        {
+          opacity: 1,
+          transform: 'translateX(0) scaleY(1)',
+        },
+        {
+          opacity: 0,
+          transform: 'translateX(-16px) scaleY(0.92)',
+        },
+      ],
+      {
+        duration: DELETE_COLLAPSE_DURATION_MS,
+        easing: DELETE_COLLAPSE_EASING,
+        fill: 'forwards',
+      },
+    );
+
+    void animation.finished.finally(commitDelete);
+  }
+
+  function moveSet(offset: number) {
+    onBeforeReorder?.();
+    update((draft) => {
+      const sets = draft.sets
+        .filter((row) => row.workout_exercise_id === linkId)
+        .sort((a, b) => a.set_index - b.set_index);
+      const neighbor = index + offset;
+
+      [sets[neighbor], sets[index]] = [sets[index], sets[neighbor]];
+      sets.forEach((row, setIndex) => {
+        row.set_index = setIndex;
+      });
+    });
+  }
+
+  return (
+    <div
+      ref={rowRef}
+      data-flip-id={set.id}
+      className="set-entry border-t border-app-ink/5"
+    >
+      <div className="relative overflow-x-clip">
+        <div
+          ref={swipe.actionRef}
+          className="absolute inset-y-0 right-0 z-0"
+          style={{ width: SET_SWIPE_ACTION_WIDTH }}
+          aria-hidden={!swipeOpen}
+          inert={!swipeOpen}
+        >
+          <Button
+            large
+            inline
+            className="h-full! w-full! bg-red-700! px-0! text-sm! text-white!"
+            aria-label={`セット${index + 1}を削除`}
+            onClick={deleteSet}
+          >
+            削除
+          </Button>
+        </div>
+        <div
+          ref={swipe.contentRef}
+          className="set-swipe-content relative z-10 touch-pan-y touch-pinch-zoom bg-app-panel motion-safe:data-[dragging=false]:transition-[translate] motion-safe:duration-200 motion-safe:ease-[var(--motion-ease-out)]"
+          data-dragging="false"
+          style={{ translate: `${-swipe.offset}px` }}
+          {...swipe.handlers}
+        >
+          <div
+            className={`set-grid grid grid-cols-[1.75rem_3rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem] items-center gap-2 border-l-2 px-3 set-row min-h-16 tabular-nums ${active ? 'border-pink-500 bg-pink-50 dark:bg-pink-950' : 'border-transparent'} ${set.is_completed ? 'is-complete' : ''}`}
+            role="group"
+            aria-label={`${index + 1}セット目`}
+            data-active={active}
+            onFocusCapture={() => {
+              editor.setActiveSetId(set.id);
+              if (swipeOpen) {
+                editor.setSwipedSetId(null);
+              }
+            }}
+          >
+            <span className="set-number text-center text-sm text-app-ink/55 [&_small]:block [&_small]:text-[10px]">
+              {index + 1}
+              {set.is_completed && (
+                <>
+                  <span
+                    className="set-recorded block text-xs text-green-700 dark:text-green-300"
+                    aria-hidden="true"
+                  >
+                    ✓
+                  </span>
+                  <span className="sr-only">実施済み</span>
+                </>
+              )}
+              {badge && <small>{badge}</small>}
+            </span>
+            <Button
+              rounded
+              large
+              inline
+              clear
+              className="previous-value w-full! min-w-0! px-0! text-xs! font-normal! text-app-ink/55! whitespace-normal!"
+              disabled={!previous}
+              title="前回の値をこのセットにコピー"
+              onClick={() => previous && patch(copyableSetValues(previous))}
+            >
+              {previousLabel(previous, exercise, factor, editor.timeUnit)}
+            </Button>
+            {columns.map(({ field, label }) => numeric(field, label))}
+
+            <Button
+              rounded
+              large
+              inline
+              clear
+              className="row-more icon-button size-11! shrink-0 p-0! text-xl!"
+              aria-label={`セット${index + 1}の詳細`}
+              aria-expanded={expanded}
+              onClick={() => setExpanded(expanded ? null : set.id)}
+            >
+              ⋯
+            </Button>
+          </div>
+          {set.notes.trim() && (
+            <Button
+              rounded
+              large
+              clear
+              className="set-note h-auto! min-h-11! w-full! justify-start! gap-2! px-4! py-2! text-left! text-sm! leading-relaxed! font-normal! whitespace-pre-wrap! text-app-ink/65!"
+              onClick={() => setExpanded(set.id)}
+            >
+              <svg
+                className="mt-1 size-4 shrink-0 self-start text-app-ink/35"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M14 4H4v16h16V10M10 14l1-4 8-8 3 3-8 8-4 1Z" />
+              </svg>
+              <span className="min-w-0 break-words [overflow-wrap:anywhere]">
+                {set.notes}
+              </span>
+              <span className="sr-only">セット{index + 1}のメモを編集</span>
+            </Button>
+          )}
+          {cardio && set.duration_seconds && set.distance_km ? (
+            <small className="pace-label block px-4 pb-2">
+              ペース {formatPace(pace(set.distance_km, set.duration_seconds))}
+            </small>
+          ) : null}
+        </div>
+      </div>
+      {expanded && (
+        <BottomSheet
+          title={`${exercise.name}・セット${index + 1}`}
+          onClose={() => setExpanded(null)}
+        >
+          <div className="set-details space-y-4">
+            <SetFeedback
+              exercise={exercise}
+              set={set}
+              previous={previous}
+              best={best}
+              unit={editor.unit}
+            />
+            <div className="fields grid grid-cols-2 gap-4">
+              <label>
+                セット種別
+                <select
+                  value={set.set_type}
+                  onChange={(e) =>
+                    patch({
+                      set_type: e.target.value as SetData['set_type'],
+                    })
+                  }
+                >
+                  {SET_TYPE_OPTIONS.map(([type, { option }]) => (
+                    <option key={type} value={type}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {!cardio && (
+                <label>
+                  残り可能回数（任意）
+                  {numeric('rir', 'RIR 0〜10')}
+                </label>
+              )}
+              {cardio && (
+                <>
+                  <label>傾斜{numeric('incline_value', '傾斜')}</label>
+                  <label>
+                    傾斜の単位
+                    <select
+                      value={set.incline_unit}
+                      onChange={(e) =>
+                        patch({
+                          incline_unit: e.target
+                            .value as SetData['incline_unit'],
+                        })
+                      }
+                    >
+                      <option value={INCLINE_UNITS.PERCENT}>勾配 %</option>
+                      <option value={INCLINE_UNITS.DEGREES}>角度 °</option>
+                    </select>
+                  </label>
+                </>
+              )}
+            </div>
+            <label>
+              メモ
+              <textarea
+                aria-label="セットメモ"
+                value={set.notes}
+                onChange={(e) => patch({ notes: e.target.value })}
+              />
+            </label>
+            <div className="actions flex flex-wrap items-center gap-2">
+              <Button
+                rounded
+                large
+                inline
+                clear
+                onClick={() => copySet(linkId, nextSetIndex, set)}
+              >
+                このセットをコピー
+              </Button>
+              <Button
+                rounded
+                large
+                inline
+                clear
+                disabled={!index}
+                onClick={() => moveSet(-1)}
+              >
+                上へ
+              </Button>
+              <Button
+                rounded
+                large
+                inline
+                clear
+                disabled={index === count - 1}
+                onClick={() => moveSet(1)}
+              >
+                下へ
+              </Button>
+              <Button
+                rounded
+                large
+                inline
+                clear
+                className="danger-text text-red-600! dark:text-red-300!"
+                onClick={deleteSet}
+              >
+                削除
+              </Button>
+            </div>
+          </div>
+        </BottomSheet>
+      )}
+    </div>
+  );
+});

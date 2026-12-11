@@ -1,0 +1,45 @@
+name: workout-log-dev
+
+x-development: &development
+  build:
+    context: .
+    target: development
+  init: true
+  develop:
+    watch:
+      - action: sync
+        path: .
+        target: /app
+        ignore:
+          - package.json
+          - bun.lock
+          - Dockerfile
+      - action: rebuild
+        path: package.json
+      - action: rebuild
+        path: bun.lock
+      - action: rebuild
+        path: Dockerfile
+
+services:
+  api:
+    <<: *development
+    command: bun run dev
+    environment:
+      HOST: 0.0.0.0
+      DATABASE_PATH: /app/data/workout-dev.db
+    volumes:
+      - dev-data:/app/data
+
+  web:
+    <<: *development
+    command: bun run dev:web -- --host 0.0.0.0 --port 5173 --strictPort
+    environment:
+      API_PROXY_TARGET: http://api:3000
+    ports:
+      - '127.0.0.1:5173:5173'
+    depends_on:
+      - api
+
+volumes:
+  dev-data:

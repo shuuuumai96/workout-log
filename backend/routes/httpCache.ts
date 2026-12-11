@@ -1,0 +1,202 @@
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import { promisify } from 'node:util';
+import { brotliCompress, constants, gzip } from 'node:zlib';
+import { HTTP_STATUS } from '../../shared/httpStatus.js';
+import type { Store } from '../db/store.js';
+
+const MIN_COMPRESS_CHARACTERS = 1024;
+const MAX_VIEW_CACHE_ENTRIES = 64;
+const JSON_CONTENT_TYPE = 'application/json; charset=utf-8';
+const VARY_HEADER = 'Vary';
+const ACCEPT_ENCODING_HEADER = 'Accept-Encoding';
+const CONTENT_ENCODING_HEADER = 'Content-Encoding';
+const BROTLI_ENCODING = 'br';
+const GZIP_ENCODING = 'gzip';
+const ETAG_HEADER = 'ETag';
+const ETAG_QUOTE = '"';
+const compressBrotli = promisify(brotliCompress);
+const compressGzip = promisify(gzip);
+const BROTLI_OPTIONS = {
+  params: {
+    [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_TEXT,
+    [constants.BROTLI_PARAM_QUALITY]: 4,
+  },
+};
+const ENCODING_PREFERENCE =
+  /^(br|gzip|identity|\*)(?:\s*;\s*q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?$/i;
+
+type ResponseEncoding = typeof BROTLI_ENCODING | typeof GZIP_ENCODING;
+
+function selectEncoding(header = ''): ResponseEncoding | undefined {
+  const qualities = new Map<string, number>();
+
+  for (const entry of header.split(',')) {
+    const match = ENCODING_PREFERENCE.exec(entry.trim());
+
+    if (match) {
+      qualities.set(match[1].toLowerCase(), Number(match[2] ?? 1));
+    }
+  }
+
+  const wildcardQuality = qualities.get('*') ?? 0;
+  const brQuality = qualities.get(BROTLI_ENCODING) ?? wildcardQuality;
+  const gzipQuality = qualities.get(GZIP_ENCODING) ?? wildcardQuality;
+  const identityQuality = qualities.get('identity') ?? 0;
+
+  if (
+    brQuality > 0 &&
+    brQuality >= gzipQuality &&
+    brQuality >= identityQuality
+  ) {
+    return BROTLI_ENCODING;
+  }
+
+  if (gzipQuality > 0 && gzipQuality >= identityQuality) {
+    return GZIP_ENCODING;
+  }
+
+  return undefined;
+}
+
+function compressPayload(payload: Buffer, encoding: ResponseEncoding) {
+  return encoding === BROTLI_ENCODING
+    ? compressBrotli(payload, BROTLI_OPTIONS)
+    : compressGzip(payload, { level: constants.Z_BEST_SPEED });
+}
+
+function matchesEtag(header: string | undefined, etag: string) {
+  if (!header) {
+    return false;
+  }
+
+  return header.split(',').some((tag) => {
+    const candidate = tag.trim().replace(/^W\//, '');
+
+    return candidate === '*' || candidate === etag;
+  });
+}
+
+type CachedJsonEntry = {
+  identity: Buffer;
+  brotli?: Buffer;
+  gzipped?: Buffer;
+};
+
+export async function sendMaybeCompressed(
+  req: FastifyRequest,
+  reply: FastifyReply,
+  payload: Buffer,
+  contentType = JSON_CONTENT_TYPE,
+) {
+  reply.header(VARY_HEADER, ACCEPT_ENCODING_HEADER);
+  reply.type(contentType);
+
+  const encoding =
+    payload.byteLength >= MIN_COMPRESS_CHARACTERS
+      ? selectEncoding(req.headers['accept-encoding'])
+      : undefined;
+
+  if (!encoding) {
+    return reply.send(payload);
+  }
+
+  try {
+    const compressed = await compressPayload(payload, encoding);
+
+    reply.header(CONTENT_ENCODING_HEADER, encoding);
+
+    return reply.send(compressed);
+  } catch (err) {
+    req.log.warn({ err, encoding }, 'レスポンスの圧縮に失敗しました');
+
+    return reply.send(payload);
+  }
+}
+
+export function createRevisionViewCache(store: Store) {
+  let cachedRevision = -1;
+  const entries = new Map<string, CachedJsonEntry>();
+
+  function getOrCompute(key: string, revision: number, compute: () => unknown) {
+    if (cachedRevision !== revision) {
+      cachedRevision = revision;
+      entries.clear();
+    }
+
+    const existing = entries.get(key);
+
+    if (existing) {
+      // Mapの挿入順を利用してLRUの最新位置へ移す
+      entries.delete(key);
+      entries.set(key, existing);
+
+      return existing;
+    }
+
+    const entry: CachedJsonEntry = {
+      identity: Buffer.from(JSON.stringify(compute()), 'utf8'),
+    };
+
+    entries.set(key, entry);
+    if (entries.size > MAX_VIEW_CACHE_ENTRIES) {
+      const oldest = entries.keys().next().value;
+
+      if (oldest !== undefined) {
+        entries.delete(oldest);
+      }
+    }
+
+    return entry;
+  }
+
+  return async function sendCachedView(
+    req: FastifyRequest,
+    reply: FastifyReply,
+    cacheKey: string,
+    compute: () => unknown,
+  ) {
+    const revision = store.revision();
+    const etag = `${ETAG_QUOTE}${revision}${ETAG_QUOTE}`;
+
+    reply.header(ETAG_HEADER, etag);
+    if (matchesEtag(req.headers['if-none-match'], etag)) {
+      return reply.code(HTTP_STATUS.NOT_MODIFIED).send();
+    }
+
+    const cached = getOrCompute(cacheKey, revision, compute);
+
+    reply.header(VARY_HEADER, ACCEPT_ENCODING_HEADER);
+    reply.type(JSON_CONTENT_TYPE);
+
+    const encoding =
+      cached.identity.byteLength >= MIN_COMPRESS_CHARACTERS
+        ? selectEncoding(req.headers['accept-encoding'])
+        : undefined;
+
+    if (!encoding) {
+      return reply.send(cached.identity);
+    }
+
+    let compressed =
+      encoding === BROTLI_ENCODING ? cached.brotli : cached.gzipped;
+
+    if (!compressed) {
+      try {
+        compressed = await compressPayload(cached.identity, encoding);
+        if (encoding === BROTLI_ENCODING) {
+          cached.brotli = compressed;
+        } else {
+          cached.gzipped = compressed;
+        }
+      } catch (err) {
+        req.log.warn({ err, encoding }, 'レスポンスの圧縮に失敗しました');
+
+        return reply.send(cached.identity);
+      }
+    }
+
+    reply.header(CONTENT_ENCODING_HEADER, encoding);
+
+    return reply.send(compressed);
+  };
+}
