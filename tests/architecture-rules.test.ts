@@ -23,7 +23,20 @@ function toPatternList(
   return typeof value === 'string' ? [value] : value;
 }
 
-function matchesPath(
+function expandBackreferences(
+  pattern: string,
+  groups: readonly string[],
+): string {
+  return pattern.replace(/\$(\d+)/g, (full, index) => {
+    const captured = groups[Number(index)];
+
+    return captured === undefined
+      ? full
+      : captured.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  });
+}
+
+function matchPathWithGroups(
   value: string,
   matcher: {
     path?: string | readonly string[];
@@ -31,27 +44,40 @@ function matchesPath(
     circular?: boolean;
     orphan?: boolean;
   },
-): boolean {
+  groups: readonly string[] = [],
+): readonly string[] | null {
   if (matcher.circular || matcher.orphan) {
-    return false;
+    return null;
   }
 
   const includes = toPatternList(matcher.path);
+  let matchedGroups: readonly string[] = [];
 
-  if (
-    includes.length > 0 &&
-    !includes.some((pattern) => new RegExp(pattern).test(value))
-  ) {
-    return false;
+  if (includes.length > 0) {
+    const match = includes
+      .map((pattern) =>
+        new RegExp(expandBackreferences(pattern, groups)).exec(value),
+      )
+      .find((result) => result !== null);
+
+    if (!match) {
+      return null;
+    }
+
+    matchedGroups = match;
   }
 
   const excludes = toPatternList(matcher.pathNot);
 
-  if (excludes.some((pattern) => new RegExp(pattern).test(value))) {
-    return false;
+  if (
+    excludes.some((pattern) =>
+      new RegExp(expandBackreferences(pattern, groups)).test(value),
+    )
+  ) {
+    return null;
   }
 
-  return true;
+  return matchedGroups;
 }
 
 function matchedRuleNames(
@@ -60,12 +86,18 @@ function matchedRuleNames(
   to: string,
 ): string[] {
   return rules
-    .filter(
-      (rule) =>
-        'to' in rule &&
-        matchesPath(from, rule.from) &&
-        matchesPath(to, rule.to),
-    )
+    .filter((rule) => {
+      if (!('to' in rule)) {
+        return false;
+      }
+
+      const fromGroups = matchPathWithGroups(from, rule.from);
+
+      return (
+        fromGroups !== null &&
+        matchPathWithGroups(to, rule.to, fromGroups) !== null
+      );
+    })
     .map((rule) => rule.name ?? '(unnamed)');
 }
 
@@ -248,6 +280,144 @@ test('バックエンドの正規のファサード経由エッジは許可さ�
     ['backend/db/mutations.ts', 'backend/errors.ts'],
     ['backend/domain/validateState.ts', 'backend/errors.ts'],
     ['backend/errors.ts', 'shared/schemas.ts'],
+  ];
+
+  for (const [from, to] of allowedEdges) {
+    const matched = matchedRuleNames(rules, from, to);
+
+    assert.deepEqual(
+      matched,
+      [],
+      `${from} -> ${to} は正規エッジなのに拒否された: ${matched.join(', ')}`,
+    );
+  }
+});
+
+test('フロントエンドの禁止依存（main飛び越し、feature/journal/api内部直参照、lib→jotai、components→lib）がルールで検出される', async () => {
+  const rules = await loadForbiddenRules();
+  const forbiddenEdges: ReadonlyArray<readonly [string, string, string]> = [
+    [
+      'frontend/src/main.tsx',
+      'frontend/src/app/App.tsx',
+      'no-frontend-main-to-internals',
+    ],
+    [
+      'frontend/src/main.tsx',
+      'frontend/src/journal/index.ts',
+      'no-frontend-main-to-internals',
+    ],
+    [
+      'frontend/src/main.tsx',
+      'frontend/src/lib/api.ts',
+      'no-frontend-main-to-internals',
+    ],
+    [
+      'frontend/src/main.tsx',
+      'shared/domain.ts',
+      'no-frontend-main-to-internals',
+    ],
+    [
+      'frontend/src/main.tsx',
+      'node_modules/jotai/index.js',
+      'no-frontend-main-to-internals',
+    ],
+    [
+      'frontend/src/app/App.tsx',
+      'frontend/src/app/Root.tsx',
+      'no-frontend-app-to-root',
+    ],
+    [
+      'frontend/src/app/App.tsx',
+      'frontend/src/features/record/Record.tsx',
+      'no-frontend-external-to-feature-internals',
+    ],
+    [
+      'frontend/src/app/App.tsx',
+      'frontend/src/features/exercises/ExerciseLibrary.tsx',
+      'no-frontend-external-to-feature-internals',
+    ],
+    [
+      'frontend/src/app/App.tsx',
+      'node_modules/recharts/es6/index.js',
+      'no-frontend-app-to-recharts',
+    ],
+    [
+      'frontend/src/features/settings/Settings.tsx',
+      'frontend/src/lib/demoTransport.ts',
+      'no-frontend-external-to-api-internals',
+    ],
+    [
+      'frontend/src/features/settings/Settings.tsx',
+      'frontend/src/lib/demoStore.ts',
+      'no-frontend-external-to-api-internals',
+    ],
+    [
+      'frontend/src/features/settings/Settings.tsx',
+      'frontend/src/lib/platformTransport.ts',
+      'no-frontend-external-to-api-internals',
+    ],
+    [
+      'frontend/src/features/record/Record.tsx',
+      'frontend/src/features/history/index.ts',
+      'no-frontend-feature-to-feature',
+    ],
+    [
+      'frontend/src/features/record/Record.tsx',
+      'frontend/src/journal/journalAtoms.ts',
+      'no-frontend-external-to-journal-internals',
+    ],
+    [
+      'frontend/src/components/BottomSheet.tsx',
+      'frontend/src/lib/api.ts',
+      'no-frontend-components-to-lib-or-shared',
+    ],
+    [
+      'frontend/src/components/BottomSheet.tsx',
+      'shared/schemas.ts',
+      'no-frontend-components-to-lib-or-shared',
+    ],
+    [
+      'frontend/src/lib/dates.ts',
+      'node_modules/jotai/index.js',
+      'no-frontend-lib-to-ui-frameworks',
+    ],
+    [
+      'frontend/src/lib/dates.ts',
+      'node_modules/konsta/react/index.js',
+      'no-frontend-lib-to-ui-frameworks',
+    ],
+  ];
+
+  for (const [from, to, expectedRule] of forbiddenEdges) {
+    const matched = matchedRuleNames(rules, from, to);
+
+    assert.ok(
+      matched.includes(expectedRule),
+      `${from} -> ${to} は ${expectedRule} で拒否されるべき（検出: ${matched.join(', ') || 'なし'}）`,
+    );
+  }
+});
+
+test('フロントエンドの正規のファサード経由エッジは許可される', async () => {
+  const rules = await loadForbiddenRules();
+  const allowedEdges: ReadonlyArray<readonly [string, string]> = [
+    ['frontend/src/main.tsx', 'frontend/src/app/Root.tsx'],
+    ['frontend/src/main.tsx', 'frontend/src/styles/index.css'],
+    ['frontend/src/app/Root.tsx', 'frontend/src/app/App.tsx'],
+    ['frontend/src/app/Root.tsx', 'frontend/src/journal/index.ts'],
+    ['frontend/src/app/App.tsx', 'frontend/src/features/home/index.ts'],
+    ['frontend/src/app/App.tsx', 'frontend/src/features/exercises/index.ts'],
+    [
+      'frontend/src/features/exercises/index.ts',
+      'frontend/src/features/exercises/ExerciseLibrary.tsx',
+    ],
+    [
+      'frontend/src/features/settings/Settings.tsx',
+      'frontend/src/journal/index.ts',
+    ],
+    ['frontend/src/features/settings/Settings.tsx', 'frontend/src/lib/api.ts'],
+    ['frontend/src/journal/themeAtoms.ts', 'frontend/src/lib/logger.ts'],
+    ['frontend/src/lib/api.ts', 'frontend/src/lib/demoTransport.ts'],
   ];
 
   for (const [from, to] of allowedEdges) {

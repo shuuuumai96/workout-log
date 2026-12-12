@@ -44,10 +44,10 @@ export default {
       name: 'no-frontend-lib-to-ui-frameworks',
       severity: 'error',
       comment:
-        'フロントエンドのlib層からUIフレームワーク・グラフ・ルーターへの依存を禁止する',
+        'フロントエンドのlib層からUIフレームワーク・状態管理・DOM・グラフ・ルーターへの依存を禁止する',
       from: { path: '^frontend/src/lib/' },
       to: {
-        path: '^node_modules/(konsta|recharts|react-router|react-router-dom)/',
+        path: '^node_modules/(konsta|jotai|recharts|react-dom|react-router|react-router-dom)/',
       },
     },
     {
@@ -57,6 +57,14 @@ export default {
         '共通UI部品（components/）から状態層・機能層・アプリ層への逆方向依存を禁止する',
       from: { path: '^frontend/src/components/' },
       to: { path: '^frontend/src/(journal|features|app|main\\.tsx)' },
+    },
+    {
+      name: 'no-frontend-components-to-lib-or-shared',
+      severity: 'error',
+      comment:
+        '共通UI部品（components/）を純粋なプレゼンテーション層に保ち、lib/・shared/への依存を禁止する',
+      from: { path: '^frontend/src/components/' },
+      to: { path: '^(frontend/src/lib/|shared/)' },
     },
     {
       name: 'no-frontend-components-to-router-or-state',
@@ -114,12 +122,22 @@ export default {
       },
     },
     {
-      name: 'no-frontend-main-to-features-or-components',
+      name: 'no-frontend-external-to-feature-internals',
       severity: 'error',
       comment:
-        '起動層（main.tsx）から機能層・UI部品層への直接依存を禁止する（app/経由で組み立てる）',
+        'features/<name>/の外部からは公開ファサード（index.ts）経由のみ許可し、内部ファイルへの直接参照を禁止する',
+      from: { path: '^frontend/src/(?!features/)' },
+      to: { path: '^frontend/src/features/[^/]+/(?!index\\.ts$)' },
+    },
+    {
+      name: 'no-frontend-main-to-internals',
+      severity: 'error',
+      comment:
+        '起動層（main.tsx）はapp/Root.tsxとstyles/のみを参照し、他層・共有層・UI/状態ライブラリへの直接依存を禁止する',
       from: { path: '^frontend/src/main\\.tsx$' },
-      to: { path: '^frontend/src/(features|components)/' },
+      to: {
+        path: '(^frontend/src/(?!app/Root\\.tsx$|styles/)|^shared/|^node_modules/(konsta|jotai|recharts|react-router|react-router-dom)/)',
+      },
     },
     {
       name: 'no-frontend-app-to-main',
@@ -129,12 +147,30 @@ export default {
       to: { path: '^frontend/src/main\\.tsx$' },
     },
     {
+      name: 'no-frontend-app-to-root',
+      severity: 'error',
+      comment:
+        'app/内の他モジュールから最上位エントリ（app/Root.tsx）への逆方向依存を禁止する',
+      from: { path: '^frontend/src/app/(?!Root\\.tsx$)' },
+      to: { path: '^frontend/src/app/Root\\.tsx$' },
+    },
+    {
+      name: 'no-frontend-app-to-recharts',
+      severity: 'error',
+      comment:
+        'アプリ層（app/）からグラフ描画ライブラリ（recharts）への直接依存を禁止する',
+      from: { path: '^frontend/src/app/' },
+      to: { path: '^node_modules/recharts/' },
+    },
+    {
       name: 'no-frontend-external-to-api-internals',
       severity: 'error',
       comment:
-        'HTTPクライアント内部（apiErrors.ts/platformTransport.ts）への直接参照を禁止し、lib/api.ts経由に統一する',
+        'HTTP/デモトランスポート内部（apiErrors/platformTransport/demoTransport/demoStore）への直接参照を禁止し、lib/api.ts経由に統一する',
       from: { path: '^frontend/src/(?!lib/)' },
-      to: { path: '^frontend/src/lib/(apiErrors|platformTransport)\\.ts$' },
+      to: {
+        path: '^frontend/src/lib/(apiErrors|platformTransport|demoTransport|demoStore)\\.ts$',
+      },
     },
 
     // === Backend: 公開ファサード境界と層間バイパス禁止 ===

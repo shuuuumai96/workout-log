@@ -1,4 +1,7 @@
-import { demoTransport } from './demoTransport';
+import {
+  demoTransport,
+  resetDemoData as resetDemoTransportData,
+} from './demoTransport';
 import { platformTransport } from './platformTransport';
 
 export { ApiError, NetworkError, type ConflictPayload } from './apiErrors';
@@ -15,3 +18,9 @@ export const apiGet = <T>(path: string) => activeTransport.request<T>(path);
 
 export const apiIfModified = <T>(path: string, etag?: string) =>
   activeTransport.getIfModified<T>(path, etag);
+
+export function resetDemoData() {
+  if (DEMO_MODE) {
+    resetDemoTransportData();
+  }
+}

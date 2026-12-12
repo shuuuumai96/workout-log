@@ -14,21 +14,19 @@ import {
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { localDate } from '../../../shared/domain';
-import Home from '../features/home/Home';
-import Record from '../features/record/Record';
-import { RestTimer } from '../features/timer/RestTimer';
-import Settings from '../features/settings/Settings';
-import History from '../features/history/History';
+import {
+  loadExerciseLibrary,
+  loadExerciseSelection,
+} from '../features/exercises';
+import { History } from '../features/history';
+import { Home } from '../features/home';
+import { Record } from '../features/record';
+import { Settings } from '../features/settings';
+import { RestTimer } from '../features/timer';
 import { usePageMotion } from './usePageMotion';
 
-const ExerciseLibrary = lazy(() =>
-  import('../features/exercises/ExerciseLibrary').then((module) => ({
-    default: module.ExerciseLibrary,
-  })),
-);
-const ExerciseSelection = lazy(
-  () => import('../features/exercises/ExerciseSelection'),
-);
+const ExerciseLibrary = lazy(loadExerciseLibrary);
+const ExerciseSelection = lazy(loadExerciseSelection);
 
 const renderRestTimer = (shown: boolean) => <RestTimer shown={shown} />;
 

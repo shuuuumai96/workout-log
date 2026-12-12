@@ -447,7 +447,7 @@
           w: 150,
           h: 52,
           color: 'var(--chart-1)',
-          desc: 'Reactアプリの起動・ProviderとRouterの組み立て。features/やcomponents/には直接依存しない。',
+          desc: 'Reactアプリの起動エントリーのみ。app/Root.tsx と styles/ のみを参照し、他層へは一切依存しない。',
         },
         'frontend/app': {
           label: 'app/',
@@ -458,7 +458,7 @@
           w: 170,
           h: 54,
           color: 'var(--chart-1)',
-          desc: 'ルーティング、共通ヘッダー、下書き通知、エラー境界、ページ遷移モーションを担当。',
+          desc: 'Root起動・Provider・Router・テーマDOM反映・共通ヘッダー・下書き通知・エラー境界を担当。各featureのindex.ts経由で接続。',
         },
         'frontend/features/home': {
           label: 'home',
@@ -469,7 +469,8 @@
           w: 94,
           h: 58,
           color: 'var(--chart-4)',
-          desc: 'ホーム画面・今日のサマリー・アクティビティスパークライン。',
+          facade: 'index.ts',
+          desc: 'ホーム画面・今日のサマリー・アクティビティスパークライン。外部へは index.ts のみ公開。',
         },
         'frontend/features/record': {
           label: 'record',
@@ -480,7 +481,8 @@
           w: 94,
           h: 58,
           color: 'var(--chart-4)',
-          desc: '日別トレーニング記録・セット入力・スワイプ操作・日付移動。最大モジュール。',
+          facade: 'index.ts',
+          desc: '日別トレーニング記録・セット入力・スワイプ操作・日付移動。外部へは index.ts のみ公開。',
         },
         'frontend/features/exercises': {
           label: 'exercises',
@@ -491,7 +493,8 @@
           w: 94,
           h: 58,
           color: 'var(--chart-4)',
-          desc: '種目の選択・新規登録・ライブラリ管理・標準種目カタログ。',
+          facade: 'index.ts',
+          desc: '種目の選択・新規登録・ライブラリ管理・標準種目カタログ。index.ts から遅延ローダーのみ公開。',
         },
         'frontend/features/history': {
           label: 'history',
@@ -502,7 +505,8 @@
           w: 94,
           h: 58,
           color: 'var(--chart-4)',
-          desc: '日付別履歴一覧・ノートブック索引・Rechartsによる推移グラフ。',
+          facade: 'index.ts',
+          desc: '日付別履歴一覧・ノートブック索引・Rechartsによる推移グラフ。外部へは index.ts のみ公開。',
         },
         'frontend/features/timer': {
           label: 'timer',
@@ -513,7 +517,8 @@
           w: 94,
           h: 58,
           color: 'var(--chart-4)',
-          desc: '休憩タイマーの計時・時間編集・Web Push / 音声アラート。',
+          facade: 'index.ts',
+          desc: '休憩タイマーの計時・時間編集・Web Push / 音声アラート。外部へは index.ts のみ公開。',
         },
         'frontend/features/settings': {
           label: 'settings',
@@ -524,7 +529,8 @@
           w: 94,
           h: 58,
           color: 'var(--chart-4)',
-          desc: 'テーマ切替・JSONエクスポート・インポート＆バックアップ復元。',
+          facade: 'index.ts',
+          desc: 'テーマ切替・JSONエクスポート・インポート＆バックアップ復元。外部へは index.ts のみ公開。',
         },
         'frontend/components': {
           label: 'components/',
@@ -535,7 +541,7 @@
           w: 170,
           h: 58,
           color: 'var(--chart-2)',
-          desc: 'BottomSheet・ItemMenu・PageHeading。Jotai/Routerに依存しない純粋なUI部品。',
+          desc: 'BottomSheet・ItemMenu・PageHeading。Jotai/Router/lib/sharedに一切依存しない純粋UI部品。',
         },
         'frontend/journal': {
           label: 'journal/',
@@ -547,7 +553,7 @@
           h: 58,
           color: 'var(--chart-2)',
           facade: 'index.ts',
-          desc: 'Jotai状態管理・自動保存・下書き退避・競合検知・ビューキャッシュ。外部からは index.ts 経由のみ公開。',
+          desc: 'Jotai状態管理（記録・表示テーマ）・自動保存・下書き退避・競合検知・ビューキャッシュ。外部からは index.ts 経由のみ公開。',
         },
         'frontend/lib': {
           label: 'lib/',
@@ -559,7 +565,7 @@
           h: 58,
           color: 'var(--chart-2)',
           facade: 'api.ts',
-          desc: 'HTTPクライアント(api.ts)・日付表示・テーマ・ロガー・スワイプHook。UIフレームワーク非依存。',
+          desc: 'HTTP/デモ通信(api.ts)・日付表示・ロガー・スワイプHook。UIフレームワーク・Jotai・Router非依存。',
         },
 
         'backend/entry': {
@@ -683,6 +689,12 @@
           desc: 'features/<name>/ 間の横方向依存を禁止（共有は lib/components/journal へ）',
         },
         {
+          name: 'no-frontend-external-to-feature-internals',
+          cat: 'Frontend',
+          target: 'frontend/features/record',
+          desc: 'features/<name>/ 外部からは公開ファサード index.ts 経由のみ許可',
+        },
+        {
           name: 'no-frontend-external-to-journal-internals',
           cat: 'Frontend',
           target: 'frontend/journal',
@@ -692,7 +704,7 @@
           name: 'no-frontend-external-to-api-internals',
           cat: 'Frontend',
           target: 'frontend/lib',
-          desc: 'apiErrors.ts / platformTransport.ts への直接参照を禁止し lib/api.ts に統一',
+          desc: 'apiErrors / platformTransport / demoTransport / demoStore の直接参照を禁止し lib/api.ts に統一',
         },
         {
           name: 'no-frontend-lib-to-upper-layers',
@@ -704,13 +716,13 @@
           name: 'no-frontend-lib-to-ui-frameworks',
           cat: 'Frontend',
           target: 'frontend/lib',
-          desc: 'lib/ から Konsta / Recharts / React Router への依存を禁止',
+          desc: 'lib/ から Konsta / Jotai / Recharts / React DOM / React Router への依存を禁止',
         },
         {
           name: 'no-frontend-components-to-upper-layers',
           cat: 'Frontend',
           target: 'frontend/components',
-          desc: 'components/ から journal/features/app/main への逆依存を禁止',
+          desc: 'components/ から journal/features/app/main および lib/shared への依存を禁止',
         },
         {
           name: 'no-frontend-components-to-router-or-state',
@@ -737,10 +749,10 @@
           desc: 'features/ から app/・main.tsx への逆依存を禁止',
         },
         {
-          name: 'no-frontend-main-to-features-or-components',
+          name: 'no-frontend-main-to-internals',
           cat: 'Frontend',
           target: 'frontend/entry',
-          desc: 'main.tsx から features/・components/ への直接依存を禁止',
+          desc: 'main.tsx は app/Root.tsx と styles/ のみを参照し、他層・shared・UI/状態ライブラリへの直接依存を禁止',
         },
         {
           name: 'no-backend-entrypoints-to-internals',

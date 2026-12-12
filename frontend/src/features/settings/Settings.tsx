@@ -6,9 +6,8 @@ import {
   Segmented,
   SegmentedButton,
 } from 'konsta/react';
-import { changeThemeAtom, themeAtom, themes } from '../../lib/theme';
-import { DEMO_MODE } from '../../lib/api';
-import { resetDemoData } from '../../lib/demoTransport';
+import { changeThemeAtom, themeAtom, themes } from '../../journal';
+import { DEMO_MODE, resetDemoData } from '../../lib/api';
 import { PageHeading } from '../../components/PageHeading';
 import DataManagement from './DataManagement';
 import {

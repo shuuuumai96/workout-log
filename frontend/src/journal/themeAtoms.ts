@@ -1,5 +1,5 @@
 import { atom } from 'jotai';
-import { isStorageConstraintError, logRecoverable } from './logger';
+import { isStorageConstraintError, logRecoverable } from '../lib/logger';
 
 export const themes = [
   ['system', 'システム'],

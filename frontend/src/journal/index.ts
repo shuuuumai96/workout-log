@@ -54,6 +54,8 @@ export {
 
 export { journalStatus, type JournalStatus } from './status';
 
+export { changeThemeAtom, themeAtom, themes, type Theme } from './themeAtoms';
+
 export type { UpdateJournal, UpdateSet } from './types';
 
 export {

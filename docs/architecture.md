@@ -4,18 +4,18 @@
 
 ```text
 frontend/src/
-├── main.tsx                Reactの起動
-├── app/                    画面の組み立て・ナビゲーション・保存/下書きフィードバック
-├── components/             複数機能で共有するプレゼンテーションUI部品
-├── features/
+├── main.tsx                Reactの起動（app/Root.tsxのみ参照）
+├── app/                    Root起動・画面の組み立て・ナビゲーション・保存/下書きフィードバック
+├── components/             複数機能で共有する純粋なプレゼンテーションUI部品
+├── features/               各機能の公開窓口は index.ts に統一
 │   ├── home/               ホーム・カレンダー
 │   ├── record/             日別記録・セット入力・成果表示
 │   ├── exercises/          種目選択・登録・管理・標準種目
 │   ├── history/            履歴・分析・グラフ
 │   ├── timer/              休憩タイマー・通知
 │   └── settings/           設定・データ管理
-├── journal/                自動保存・下書き・入力プレビュー・キャッシュ（index.ts経由で公開）
-├── lib/                    HTTPクライアント・日付表示・表示テーマ・共通ラベル・ID生成
+├── journal/                Jotai状態管理（記録・表示テーマ）・自動保存・下書き・キャッシュ（index.ts経由で公開）
+├── lib/                    HTTP/デモクライアント（api.ts経由で公開）・日付表示・共通ラベル・ID生成（Jotai/UI非依存）
 └── styles/index.css        TailwindとKonstaテーマの読み込み・最小限の共通設定
 
 backend/
@@ -38,7 +38,7 @@ tests/
 ## 依存の向き
 
 - フロントエンドとバックエンドは `shared/` のスキーマと業務計算を使う。`shared/` から画面やバックエンドへ依存させない。
-- フロントエンドは `main.tsx` → `app/` → `features/` → `components/`・`journal/`（外部からは `journal/index.ts` 経由のみ）・`lib/` の一方向に保ち、`features/<name>/` 間の横方向依存を禁止する。
+- フロントエンドは `main.tsx` → `app/`（`app/Root.tsx` 経由で起動）→ `features/`（各 `features/<name>/index.ts` 経由のみ）→ `components/`（`lib/`・`shared/`・状態/ルーター非依存）・`journal/`（`journal/index.ts` 経由のみ）・`lib/`（トランスポート内部は `lib/api.ts` 経由のみ、Jotai/UI非依存）の一方向に保ち、`features/<name>/` 間の横方向依存を禁止する。
 - バックエンドは `server.ts` / `openapi.ts` → `app.ts` → `routes/`（`routes/index.ts` 経由のみ）・`services/`（`services/index.ts` 経由のみ）→ `db/`（`services/` からのみ、`db/store.ts` 経由のみ）・`domain/`・`errors.ts` の一方向に厳格に分離する。`entry` や `routes/` から `db/`・`domain/` への直接依存、および `services/`・`db/`・`domain/`・`errors.ts` から HTTP/Fastify/TypeBox/`shared/httpStatus.ts` への依存を禁止し、フロントエンド・バックエンド双方の全制約を `.dependency-cruiser.mjs` で機械検証する。
 - 記録画面は `Record` が日別の操作、`ExercisePanel` が種目、`SetRow` がセット行、`NumberInput` が入力途中の文字列を担当する。
 - アプリのJotai `Provider` に、記録データ、保存状態、入力プレビュー、表示テーマを保持する。ヘッダーは保存状態を、各画面は必要な記録データを購読する。入力途中の文字列やフォーカスは各コンポーネントで管理する。
