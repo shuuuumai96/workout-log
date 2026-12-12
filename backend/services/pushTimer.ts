@@ -5,8 +5,7 @@ import {
   type KeyObject,
 } from 'node:crypto';
 import type { Store } from '../db/store.js';
-import { HTTP_STATUS } from '../../shared/httpStatus.js';
-import { DomainError } from '../errors.js';
+import { validationError } from '../errors.js';
 
 const VAPID_META_KEY = 'vapid_jwk';
 const DEFAULT_VAPID_SUBJECT = 'mailto:noreply@example.com';
@@ -49,7 +48,7 @@ function isAllowedPushHost(hostname: string) {
 /** SSRFを防ぐため、標準ブラウザのHTTPS Web Push配信先のみ許可する。 */
 export function validatePushEndpoint(endpoint: string) {
   if (!endpoint || endpoint.length > MAX_ENDPOINT_LENGTH) {
-    throw new DomainError('通知の送信先URLが無効です', HTTP_STATUS.BAD_REQUEST);
+    throw validationError('通知の送信先URLが無効です');
   }
 
   const parsed = URL.parse(endpoint);
@@ -63,10 +62,7 @@ export function validatePushEndpoint(endpoint: string) {
     parsed.pathname.length <= 1 ||
     !isAllowedPushHost(parsed.hostname)
   ) {
-    throw new DomainError(
-      '通知の送信先URLが許可されていません',
-      HTTP_STATUS.BAD_REQUEST,
-    );
+    throw validationError('通知の送信先URLが許可されていません');
   }
 
   return parsed;
@@ -268,10 +264,7 @@ export class PushTimerService {
       fireAtMs < now - PAST_GRACE_MS ||
       fireAtMs > now + MAX_FUTURE_MS
     ) {
-      throw new DomainError(
-        '通知予定時刻が範囲外です',
-        HTTP_STATUS.BAD_REQUEST,
-      );
+      throw validationError('通知予定時刻が範囲外です');
     }
 
     this.clearHandle(endpoint);

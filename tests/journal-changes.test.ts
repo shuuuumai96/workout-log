@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Store } from '../backend/db/store.js';
-import {
-  deleteResource,
-  updateResource,
-} from '../backend/services/resources.js';
+import { ResourceService } from '../backend/services/resources.js';
 import {
   applyJournalChanges,
   journalChanges,
@@ -14,6 +11,7 @@ import { fixture } from './helpers/fixture.js';
 
 test('個別更新と差分保存は対象外の行を維持し、古い全体置換と同一行の競合を拒否する', () => {
   const store = new Store(':memory:');
+  const resources = new ResourceService(store);
 
   try {
     const original = fixture();
@@ -25,7 +23,7 @@ test('個別更新と差分保存は対象外の行を維持し、古い全体�
       CREATE TRIGGER keep_exercises BEFORE DELETE ON exercises
       BEGIN SELECT RAISE(ABORT, 'unexpected delete'); END;
     `);
-    updateResource(store, 'exercises', original.exercises[0].id, {
+    resources.update('exercises', original.exercises[0].id, {
       name: '変更後',
     });
     const edit = journalChanges(original, draft);
@@ -42,7 +40,7 @@ test('個別更新と差分保存は対象外の行を維持し、古い全体�
     assert.equal(saved.exercises[0].name, '変更後');
     assert.equal(saved.sets[0].reps, 20);
     assert.throws(() => store.replaceBackupState(original, revision), {
-      status: 409,
+      code: 'CONFLICT',
     });
     assert.throws(
       () =>
@@ -50,7 +48,7 @@ test('個別更新と差分保存は対象外の行を維持し、古い全体�
           { mutation_id: crypto.randomUUID(), ...edit },
           '保存競合',
         ),
-      { status: 409 },
+      { code: 'CONFLICT' },
     );
     assert.equal(store.revision(), revision + 2);
   } finally {
@@ -60,6 +58,7 @@ test('個別更新と差分保存は対象外の行を維持し、古い全体�
 
 test('親の削除に失敗すると、先に削除した子と更新番号も元に戻る', () => {
   const store = new Store(':memory:');
+  const resources = new ResourceService(store);
 
   try {
     const original = fixture();
@@ -70,7 +69,7 @@ test('親の削除に失敗すると、先に削除した子と更新番号も�
       BEGIN SELECT RAISE(ABORT, 'parent delete failed'); END;
     `);
     assert.throws(
-      () => deleteResource(store, 'workouts', original.workouts[0].id),
+      () => resources.delete('workouts', original.workouts[0].id),
       /parent delete failed/,
     );
     assert.deepEqual(store.readBackupState(), original);

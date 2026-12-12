@@ -2,7 +2,6 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { promisify } from 'node:util';
 import { brotliCompress, constants, gzip } from 'node:zlib';
 import { HTTP_STATUS } from '../../shared/httpStatus.js';
-import type { Store } from '../db/store.js';
 
 const MIN_COMPRESS_CHARACTERS = 1024;
 const MAX_VIEW_CACHE_ENTRIES = 64;
@@ -113,7 +112,7 @@ export async function sendMaybeCompressed(
   }
 }
 
-export function createRevisionViewCache(store: Store) {
+export function createRevisionViewCache(readRevision: () => number) {
   let cachedRevision = -1;
   const entries = new Map<string, CachedJsonEntry>();
 
@@ -155,7 +154,7 @@ export function createRevisionViewCache(store: Store) {
     cacheKey: string,
     compute: () => unknown,
   ) {
-    const revision = store.revision();
+    const revision = readRevision();
     const etag = `${ETAG_QUOTE}${revision}${ETAG_QUOTE}`;
 
     reply.header(ETAG_HEADER, etag);

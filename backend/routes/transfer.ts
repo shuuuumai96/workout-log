@@ -1,26 +1,26 @@
-import { API_PATHS, apiPath, exportPath } from '../../shared/apiPaths.js';
 import type { FastifyInstance } from 'fastify';
-import type { Store } from '../db/store.js';
 import { AnalysisExport } from '../../shared/analysisExport.js';
+import { API_PATHS, apiPath, exportPath } from '../../shared/apiPaths.js';
+import {
+  BACKUP_IMPORT_BODY_LIMIT,
+  BACKUP_IMPORT_TOO_LARGE,
+  EXPORT_FILES,
+} from '../../shared/exportFiles.js';
+import { HTTP_STATUS } from '../../shared/httpStatus.js';
 import {
   Backup,
   BackupImport,
   BackupImportResponse,
   ExportPeriod,
 } from '../../shared/schemas.js';
-import {
-  BACKUP_IMPORT_BODY_LIMIT,
-  BACKUP_IMPORT_TOO_LARGE,
-  EXPORT_FILES,
-} from '../../shared/exportFiles.js';
-import { createAnalysisExport } from '../services/analysisExport.js';
-import { createBackup, restoreBackup } from '../services/transfer.js';
-import { HTTP_STATUS } from '../../shared/httpStatus.js';
-import { APPLICATION_VERSION } from '../version.js';
-import { ApiErrorResponse, errorResponses } from './responses.js';
+import type { TransferService } from '../services/index.js';
 import { sendMaybeCompressed } from './httpCache.js';
+import { ApiErrorResponse, errorResponses } from './responses.js';
 
-export function registerTransferRoutes(app: FastifyInstance, store: Store) {
+export function registerTransferRoutes(
+  app: FastifyInstance,
+  transfer: TransferService,
+) {
   app.get(
     apiPath(exportPath('backup')),
     { schema: { response: { [HTTP_STATUS.OK]: Backup, ...errorResponses } } },
@@ -29,12 +29,7 @@ export function registerTransferRoutes(app: FastifyInstance, store: Store) {
         'Content-Disposition',
         `attachment; filename="${EXPORT_FILES.backup.filename}"`,
       );
-      const body = Buffer.from(
-        JSON.stringify(
-          createBackup(store.readBackupState(), APPLICATION_VERSION),
-        ),
-        'utf8',
-      );
+      const body = Buffer.from(JSON.stringify(transfer.exportBackup()), 'utf8');
 
       return sendMaybeCompressed(req, reply, body);
     },
@@ -53,12 +48,7 @@ export function registerTransferRoutes(app: FastifyInstance, store: Store) {
         `attachment; filename="${EXPORT_FILES.analysis.filename}"`,
       );
       const body = Buffer.from(
-        JSON.stringify(
-          createAnalysisExport(
-            store.periodSlice(req.query.start, req.query.end),
-            req.query,
-          ),
-        ),
+        JSON.stringify(transfer.exportAnalysis(req.query)),
         'utf8',
       );
 
@@ -91,6 +81,6 @@ export function registerTransferRoutes(app: FastifyInstance, store: Store) {
         });
       },
     },
-    async (req) => restoreBackup(store, req.body),
+    async (req) => transfer.restoreBackup(req.body),
   );
 }

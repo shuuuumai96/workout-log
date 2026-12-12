@@ -43,6 +43,8 @@ import {
 } from './queries.js';
 import * as schema from './schema.js';
 
+export type { AnalyticsQueryOptions, HistoryQueryOptions };
+
 export class Store {
   readonly schemaVersion = CURRENT_SCHEMA_VERSION;
 

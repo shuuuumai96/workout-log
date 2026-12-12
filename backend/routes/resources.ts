@@ -1,28 +1,25 @@
-import { apiPath } from '../../shared/apiPaths.js';
-import type { FastifyInstance } from 'fastify';
-import { errorResponses } from './responses.js';
-import { HTTP_STATUS } from '../../shared/httpStatus.js';
-import type { Store } from '../db/store.js';
 import { Type as T } from '@sinclair/typebox';
+import type { FastifyInstance } from 'fastify';
+import { apiPath } from '../../shared/apiPaths.js';
+import { HTTP_STATUS } from '../../shared/httpStatus.js';
 import {
   Exercise,
+  Id,
+  Params,
+  SetRecord,
   Template,
   TemplateExercise,
-  Id,
   Workout,
   WorkoutExercise,
-  SetRecord,
-  Params,
   type AppState,
 } from '../../shared/schemas.js';
-import {
-  findResource,
-  createResource,
-  updateResource,
-  deleteResource,
-} from '../services/resources.js';
+import type { ResourceService } from '../services/index.js';
+import { errorResponses } from './responses.js';
 
-export function registerResourceRoutes(app: FastifyInstance, store: Store) {
+export function registerResourceRoutes(
+  app: FastifyInstance,
+  resourceService: ResourceService,
+) {
   const resources = [
     { path: 'exercises', key: 'exercises', schema: Exercise },
     { path: 'workouts', key: 'workouts', schema: Workout },
@@ -57,13 +54,8 @@ export function registerResourceRoutes(app: FastifyInstance, store: Store) {
           },
         },
       },
-      async (req) => {
-        const parent = req.query.workout_exercise_id;
-
-        return resource.key === 'sets' && parent
-          ? store.readSetsByLink(parent)
-          : store.readCollection(resource.key);
-      },
+      async (req) =>
+        resourceService.list(resource.key, req.query.workout_exercise_id),
     );
     app.get<{ Params: { id: string } }>(
       itemPath,
@@ -73,9 +65,7 @@ export function registerResourceRoutes(app: FastifyInstance, store: Store) {
           response: { [HTTP_STATUS.OK]: resource.schema, ...errorResponses },
         },
       },
-      async (req) => {
-        return findResource(store, resource.key, req.params.id);
-      },
+      async (req) => resourceService.find(resource.key, req.params.id),
     );
     app.post<{ Body: Record<string, unknown> }>(
       collectionPath,
@@ -85,9 +75,7 @@ export function registerResourceRoutes(app: FastifyInstance, store: Store) {
           response: { [HTTP_STATUS.OK]: resource.schema, ...errorResponses },
         },
       },
-      async (req) => {
-        return createResource(store, resource.key, req.body);
-      },
+      async (req) => resourceService.create(resource.key, req.body),
     );
     app.patch<{ Params: { id: string }; Body: Record<string, unknown> }>(
       itemPath,
@@ -98,9 +86,8 @@ export function registerResourceRoutes(app: FastifyInstance, store: Store) {
           body: T.Partial(T.Omit(resource.schema, ['id', 'created_at'])),
         },
       },
-      async (req) => {
-        return updateResource(store, resource.key, req.params.id, req.body);
-      },
+      async (req) =>
+        resourceService.update(resource.key, req.params.id, req.body),
     );
     app.delete<{ Params: { id: string } }>(
       itemPath,
@@ -113,9 +100,7 @@ export function registerResourceRoutes(app: FastifyInstance, store: Store) {
           },
         },
       },
-      async (req) => {
-        return deleteResource(store, resource.key, req.params.id);
-      },
+      async (req) => resourceService.delete(resource.key, req.params.id),
     );
   }
 
@@ -131,12 +116,11 @@ export function registerResourceRoutes(app: FastifyInstance, store: Store) {
         body: T.Omit(WorkoutExercise, ['session_id']),
       },
     },
-    async (req) => {
-      return createResource(store, 'workout_exercises', {
+    async (req) =>
+      resourceService.create('workout_exercises', {
         ...req.body,
         session_id: req.params.id,
-      });
-    },
+      }),
   );
   app.post<{
     Params: { id: string };
@@ -150,11 +134,10 @@ export function registerResourceRoutes(app: FastifyInstance, store: Store) {
         body: T.Omit(SetRecord, ['workout_exercise_id']),
       },
     },
-    async (req) => {
-      return createResource(store, 'sets', {
+    async (req) =>
+      resourceService.create('sets', {
         ...req.body,
         workout_exercise_id: req.params.id,
-      });
-    },
+      }),
   );
 }

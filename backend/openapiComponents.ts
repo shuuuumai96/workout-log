@@ -29,7 +29,7 @@ import {
   WorkoutCalendarResponse,
   WorkoutExercise,
 } from '../shared/schemas.js';
-import { ApiErrorResponse, ConflictErrorResponse } from './routes/responses.js';
+import { ApiErrorResponse, ConflictErrorResponse } from './routes/index.js';
 
 const SHARED_OPENAPI_SCHEMAS: ReadonlyArray<readonly [string, TSchema]> = [
   ['ApiErrorResponse', ApiErrorResponse],

@@ -3,11 +3,13 @@ import {
   type AppState,
   type Backup,
   type BackupImport,
+  type ExportPeriod,
 } from '../../shared/schemas.js';
 import type { Store } from '../db/store.js';
-import { HTTP_STATUS } from '../../shared/httpStatus.js';
-import { DomainError } from '../errors.js';
 import { validateState } from '../domain/validateState.js';
+import { conflictError } from '../errors.js';
+import { APPLICATION_VERSION } from '../version.js';
+import { createAnalysisExport } from './analysisExport.js';
 
 export const IMPORT_REVISION_CONFLICT =
   '記録が更新されています。最新の記録を読み込んでから、もう一度ファイルを確認してください。';
@@ -24,29 +26,39 @@ export function createBackup(
   };
 }
 
-function requireCurrentRevision(store: Store, revision: number) {
-  if (store.revision() !== revision) {
-    throw new DomainError(IMPORT_REVISION_CONFLICT, HTTP_STATUS.CONFLICT);
+/** バックアップ生成・復元と分析用JSON出力を扱うサービス。 */
+export class TransferService {
+  constructor(private readonly store: Store) {}
+
+  exportBackup() {
+    return createBackup(this.store.readBackupState(), APPLICATION_VERSION);
   }
 
-  return revision;
-}
+  exportAnalysis(period: typeof ExportPeriod.static) {
+    return createAnalysisExport(
+      this.store.periodSlice(period.start, period.end),
+      period,
+    );
+  }
 
-export function restoreBackup(store: Store, input: typeof BackupImport.static) {
-  const { data } = input.backup;
+  restoreBackup(input: typeof BackupImport.static) {
+    const { data } = input.backup;
 
-  validateState(data);
-  requireCurrentRevision(store, input.revision);
+    validateState(data);
+    if (this.store.revision() !== input.revision) {
+      throw conflictError(IMPORT_REVISION_CONFLICT);
+    }
 
-  return {
-    counts: Object.fromEntries(
-      Object.entries(data).map(([key, value]) => [
-        key,
-        Array.isArray(value) ? value.length : Object.keys(value).length,
-      ]),
-    ),
-    revision: input.confirm
-      ? store.replaceBackupState(data, input.revision)
-      : input.revision,
-  };
+    return {
+      counts: Object.fromEntries(
+        Object.entries(data).map(([key, value]) => [
+          key,
+          Array.isArray(value) ? value.length : Object.keys(value).length,
+        ]),
+      ),
+      revision: input.confirm
+        ? this.store.replaceBackupState(data, input.revision)
+        : input.revision,
+    };
+  }
 }

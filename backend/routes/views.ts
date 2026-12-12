@@ -2,6 +2,7 @@ import { Type as T } from '@sinclair/typebox';
 import type { FastifyInstance } from 'fastify';
 import { API_PATHS, apiPath } from '../../shared/apiPaths.js';
 import { localDate } from '../../shared/domain.js';
+import { HTTP_STATUS } from '../../shared/httpStatus.js';
 import {
   BootstrapResponse,
   ExercisePreviousContext,
@@ -14,18 +15,17 @@ import {
   ScopedSnapshotResponse,
   WorkoutCalendarResponse,
 } from '../../shared/schemas.js';
-import type { Store } from '../db/store.js';
-import { HTTP_STATUS } from '../../shared/httpStatus.js';
+import type { JournalService } from '../services/index.js';
 import { createRevisionViewCache } from './httpCache.js';
 import { conflictErrorResponses, errorResponses } from './responses.js';
 
-export function registerViewRoutes(app: FastifyInstance, store: Store) {
-  const sendCachedView = createRevisionViewCache(store);
+export function registerViewRoutes(
+  app: FastifyInstance,
+  journal: JournalService,
+) {
+  const sendCachedView = createRevisionViewCache(() => journal.revision());
 
-  app.get(apiPath(API_PATHS.health), async () => ({
-    status: 'ok',
-    schema_version: store.schemaVersion,
-  }));
+  app.get(apiPath(API_PATHS.health), async () => journal.health());
 
   app.get(
     apiPath(API_PATHS.bootstrap),
@@ -38,7 +38,7 @@ export function registerViewRoutes(app: FastifyInstance, store: Store) {
       },
     },
     (req, reply) =>
-      sendCachedView(req, reply, 'bootstrap', () => store.bootstrap()),
+      sendCachedView(req, reply, 'bootstrap', () => journal.bootstrap()),
   );
 
   app.get<{
@@ -63,7 +63,7 @@ export function registerViewRoutes(app: FastifyInstance, store: Store) {
       const month = req.query.month || today.slice(0, 7);
 
       return sendCachedView(req, reply, `home:${today}:${month}`, () =>
-        store.homeOverview(today, month),
+        journal.homeOverview(today, month),
       );
     },
   );
@@ -86,7 +86,7 @@ export function registerViewRoutes(app: FastifyInstance, store: Store) {
     },
     (req, reply) =>
       sendCachedView(req, reply, `record-day:${req.query.date}`, () =>
-        store.recordDay(req.query.date),
+        journal.recordDay(req.query.date),
       ),
   );
 
@@ -112,7 +112,7 @@ export function registerViewRoutes(app: FastifyInstance, store: Store) {
         req,
         reply,
         `exercise-context:${req.query.date}:${req.query.exercise_id}`,
-        () => store.exerciseContext(req.query.date, req.query.exercise_id),
+        () => journal.exerciseContext(req.query.date, req.query.exercise_id),
       ),
   );
 
@@ -134,7 +134,7 @@ export function registerViewRoutes(app: FastifyInstance, store: Store) {
     },
     (req, reply) =>
       sendCachedView(req, reply, `workout-calendar:${req.query.month}`, () =>
-        store.workoutCalendar(req.query.month),
+        journal.workoutCalendar(req.query.month),
       ),
   );
 
@@ -181,7 +181,7 @@ export function registerViewRoutes(app: FastifyInstance, store: Store) {
       const cacheKey = `history:${q.start ?? ''}:${q.end ?? ''}:${q.exercise_id ?? ''}:${q.muscle ?? ''}:${q.completion ?? ''}:${q.cursor ?? ''}:${q.until_date ?? ''}:${q.limit ?? ''}`;
 
       return sendCachedView(req, reply, cacheKey, () =>
-        store.historyPage({
+        journal.historyPage({
           ...q,
           limit: q.limit ? Number(q.limit) : undefined,
         }),
@@ -200,12 +200,7 @@ export function registerViewRoutes(app: FastifyInstance, store: Store) {
         },
       },
     },
-    async (req) => ({
-      revision: store.applyMutations(
-        req.body,
-        '編集中の記録が別の端末で更新されています。下書きを保存して内容を確認してください。',
-      ),
-    }),
+    async (req) => journal.applyMutations(req.body),
   );
 
   app.post<{ Body: typeof MutationInspectRequest.static }>(
@@ -219,6 +214,6 @@ export function registerViewRoutes(app: FastifyInstance, store: Store) {
         },
       },
     },
-    async (req) => store.inspectScope(req.body),
+    async (req) => journal.inspectScope(req.body),
   );
 }

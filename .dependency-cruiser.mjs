@@ -136,64 +136,206 @@ export default {
       from: { path: '^frontend/src/(?!lib/)' },
       to: { path: '^frontend/src/lib/(apiErrors|platformTransport)\\.ts$' },
     },
+
+    // === Backend: 公開ファサード境界と層間バイパス禁止 ===
     {
-      name: 'no-backend-domain-to-infra',
+      name: 'no-backend-entrypoints-to-internals',
       severity: 'error',
       comment:
-        'バックエンドのドメイン検証層からDB・サービス・ルート層への依存を禁止する',
-      from: { path: '^backend/domain/' },
-      to: { path: '^backend/(db|services|routes|app|server|openapi)' },
-    },
-    {
-      name: 'no-backend-db-to-upper-layers',
-      severity: 'error',
-      comment:
-        'DB層から上位層（services/routes/app等）への逆方向依存を禁止する',
-      from: { path: '^backend/db/' },
-      to: { path: '^backend/(services|routes|app|server|openapi)' },
-    },
-    {
-      name: 'no-backend-db-to-http-or-typebox',
-      severity: 'error',
-      comment: 'DB層からHTTPステータスやTypeBoxへの直接依存を禁止する',
-      from: { path: '^backend/db/' },
+        '起動エントリー（server.ts/openapi.ts）はapp.tsのみを参照し、他層へ直接依存しない',
+      from: { path: '^backend/(server|openapi)\\.ts$' },
       to: {
-        path: '(^shared/httpStatus\\.ts$|^node_modules/@sinclair/typebox)',
+        path: '^backend/(?!app\\.ts$)',
       },
     },
     {
-      name: 'no-backend-services-to-routes',
-      severity: 'error',
-      comment: 'サービス層からルート層・起動層への逆方向依存を禁止する',
-      from: { path: '^backend/services/' },
-      to: { path: '^backend/(routes|app|server|openapi)' },
-    },
-    {
-      name: 'no-backend-services-to-db-internals',
+      name: 'no-backend-backup-cli-to-app',
       severity: 'error',
       comment:
-        'サービス層はStore経由でDBへアクセスし、DB内部実装・ORMへ直接依存しない',
-      from: { path: '^backend/services/' },
-      to: { path: '(^backend/db/(?!store\\.ts$)|^node_modules/drizzle-orm)' },
+        '独立オンラインバックアップCLI（backup.ts）からアプリ層・永続化層・共有層への依存を禁止する',
+      from: { path: '^backend/backup\\.ts$' },
+      to: {
+        path: '^(backend/|shared/|node_modules/)',
+      },
     },
     {
-      name: 'no-backend-routes-to-db-internals',
+      name: 'no-backend-http-helpers-to-app-or-lower',
       severity: 'error',
       comment:
-        'ルート層はStore経由でDBへアクセスし、DB内部ファイルへ直接依存しない',
-      from: { path: '^backend/routes/' },
+        'HTTP補助モジュール（errorHandler/requestSecurity/openapiComponents）からapp/services/db/domainへの依存を禁止する',
+      from: {
+        path: '^backend/(errorHandler|requestSecurity|openapiComponents)\\.ts$',
+      },
+      to: {
+        path: '^backend/(app|server|openapi|backup)\\.ts$|^backend/(services|db|domain)/',
+      },
+    },
+    {
+      name: 'no-backend-non-services-to-db',
+      severity: 'error',
+      comment:
+        '永続化層（db/）へアクセスできるのはservices/層のみ。entry/routes/domain/errorsからの直接依存を全面禁止する',
+      from: {
+        path: '^backend/(?!(services|db)/)',
+        pathNot: '^backend/backup\\.ts$',
+      },
+      to: {
+        path: '^backend/db/|^(bun:sqlite|node:sqlite|node_modules/drizzle-orm)',
+      },
+    },
+    {
+      name: 'no-backend-non-services-to-domain',
+      severity: 'error',
+      comment:
+        'ドメイン検証層（domain/）を呼べるのはservices/とdb/のみ。entry/routes/errorsからの直接依存を禁止する',
+      from: { path: '^backend/(?!(services|db|domain)/)' },
+      to: { path: '^backend/domain/' },
+    },
+    {
+      name: 'no-backend-external-to-route-internals',
+      severity: 'error',
+      comment:
+        'routes/の外部からは公開ファサード（routes/index.ts）経由のみ許可し、内部ファイルへの直接参照を禁止する',
+      from: { path: '^backend/(?!routes/)' },
+      to: { path: '^backend/routes/(?!index\\.ts$)' },
+    },
+    {
+      name: 'no-backend-external-to-service-internals',
+      severity: 'error',
+      comment:
+        'services/の外部からは公開ファサード（services/index.ts）経由のみ許可し、内部ファイルへの直接参照を禁止する',
+      from: { path: '^backend/(?!services/)' },
+      to: { path: '^backend/services/(?!index\\.ts$)' },
+    },
+    {
+      name: 'no-backend-external-to-db-internals',
+      severity: 'error',
+      comment:
+        'db/の外部からは公開ファサード（db/store.ts）経由のみ許可し、内部ファイル・ORM・SQLiteドライバへの直接参照を禁止する',
+      from: { path: '^backend/(?!db/)' },
       to: { path: '^backend/db/(?!store\\.ts$)' },
+    },
+
+    // === Backend: routes/ 層の制約 ===
+    {
+      name: 'no-backend-routes-to-entry-or-errors',
+      severity: 'error',
+      comment:
+        'ルート層（routes/）から起動・構成層およびerrors/versionへの逆方向・不要依存を禁止する',
+      from: { path: '^backend/routes/' },
+      to: { path: '^backend/[^/]+\\.ts$' },
     },
     {
       name: 'no-backend-route-to-route',
       severity: 'error',
       comment:
-        'ルート定義モジュール間の横方向依存を禁止する（共通処理はresponses.ts/httpCache.tsへ置く）',
+        'ルート定義モジュール間の横方向依存を禁止する（共通処理はresponses.ts/httpCache.tsへ置き、集約はindex.tsのみ）',
       from: {
-        path: '^backend/routes/(views|resources|analytics|transfer|push)\\.ts$',
+        path: '^backend/routes/(?!(index|httpCache|responses)\\.ts$)([^/]+)\\.ts$',
       },
       to: {
-        path: '^backend/routes/(views|resources|analytics|transfer|push)\\.ts$',
+        path: '^backend/routes/(?!(httpCache|responses)\\.ts$)',
+      },
+    },
+    {
+      name: 'no-backend-route-helpers-to-routes-or-services',
+      severity: 'error',
+      comment:
+        'ルート共通補助（httpCache.ts/responses.ts）からルート定義やservices層への依存を禁止する',
+      from: { path: '^backend/routes/(httpCache|responses)\\.ts$' },
+      to: { path: '^backend/(routes/|services/)' },
+    },
+
+    // === Backend: services/ 層の制約 ===
+    {
+      name: 'no-backend-services-to-upper-layers',
+      severity: 'error',
+      comment: 'サービス層からルート層・起動構成層への逆方向依存を禁止する',
+      from: { path: '^backend/services/' },
+      to: {
+        path: '^backend/(routes/|app\\.ts$|server\\.ts$|openapi\\.ts$|openapiComponents\\.ts$|errorHandler\\.ts$|requestSecurity\\.ts$|backup\\.ts$)',
+      },
+    },
+    {
+      name: 'no-backend-services-to-http-or-storage-libs',
+      severity: 'error',
+      comment:
+        'サービス層はHTTPフレームワーク・HTTPステータス・TypeBox・ORM・SQLiteドライバに依存しない',
+      from: { path: '^backend/services/' },
+      to: {
+        path: '(^shared/httpStatus\\.ts$|^node_modules/(fastify|@fastify/|@sinclair/typebox|drizzle-orm)|^(bun|node):sqlite$)',
+      },
+    },
+    {
+      name: 'no-backend-service-to-service',
+      severity: 'error',
+      comment:
+        '独立したサービスモジュール間の横方向依存を禁止する（集約はindex.ts、分析変換はtransfer.ts→analysisExport.tsのみ）',
+      from: {
+        path: '^backend/services/(?!(index|transfer)\\.ts$)[^/]+\\.ts$',
+      },
+      to: {
+        path: '^backend/services/',
+      },
+    },
+    {
+      name: 'no-backend-transfer-to-other-services',
+      severity: 'error',
+      comment:
+        'transfer.tsからanalysisExport.ts以外のサービスモジュールへの横方向依存を禁止する',
+      from: { path: '^backend/services/transfer\\.ts$' },
+      to: { path: '^backend/services/(?!analysisExport\\.ts$)' },
+    },
+    {
+      name: 'no-backend-pure-export-to-db-or-domain',
+      severity: 'error',
+      comment:
+        '純粋変換モジュール（analysisExport.ts）からdb/・domain/への依存を禁止する',
+      from: { path: '^backend/services/analysisExport\\.ts$' },
+      to: { path: '^backend/(db|domain)/' },
+    },
+
+    // === Backend: db/ 層の制約 ===
+    {
+      name: 'no-backend-db-to-upper-layers',
+      severity: 'error',
+      comment:
+        'DB層から上位層（services/routes/起動構成層/version）への逆方向依存を禁止する',
+      from: { path: '^backend/db/' },
+      to: {
+        path: '^backend/(services/|routes/|(?!errors\\.ts$)[^/]+\\.ts$)',
+      },
+    },
+    {
+      name: 'no-backend-db-to-http-or-typebox',
+      severity: 'error',
+      comment:
+        'DB層からHTTPフレームワーク・HTTPステータス・TypeBoxへの直接依存を禁止する',
+      from: { path: '^backend/db/' },
+      to: {
+        path: '(^shared/httpStatus\\.ts$|^node_modules/(fastify|@fastify/|@sinclair/typebox))',
+      },
+    },
+
+    // === Backend: domain/・errors/version 層の制約 ===
+    {
+      name: 'no-backend-domain-to-infra',
+      severity: 'error',
+      comment:
+        'ドメイン検証層（domain/）は純粋に保ち、DB・サービス・ルート・起動構成層・HTTP・外部I/Oへの依存を禁止する',
+      from: { path: '^backend/domain/' },
+      to: {
+        path: '(^backend/(db/|services/|routes/|(?!errors\\.ts$)[^/]+\\.ts$)|^shared/httpStatus\\.ts$|^node_modules/(fastify|@fastify/|@sinclair/typebox|drizzle-orm)|^bun:sqlite$|^(?:node:)?(sqlite|fs|http|https|net|tls|child_process)$)',
+      },
+    },
+    {
+      name: 'no-backend-errors-to-anything',
+      severity: 'error',
+      comment:
+        '基盤定義（errors.ts/version.ts）からbackend内他モジュールおよびHTTP/DB/フレームワークへの依存を全面禁止する',
+      from: { path: '^backend/(errors|version)\\.ts$' },
+      to: {
+        path: '(^backend/|^shared/httpStatus\\.ts$|^node_modules/(fastify|@fastify/|@sinclair/typebox|drizzle-orm)|^(bun|node):sqlite$)',
       },
     },
     {

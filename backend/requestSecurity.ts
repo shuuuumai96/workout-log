@@ -1,6 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { HTTP_STATUS } from '../shared/httpStatus.js';
-import { DomainError } from './errors.js';
+import { forbiddenError } from './errors.js';
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const READ_ONLY_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -67,10 +66,7 @@ export function registerRequestSecurity(
       (!httpAllowed && !httpsAllowed) ||
       request.headers['tailscale-funnel-request'] === '?1'
     ) {
-      throw new DomainError(
-        'この接続先へのアクセスは許可されていません',
-        HTTP_STATUS.FORBIDDEN,
-      );
+      throw forbiddenError('この接続先へのアクセスは許可されていません');
     }
 
     const { origin, 'sec-fetch-site': site } = request.headers;
@@ -83,10 +79,7 @@ export function registerRequestSecurity(
           !(httpAllowed && origin === http.origin) &&
           !(httpsAllowed && origin === https.origin)))
     ) {
-      throw new DomainError(
-        '別のオリジンからの更新は許可されていません',
-        HTTP_STATUS.FORBIDDEN,
-      );
+      throw forbiddenError('別のオリジンからの更新は許可されていません');
     }
   });
 }

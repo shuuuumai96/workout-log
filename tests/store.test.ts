@@ -11,7 +11,6 @@ import {
 } from '../backend/db/migrations.js';
 import { Store } from '../backend/db/store.js';
 import { DomainError } from '../backend/errors.js';
-import { HTTP_STATUS } from '../shared/httpStatus.js';
 import { POUNDS_PER_KG } from '../shared/domain.js';
 import type { SetData } from '../shared/schemas.js';
 import { emptyState } from '../shared/state.js';
@@ -253,7 +252,7 @@ test('セットだけの差分は実施条件と旧値を照合し、同一mutat
     () => apply([initial], [moved]),
     (error: unknown) =>
       error instanceof DomainError &&
-      error.status === HTTP_STATUS.CONFLICT &&
+      error.code === 'CONFLICT' &&
       error.conflict?.revision === revision + 1 &&
       error.conflict.current.sets[0]?.id === initial.id,
   );
@@ -351,7 +350,7 @@ test('lbs換算の端数、複数日の日付入れ替え、同日の同時作�
         '保存競合',
       ),
     (error: unknown) =>
-      error instanceof DomainError && error.status === HTTP_STATUS.CONFLICT,
+      error instanceof DomainError && error.code === 'CONFLICT',
   );
   assert.throws(
     () =>

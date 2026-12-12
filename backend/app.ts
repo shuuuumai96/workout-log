@@ -4,21 +4,19 @@ import swagger from '@fastify/swagger';
 import staticFiles from '@fastify/static';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { Store } from './db/store.js';
 import { HTTP_STATUS } from '../shared/httpStatus.js';
 import { APPLICATION_VERSION } from './version.js';
 import { registerErrorHandler } from './errorHandler.js';
 import { registerRequestSecurity } from './requestSecurity.js';
-import { registerViewRoutes } from './routes/views.js';
-import { registerResourceRoutes } from './routes/resources.js';
-import { registerAnalyticsRoutes } from './routes/analytics.js';
-import { registerPushRoutes } from './routes/push.js';
-import { registerTransferRoutes } from './routes/transfer.js';
+import { registerRoutes } from './routes/index.js';
 import {
   deduplicateOpenApiObject,
   registerOpenApiSchemas,
 } from './openapiComponents.js';
-import { PushTimerService, type PushDispatcher } from './services/pushTimer.js';
+import {
+  createBackendServices,
+  type PushDispatcher,
+} from './services/index.js';
 
 const NOT_FOUND = HTTP_STATUS.NOT_FOUND;
 const REQUEST_TIMEOUT_MS = 120_000;
@@ -83,12 +81,14 @@ export async function createApp(
   app.server.headersTimeout = HEADERS_TIMEOUT_MS;
   registerErrorHandler(app);
   registerRequestSecurity(app, allowedOrigins);
-  const store = new Store(path);
-  const pushTimers = new PushTimerService(store, pushDispatcher, app.log);
+  const services = createBackendServices({
+    databasePath: path,
+    pushDispatcher,
+    logger: app.log,
+  });
 
   app.addHook('onClose', async () => {
-    pushTimers.close();
-    store.close();
+    services.close();
   });
   await app.register(swagger, {
     openapi: {
@@ -108,11 +108,7 @@ export async function createApp(
     },
   });
   registerOpenApiSchemas(app);
-  registerViewRoutes(app, store);
-  registerResourceRoutes(app, store);
-  registerAnalyticsRoutes(app, store);
-  registerTransferRoutes(app, store);
-  registerPushRoutes(app, pushTimers);
+  registerRoutes(app, services);
   app.get(apiPath(API_PATHS.openapi), async () => app.swagger());
   if (existsSync(resolve('dist/index.html'))) {
     await app.register(staticFiles, {

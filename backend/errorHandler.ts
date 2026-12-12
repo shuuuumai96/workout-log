@@ -1,15 +1,23 @@
 import type { FastifyInstance } from 'fastify';
 import { HTTP_STATUS } from '../shared/httpStatus.js';
-import { DomainError } from './errors.js';
+import { DomainError, type DomainErrorCode } from './errors.js';
 
 const INTERNAL_ERROR = HTTP_STATUS.INTERNAL_ERROR;
+
+/** 業務エラー種別からHTTPステータスへの変換表。HTTP層だけで管理する。 */
+const DOMAIN_ERROR_HTTP_STATUS: Record<DomainErrorCode, number> = {
+  VALIDATION_ERROR: HTTP_STATUS.BAD_REQUEST,
+  FORBIDDEN: HTTP_STATUS.FORBIDDEN,
+  NOT_FOUND: HTTP_STATUS.NOT_FOUND,
+  CONFLICT: HTTP_STATUS.CONFLICT,
+};
 
 export function registerErrorHandler(app: FastifyInstance) {
   app.setErrorHandler((error, request, reply) => {
     const e = error as Error & { statusCode?: number; validation?: unknown };
     const status =
       error instanceof DomainError
-        ? error.status
+        ? DOMAIN_ERROR_HTTP_STATUS[error.code]
         : e.statusCode || INTERNAL_ERROR;
 
     const internal = status >= INTERNAL_ERROR;

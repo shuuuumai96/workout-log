@@ -2,7 +2,7 @@ import { Type as T } from '@sinclair/typebox';
 import type { FastifyInstance } from 'fastify';
 import { API_PATHS, apiPath } from '../../shared/apiPaths.js';
 import { HTTP_STATUS } from '../../shared/httpStatus.js';
-import type { PushTimerService } from '../services/pushTimer.js';
+import type { PushTimerService } from '../services/index.js';
 import { errorResponses } from './responses.js';
 
 const SchedulePushTimerBody = T.Object(

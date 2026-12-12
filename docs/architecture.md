@@ -19,13 +19,13 @@ frontend/src/
 └── styles/index.css        TailwindとKonstaテーマの読み込み・最小限の共通設定
 
 backend/
-├── server.ts               サーバー起動
-├── app.ts                  DB・ルート・静的配信の組み立て
-├── errorHandler.ts         HTTPエラーの整形とログ
-├── errors.ts               業務エラー・HTTPステータス
-├── routes/                 TypeBoxによる入力検証・API登録・HTTPキャッシュ補助
-├── services/               記録操作・バックアップ変換・分析出力・Web Pushタイマー
-├── db/                     SQLite初期化・読込・保存・トランザクション（Store経由で公開）
+├── server.ts               サーバー起動（app.tsのみ参照）
+├── app.ts                  Fastify構成・静的配信・routes/servicesファサード接続
+├── errorHandler.ts         業務エラーコードからHTTPステータスへの変換とログ
+├── errors.ts               HTTP非依存の業務エラーコード型
+├── routes/                 TypeBox入力検証・API登録・HTTPキャッシュ補助（index.ts経由で公開）
+├── services/               記録・分析・個別CRUD・バックアップ移行・Web Pushタイマー（index.ts経由で公開）
+├── db/                     SQLite初期化・読込・保存・トランザクション（services/からStore経由のみ）
 └── domain/                 状態・参照整合性の純粋ドメイン検証
 
 shared/                     TypeBoxスキーマ・型・計算・記録判定
@@ -39,7 +39,7 @@ tests/
 
 - フロントエンドとバックエンドは `shared/` のスキーマと業務計算を使う。`shared/` から画面やバックエンドへ依存させない。
 - フロントエンドは `main.tsx` → `app/` → `features/` → `components/`・`journal/`（外部からは `journal/index.ts` 経由のみ）・`lib/` の一方向に保ち、`features/<name>/` 間の横方向依存を禁止する。
-- HTTPルートは入出力を扱い、業務処理は `services/`、永続化は `db/`（外部からは `Store` 経由のみ）、純粋な整合性検証は `domain/` に置く。フロントエンド・バックエンド双方の依存方向は `.dependency-cruiser.mjs` で機械検証する。
+- バックエンドは `server.ts` / `openapi.ts` → `app.ts` → `routes/`（`routes/index.ts` 経由のみ）・`services/`（`services/index.ts` 経由のみ）→ `db/`（`services/` からのみ、`db/store.ts` 経由のみ）・`domain/`・`errors.ts` の一方向に厳格に分離する。`entry` や `routes/` から `db/`・`domain/` への直接依存、および `services/`・`db/`・`domain/`・`errors.ts` から HTTP/Fastify/TypeBox/`shared/httpStatus.ts` への依存を禁止し、フロントエンド・バックエンド双方の全制約を `.dependency-cruiser.mjs` で機械検証する。
 - 記録画面は `Record` が日別の操作、`ExercisePanel` が種目、`SetRow` がセット行、`NumberInput` が入力途中の文字列を担当する。
 - アプリのJotai `Provider` に、記録データ、保存状態、入力プレビュー、表示テーマを保持する。ヘッダーは保存状態を、各画面は必要な記録データを購読する。入力途中の文字列やフォーカスは各コンポーネントで管理する。
 - `useSetEditor` はセット編集の操作を扱う。`recordPreviewAtoms.ts` は空フォームと保存対象の入力を区別する。`journalAtoms.ts` は記録と保存状態の更新、`journalPersistence.ts` はAPIとの読み書き、`JournalLifecycle` は自動保存の予約とページ離脱の監視を担当する。

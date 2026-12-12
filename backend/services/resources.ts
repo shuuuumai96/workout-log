@@ -1,8 +1,7 @@
 import type { AppState, RecordCollection } from '../../shared/schemas.js';
 import { emptyState } from '../../shared/state.js';
 import type { Store } from '../db/store.js';
-import { HTTP_STATUS } from '../../shared/httpStatus.js';
-import { DomainError } from '../errors.js';
+import { notFoundError, validationError } from '../errors.js';
 
 const RESOURCE_NOT_FOUND = '記録がありません';
 const DUPLICATE_ID = 'IDが重複しています';
@@ -23,65 +22,69 @@ const UPDATE_TIMESTAMP = {
   sets: stamped,
 } satisfies Record<ResourceKey, () => object>;
 
-export function findResource(store: Store, key: ResourceKey, id: string) {
-  const row = store.readById(key, id);
+/** 種目・記録・テンプレート・セットの個別CRUDを扱うサービス。 */
+export class ResourceService {
+  constructor(private readonly store: Store) {}
 
-  if (!row) {
-    throw new DomainError(RESOURCE_NOT_FOUND, HTTP_STATUS.NOT_FOUND);
+  list<K extends ResourceKey>(key: K, workoutExerciseId?: string) {
+    if (key === 'sets' && workoutExerciseId) {
+      return this.store.readSetsByLink(workoutExerciseId);
+    }
+
+    return this.store.readCollection(key);
   }
 
-  return row;
-}
+  find<K extends ResourceKey>(key: K, id: string) {
+    const row = this.store.readById(key, id);
 
-export function createResource(
-  store: Store,
-  key: ResourceKey,
-  body: Record<string, unknown>,
-) {
-  if (store.readById(key, String(body.id))) {
-    throw new DomainError(DUPLICATE_ID);
+    if (!row) {
+      throw notFoundError(RESOURCE_NOT_FOUND);
+    }
+
+    return row;
   }
 
-  store.applyMutations(
-    {
-      mutation_id: crypto.randomUUID(),
-      before: emptyState(),
-      after: {
-        ...emptyState(),
-        [key]: [body as AppState[ResourceKey][number]],
+  create(key: ResourceKey, body: Record<string, unknown>) {
+    if (this.store.readById(key, String(body.id))) {
+      throw validationError(DUPLICATE_ID);
+    }
+
+    this.store.applyMutations(
+      {
+        mutation_id: crypto.randomUUID(),
+        before: emptyState(),
+        after: {
+          ...emptyState(),
+          [key]: [body as AppState[ResourceKey][number]],
+        },
       },
-    },
-    CONFLICT_MESSAGE,
-  );
+      CONFLICT_MESSAGE,
+    );
 
-  return store.readById(key, String(body.id)) ?? body;
-}
+    return this.store.readById(key, String(body.id)) ?? body;
+  }
 
-export function updateResource(
-  store: Store,
-  key: ResourceKey,
-  id: string,
-  body: Record<string, unknown>,
-) {
-  const current = findResource(store, key, id);
-  const updated = {
-    ...current,
-    ...body,
-    ...UPDATE_TIMESTAMP[key](),
-  } as AppState[ResourceKey][number];
+  update(key: ResourceKey, id: string, body: Record<string, unknown>) {
+    const current = this.find(key, id);
+    const updated = {
+      ...current,
+      ...body,
+      ...UPDATE_TIMESTAMP[key](),
+    } as AppState[ResourceKey][number];
 
-  store.applyMutations(
-    {
-      mutation_id: crypto.randomUUID(),
-      before: { ...emptyState(), [key]: [current] },
-      after: { ...emptyState(), [key]: [updated] },
-    },
-    CONFLICT_MESSAGE,
-  );
+    this.store.applyMutations(
+      {
+        mutation_id: crypto.randomUUID(),
+        before: { ...emptyState(), [key]: [current] },
+        after: { ...emptyState(), [key]: [updated] },
+      },
+      CONFLICT_MESSAGE,
+    );
 
-  return store.readById(key, id) ?? updated;
-}
+    return this.store.readById(key, id) ?? updated;
+  }
 
-export function deleteResource(store: Store, key: ResourceKey, id: string) {
-  return store.deleteResource(key, id);
+  delete(key: ResourceKey, id: string) {
+    return this.store.deleteResource(key, id);
+  }
 }
