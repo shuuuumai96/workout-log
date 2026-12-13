@@ -285,16 +285,18 @@ flowchart TB
 
 #### 分析・データ移行・Web Push タイマー
 
-| メソッド | パス                              | 主なパラメータ / ボディ                                                               | 成功応答                                   |
-| -------- | --------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `GET`    | `/api/v1/analytics/summary`       | Query: `exercise_id?`, `start?`, `end?`, `muscle?`, `completion?`（既定 `completed`） | `200 AnalyticsPoint[]` / `304` (ETag+gzip) |
-| `GET`    | `/api/v1/analytics/exercises/:id` | Path: `id`（UUID）                                                                    | `200 AnalyticsPoint[]` / `304` (ETag+gzip) |
-| `GET`    | `/api/v1/export/backup.json`      | なし                                                                                  | `200 Backup` (`attachment`, gzip)          |
-| `GET`    | `/api/v1/export/analysis.json`    | Query: `start?`, `end?`                                                               | `200 AnalysisExport` (`attachment`, gzip)  |
-| `POST`   | `/api/v1/import/backup`           | Body: `{ backup: Backup, confirm: boolean, revision: int }`（上限 32 MiB）            | `200 { counts, revision }`                 |
-| `GET`    | `/api/v1/push/vapid-public-key`   | なし                                                                                  | `200 { publicKey: string }`                |
-| `PUT`    | `/api/v1/push/timer`              | Body: `{ endpoint: string(1..2048), fireAtMs: int }`                                  | `200 { scheduled: true }`                  |
-| `POST`   | `/api/v1/push/timer/cancel`       | Body: `{ endpoint: string(1..2048) }`                                                 | `200 { scheduled: false }`                 |
+| メソッド | パス                                | 主なパラメータ / ボディ                                                               | 成功応答                                            |
+| -------- | ----------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `GET`    | `/api/v1/analytics/summary`         | Query: `exercise_id?`, `start?`, `end?`, `muscle?`, `completion?`（既定 `completed`） | `200 AnalyticsPoint[]` / `304` (ETag+gzip)          |
+| `GET`    | `/api/v1/analytics/overview`        | Query: `start?`, `end?`, `muscle?`                                                    | `200 AnalyticsOverviewResponse` / `304` (ETag+gzip) |
+| `GET`    | `/api/v1/analytics/exercise-detail` | Query: `exercise_id`（UUID、必須）                                                    | `200 AnalyticsExerciseDetailResponse` / `304`       |
+| `GET`    | `/api/v1/analytics/exercises/:id`   | Path: `id`（UUID）                                                                    | `200 AnalyticsPoint[]` / `304` (ETag+gzip)          |
+| `GET`    | `/api/v1/export/backup.json`        | なし                                                                                  | `200 Backup` (`attachment`, gzip)                   |
+| `GET`    | `/api/v1/export/analysis.json`      | Query: `start?`, `end?`                                                               | `200 AnalysisExport` (`attachment`, gzip)           |
+| `POST`   | `/api/v1/import/backup`             | Body: `{ backup: Backup, confirm: boolean, revision: int }`（上限 32 MiB）            | `200 { counts, revision }`                          |
+| `GET`    | `/api/v1/push/vapid-public-key`     | なし                                                                                  | `200 { publicKey: string }`                         |
+| `PUT`    | `/api/v1/push/timer`                | Body: `{ endpoint: string(1..2048), fireAtMs: int }`                                  | `200 { scheduled: true }`                           |
+| `POST`   | `/api/v1/push/timer/cancel`         | Body: `{ endpoint: string(1..2048) }`                                                 | `200 { scheduled: false }`                          |
 
 ### 3.3 エラーレスポンス形式とエラーコード一覧
 
@@ -338,7 +340,7 @@ flowchart TB
 
 1. `main.tsx` が React マウント前に `localStorage` の `workout-log-bootstrap:v2` を読み出し、並行して初期ルートに必要なビュー（`/home`, `/record-day`, `/history`）をプリロードする。
 2. `JournalLifecycle` が `GET /api/v1/bootstrap` を送信する（キャッシュ存在時は `If-None-Match` を付与し、`304` ならローカルキャッシュを維持）。
-3. 各画面は必要範囲だけをオンデマンド取得する（記録画面は `/record-day` と最大14日分の LRU キャッシュ、履歴画面は `/history` のカーソルページネーション、分析画面は `/analytics/summary`）。
+3. 各画面は必要範囲だけをオンデマンド取得する（記録画面は `/record-day` と最大14日分の LRU キャッシュ、履歴画面は `/history` のカーソルページネーション、分析画面は全体概況 `/analytics/overview` と種目別詳細 `/analytics/exercise-detail`）。
 
 ### 4.2 編集・自動保存・行単位楽観ロック・冪等性
 
@@ -463,18 +465,18 @@ sequenceDiagram
 
 ## 6. トレーサビリティマトリクス
 
-| 要件ID         | 機能ID / 画面ID                      | 主要 API / モジュール                                                                              | 主な検証テスト                                                                                                                                     |
-| -------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| FR-01          | FN-01, FN-06 / SCR-01, SCR-03        | `GET /home`, `GET /workouts-calendar`, `Home.tsx`, `ExerciseSelection.tsx`                         | `tests/home-overview.test.ts`, `tests/browser/navigation.spec.ts`                                                                                  |
-| FR-02          | FN-06, FN-09 / SCR-03, SCR-06        | `exercises` CRUD, `exerciseCatalog.ts`, `ExerciseLibrary.tsx`, `exerciseRules.ts`                  | `tests/exercise-catalog.test.ts`, `tests/api.test.ts`                                                                                              |
-| FR-03, FR-04   | FN-02, FN-05 / SCR-02                | `GET /record-day`, `GET /exercise-context`, `Record.tsx`, `recordContent.ts`, `domain.ts`          | `tests/record-content.test.ts`, `tests/record-day.test.ts`, `tests/set-validation.test.ts`, `tests/domain.test.ts`, `tests/browser/record.spec.ts` |
-| FR-05          | FN-04 / SCR-02, IF-02                | `/push/*`, `useRestTimer.ts`, `pushTimer.ts`, `frontend/public/sw.js`                              | `tests/push-timer.test.ts`, `tests/service-worker.test.ts`                                                                                         |
-| FR-06, NFR-02  | FN-14 / 全画面共通                   | `POST /mutations`, `POST /mutations/inspect`, `mutations.ts`, `journalAtoms.ts`, `draftStorage.ts` | `tests/journal-changes.test.ts`, `tests/draft-storage.test.ts`, `tests/store.test.ts`, `tests/api.test.ts`, `tests/browser/record.spec.ts`         |
-| FR-07          | FN-03 / SCR-02                       | `shared/workoutMerge.ts`, `MoveWorkoutSheet.tsx`                                                   | `tests/move-workout.test.ts`                                                                                                                       |
-| FR-08          | FN-07, FN-08 / SCR-04                | `GET /history`, `GET /analytics/summary`, `History.tsx`, `shared/analytics.ts`                     | `tests/notebook.test.ts`, `tests/browser/navigation.spec.ts`                                                                                       |
-| FR-10, NFR-01  | FN-11, FN-13, FN-15 / SCR-05, BAT-01 | `/export/backup.json`, `/import/backup`, `backend/backup.ts`, `mutations.ts`                       | `tests/backup.test.ts`, `tests/api.test.ts`, `tests/browser/settings.spec.ts`                                                                      |
-| FR-11          | FN-11 / SCR-05                       | `GET /export/analysis.json`, `shared/analysisExport.ts`, `platformExport.ts`                       | `tests/analysis-export.test.ts`, `tests/browser/settings.spec.ts`                                                                                  |
-| FR-12, NFR-03  | FN-10 / SCR-02, SCR-05               | `lib/theme.ts`, `Record.tsx`, `Settings.tsx`                                                       | `tests/browser/screenshots.spec.ts`, `tests/browser/settings.spec.ts`                                                                              |
-| NFR-05, NFR-06 | 全API / 運用                         | `requestSecurity.ts`, `app.ts`, `docs/openapi.json`                                                | `tests/security.test.ts`, `tests/api.test.ts`                                                                                                      |
+| 要件ID         | 機能ID / 画面ID                      | 主要 API / モジュール                                                                                                                  | 主な検証テスト                                                                                                                                     |
+| -------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FR-01          | FN-01, FN-06 / SCR-01, SCR-03        | `GET /home`, `GET /workouts-calendar`, `Home.tsx`, `ExerciseSelection.tsx`                                                             | `tests/home-overview.test.ts`, `tests/browser/navigation.spec.ts`                                                                                  |
+| FR-02          | FN-06, FN-09 / SCR-03, SCR-06        | `exercises` CRUD, `exerciseCatalog.ts`, `ExerciseLibrary.tsx`, `exerciseRules.ts`                                                      | `tests/exercise-catalog.test.ts`, `tests/api.test.ts`                                                                                              |
+| FR-03, FR-04   | FN-02, FN-05 / SCR-02                | `GET /record-day`, `GET /exercise-context`, `Record.tsx`, `recordContent.ts`, `domain.ts`                                              | `tests/record-content.test.ts`, `tests/record-day.test.ts`, `tests/set-validation.test.ts`, `tests/domain.test.ts`, `tests/browser/record.spec.ts` |
+| FR-05          | FN-04 / SCR-02, IF-02                | `/push/*`, `useRestTimer.ts`, `pushTimer.ts`, `frontend/public/sw.js`                                                                  | `tests/push-timer.test.ts`, `tests/service-worker.test.ts`                                                                                         |
+| FR-06, NFR-02  | FN-14 / 全画面共通                   | `POST /mutations`, `POST /mutations/inspect`, `mutations.ts`, `journalAtoms.ts`, `draftStorage.ts`                                     | `tests/journal-changes.test.ts`, `tests/draft-storage.test.ts`, `tests/store.test.ts`, `tests/api.test.ts`, `tests/browser/record.spec.ts`         |
+| FR-07          | FN-03 / SCR-02                       | `shared/workoutMerge.ts`, `MoveWorkoutSheet.tsx`                                                                                       | `tests/move-workout.test.ts`                                                                                                                       |
+| FR-08          | FN-07, FN-08 / SCR-04                | `GET /history`, `GET /analytics/overview`, `GET /analytics/exercise-detail`, `History.tsx`, `AnalysisPanel.tsx`, `shared/analytics.ts` | `tests/notebook.test.ts`, `tests/analytics-insights.test.ts`, `tests/browser/notebook.spec.ts`                                                     |
+| FR-10, NFR-01  | FN-11, FN-13, FN-15 / SCR-05, BAT-01 | `/export/backup.json`, `/import/backup`, `backend/backup.ts`, `mutations.ts`                                                           | `tests/backup.test.ts`, `tests/api.test.ts`, `tests/browser/settings.spec.ts`                                                                      |
+| FR-11          | FN-11 / SCR-05                       | `GET /export/analysis.json`, `shared/analysisExport.ts`, `platformExport.ts`                                                           | `tests/analysis-export.test.ts`, `tests/browser/settings.spec.ts`                                                                                  |
+| FR-12, NFR-03  | FN-10 / SCR-02, SCR-05               | `lib/theme.ts`, `Record.tsx`, `Settings.tsx`                                                                                           | `tests/browser/screenshots.spec.ts`, `tests/browser/settings.spec.ts`                                                                              |
+| NFR-05, NFR-06 | 全API / 運用                         | `requestSecurity.ts`, `app.ts`, `docs/openapi.json`                                                                                    | `tests/security.test.ts`, `tests/api.test.ts`                                                                                                      |
 
 API 変更時は `bun run openapi`（または `bun run build`）で `docs/openapi.json` を更新する。検証コマンドの実行手順は [開発・運用ガイド](development.md) を参照する。

@@ -2,6 +2,14 @@ import type { FastifyInstance } from 'fastify';
 import type { TSchema } from '@sinclair/typebox';
 import { AnalysisExport } from '../shared/analysisExport.js';
 import {
+  AnalyticsActiveExercise,
+  AnalyticsDailyPoint,
+  AnalyticsExerciseDetailResponse,
+  AnalyticsExerciseHighlight,
+  AnalyticsExerciseSession,
+  AnalyticsMuscleSummary,
+  AnalyticsOverviewResponse,
+  AnalyticsPerformedSet,
   AnalyticsSummaryRowSchema,
   Backup,
   BackupImport,
@@ -56,6 +64,14 @@ const SHARED_OPENAPI_SCHEMAS: ReadonlyArray<readonly [string, TSchema]> = [
   ['HistoryPreviousLink', HistoryPreviousLink],
   ['HistoryPageResponse', HistoryPageResponse],
   ['AnalyticsSummaryRow', AnalyticsSummaryRowSchema],
+  ['AnalyticsDailyPoint', AnalyticsDailyPoint],
+  ['AnalyticsMuscleSummary', AnalyticsMuscleSummary],
+  ['AnalyticsExerciseHighlight', AnalyticsExerciseHighlight],
+  ['AnalyticsActiveExercise', AnalyticsActiveExercise],
+  ['AnalyticsOverviewResponse', AnalyticsOverviewResponse],
+  ['AnalyticsPerformedSet', AnalyticsPerformedSet],
+  ['AnalyticsExerciseSession', AnalyticsExerciseSession],
+  ['AnalyticsExerciseDetailResponse', AnalyticsExerciseDetailResponse],
   ['Backup', Backup],
   ['BackupImport', BackupImport],
   ['BackupImportCounts', BackupImportCounts],
@@ -69,20 +85,35 @@ function isRecord(value: unknown): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+const canonicalCache = new WeakMap<object, string>();
+
 function canonicalize(value: unknown): string {
+  if (typeof value !== 'object' || value === null) {
+    return JSON.stringify(value);
+  }
+
+  const cached = canonicalCache.get(value);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  let serialized: string;
+
   if (Array.isArray(value)) {
-    return `[${value.map((item) => canonicalize(item)).join(',')}]`;
-  }
-
-  if (isRecord(value)) {
-    const entries = Object.keys(value)
+    serialized = `[${value.map((item) => canonicalize(item)).join(',')}]`;
+  } else {
+    const record = value as JsonRecord;
+    const entries = Object.keys(record)
       .sort()
-      .map((key) => `${JSON.stringify(key)}:${canonicalize(value[key])}`);
+      .map((key) => `${JSON.stringify(key)}:${canonicalize(record[key])}`);
 
-    return `{${entries.join(',')}}`;
+    serialized = `{${entries.join(',')}}`;
   }
 
-  return JSON.stringify(value);
+  canonicalCache.set(value, serialized);
+
+  return serialized;
 }
 
 function replaceMatchingSchemas(

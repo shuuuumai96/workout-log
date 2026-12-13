@@ -82,6 +82,29 @@
           }
         }
       },
+      "AnalyticsActiveExercise": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "exercise_id",
+          "last_date",
+          "total_days"
+        ],
+        "properties": {
+          "exercise_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "last_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "total_days": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        }
+      },
       "WorkoutCalendarDay": {
         "additionalProperties": false,
         "type": "object",
@@ -212,6 +235,45 @@
           }
         }
       },
+      "AnalyticsMuscleSummary": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "muscle_group",
+          "sets",
+          "volume",
+          "duration_seconds",
+          "distance_km",
+          "exercise_count"
+        ],
+        "properties": {
+          "muscle_group": {
+            "minLength": 1,
+            "maxLength": 40,
+            "type": "string"
+          },
+          "sets": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "volume": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "duration_seconds": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "distance_km": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "exercise_count": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        }
+      },
       "TemplateExercise": {
         "additionalProperties": false,
         "type": "object",
@@ -293,6 +355,54 @@
             "type": "integer"
           },
           "settings": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        }
+      },
+      "AnalyticsDailyPoint": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "sets",
+          "strength_sets",
+          "cardio_sets",
+          "volume",
+          "reps",
+          "distance_km",
+          "duration_seconds"
+        ],
+        "properties": {
+          "date": {
+            "format": "date",
+            "type": "string"
+          },
+          "sets": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "strength_sets": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "cardio_sets": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "volume": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "reps": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "distance_km": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "duration_seconds": {
             "minimum": 0,
             "type": "integer"
           }
@@ -426,6 +536,64 @@
           }
         }
       },
+      "AnalyticsExerciseHighlight": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "exercise_id",
+          "days",
+          "sets",
+          "volume",
+          "max_weight",
+          "estimated_1rm",
+          "reps",
+          "distance_km",
+          "duration_seconds",
+          "last_date"
+        ],
+        "properties": {
+          "exercise_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "days": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sets": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "volume": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "max_weight": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "estimated_1rm": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "reps": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "distance_km": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "duration_seconds": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last_date": {
+            "format": "date",
+            "type": "string"
+          }
+        }
+      },
       "BackupImportResponse": {
         "additionalProperties": false,
         "type": "object",
@@ -440,6 +608,79 @@
           "revision": {
             "minimum": 0,
             "type": "integer"
+          }
+        }
+      },
+      "AnalyticsPerformedSet": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "weight_kg",
+          "reps",
+          "assistance_kg",
+          "rir",
+          "duration_seconds",
+          "distance_km",
+          "set_type"
+        ],
+        "properties": {
+          "weight_kg": {
+            "minimum": 0,
+            "maximum": 10000,
+            "type": "number",
+            "nullable": true
+          },
+          "reps": {
+            "minimum": 0,
+            "maximum": 10000,
+            "type": "integer",
+            "nullable": true
+          },
+          "assistance_kg": {
+            "minimum": 0,
+            "maximum": 10000,
+            "type": "number",
+            "nullable": true
+          },
+          "rir": {
+            "minimum": 0,
+            "maximum": 10,
+            "type": "integer",
+            "nullable": true
+          },
+          "duration_seconds": {
+            "minimum": 0,
+            "maximum": 604800,
+            "type": "integer",
+            "nullable": true
+          },
+          "distance_km": {
+            "minimum": 0,
+            "maximum": 10000,
+            "type": "number",
+            "nullable": true
+          },
+          "set_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "normal"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "warmup"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "drop"
+                ]
+              }
+            ]
           }
         }
       },
@@ -759,6 +1000,47 @@
           }
         }
       },
+      "AnalyticsOverviewResponse": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revision",
+          "daily",
+          "muscles",
+          "exercises",
+          "active_exercises"
+        ],
+        "properties": {
+          "revision": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsDailyPoint"
+            }
+          },
+          "muscles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsMuscleSummary"
+            }
+          },
+          "exercises": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsExerciseHighlight"
+            }
+          },
+          "active_exercises": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsActiveExercise"
+            }
+          }
+        }
+      },
       "BootstrapResponse": {
         "additionalProperties": false,
         "type": "object",
@@ -1000,6 +1282,247 @@
             "type": "object",
             "additionalProperties": {
               "$ref": "#/components/schemas/HistoryPreviousLink"
+            }
+          }
+        }
+      },
+      "AnalyticsExerciseSession": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "sets",
+          "volume",
+          "max_weight",
+          "estimated_1rm",
+          "max_reps",
+          "reps",
+          "min_assistance_kg",
+          "distance_km",
+          "duration_seconds",
+          "best_1rm_set",
+          "best_weight_set",
+          "performed_sets"
+        ],
+        "properties": {
+          "date": {
+            "format": "date",
+            "type": "string"
+          },
+          "sets": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "volume": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "max_weight": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "estimated_1rm": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "max_reps": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reps": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "min_assistance_kg": {
+            "minimum": 0,
+            "type": "number",
+            "nullable": true
+          },
+          "distance_km": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "duration_seconds": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "best_1rm_set": {
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "weight_kg",
+              "reps",
+              "assistance_kg",
+              "rir",
+              "duration_seconds",
+              "distance_km",
+              "set_type"
+            ],
+            "properties": {
+              "weight_kg": {
+                "minimum": 0,
+                "maximum": 10000,
+                "type": "number",
+                "nullable": true
+              },
+              "reps": {
+                "minimum": 0,
+                "maximum": 10000,
+                "type": "integer",
+                "nullable": true
+              },
+              "assistance_kg": {
+                "minimum": 0,
+                "maximum": 10000,
+                "type": "number",
+                "nullable": true
+              },
+              "rir": {
+                "minimum": 0,
+                "maximum": 10,
+                "type": "integer",
+                "nullable": true
+              },
+              "duration_seconds": {
+                "minimum": 0,
+                "maximum": 604800,
+                "type": "integer",
+                "nullable": true
+              },
+              "distance_km": {
+                "minimum": 0,
+                "maximum": 10000,
+                "type": "number",
+                "nullable": true
+              },
+              "set_type": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "normal"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "warmup"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "drop"
+                    ]
+                  }
+                ]
+              }
+            },
+            "nullable": true
+          },
+          "best_weight_set": {
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "weight_kg",
+              "reps",
+              "assistance_kg",
+              "rir",
+              "duration_seconds",
+              "distance_km",
+              "set_type"
+            ],
+            "properties": {
+              "weight_kg": {
+                "minimum": 0,
+                "maximum": 10000,
+                "type": "number",
+                "nullable": true
+              },
+              "reps": {
+                "minimum": 0,
+                "maximum": 10000,
+                "type": "integer",
+                "nullable": true
+              },
+              "assistance_kg": {
+                "minimum": 0,
+                "maximum": 10000,
+                "type": "number",
+                "nullable": true
+              },
+              "rir": {
+                "minimum": 0,
+                "maximum": 10,
+                "type": "integer",
+                "nullable": true
+              },
+              "duration_seconds": {
+                "minimum": 0,
+                "maximum": 604800,
+                "type": "integer",
+                "nullable": true
+              },
+              "distance_km": {
+                "minimum": 0,
+                "maximum": 10000,
+                "type": "number",
+                "nullable": true
+              },
+              "set_type": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "normal"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "warmup"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "drop"
+                    ]
+                  }
+                ]
+              }
+            },
+            "nullable": true
+          },
+          "performed_sets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsPerformedSet"
+            }
+          }
+        }
+      },
+      "AnalyticsExerciseDetailResponse": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revision",
+          "exercise_id",
+          "sessions"
+        ],
+        "properties": {
+          "revision": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "exercise_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsExerciseSession"
             }
           }
         }
@@ -5497,6 +6020,184 @@
                   "items": {
                     "$ref": "#/components/schemas/AnalyticsSummaryRow"
                   }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Default Response"
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/overview": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "format": "date",
+              "type": "string"
+            },
+            "in": "query",
+            "name": "start",
+            "required": false
+          },
+          {
+            "schema": {
+              "format": "date",
+              "type": "string"
+            },
+            "in": "query",
+            "name": "end",
+            "required": false
+          },
+          {
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            },
+            "in": "query",
+            "name": "muscle",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsOverviewResponse"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Default Response"
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/exercise-detail": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "query",
+            "name": "exercise_id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsExerciseDetailResponse"
                 }
               }
             }

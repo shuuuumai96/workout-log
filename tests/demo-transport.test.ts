@@ -3,6 +3,8 @@ import { API_PATHS } from '../shared/apiPaths';
 import { localDate } from '../shared/domain';
 import { emptyState } from '../shared/state';
 import type {
+  AnalyticsExerciseDetailData,
+  AnalyticsOverviewData,
   AnalyticsSummaryRow,
   BackupImportResult,
   BootstrapData,
@@ -63,6 +65,21 @@ describe('demoTransport', () => {
       await demoTransport.request<AnalyticsSummaryRow[]>('analytics/summary');
 
     expect(summary.length).toBe(5);
+
+    const overview = await demoTransport.request<AnalyticsOverviewData>(
+      API_PATHS.analyticsOverview,
+    );
+
+    expect(overview.daily.length).toBe(5);
+    expect(overview.muscles.length).toBeGreaterThanOrEqual(3);
+    expect(overview.active_exercises.length).toBe(4);
+
+    const detail = await demoTransport.request<AnalyticsExerciseDetailData>(
+      `${API_PATHS.analyticsExerciseDetail}?exercise_id=${bootstrap.exercises[0].id}`,
+    );
+
+    expect(detail.exercise_id).toBe(bootstrap.exercises[0].id);
+    expect(detail.sessions.length).toBeGreaterThan(0);
   });
 
   test('差分保存・冪等再送・バックアップ書き出しと復元が動作し分析用JSON復元を拒否する', async () => {

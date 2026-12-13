@@ -270,11 +270,13 @@ test('日別ノートで全メモを読み、週・前回へ移動して日付�
   );
 });
 
-test('分析タブで回数グラフを選べ、自重・有酸素種目の絞り込みで適切な指標へ切り替わる', async ({
+test('分析タブで全体バランスから種目別詳細へ遷移し、種目区分ごとに意味のある指標と自己ベストを表示する', async ({
   page,
   request,
 }) => {
   const data = fixture();
+
+  data.exercises[0].name = 'スクワット';
   const pullup = {
     ...data.exercises[0],
     id: crypto.randomUUID(),
@@ -326,26 +328,75 @@ test('分析タブで回数グラフを選べ、自重・有酸素種目の絞�
   );
   await replaceTestDatabase(request, data);
 
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/history');
   await page.getByRole('tab', { name: '分析', exact: true }).click();
-  const metricSelect = page.getByRole('combobox', {
-    name: 'グラフの項目',
-    exact: true,
-  });
-  const exerciseSelect = page.getByRole('combobox', {
-    name: '種目',
-    exact: true,
-  });
 
-  await expect(metricSelect).toHaveValue('volume');
-  await exerciseSelect.selectOption(pullup.id);
-  await expect(metricSelect).toHaveValue('reps');
-  await expect(page.locator('.history-chart-title')).toContainText('回数');
-  await expect(page.locator('.history-chart-title')).toContainText('単位：回');
+  // 全体ビューでは意味のない最大重量・推定1RMを出さず、全体指標と部位バランスを表示する
+  const overviewMetrics = page.getByRole('group', { name: '全体の指標' });
 
-  await exerciseSelect.selectOption(bike.id);
-  await expect(metricSelect).toHaveValue('duration_minutes');
-  await expect(page.locator('.history-chart-title')).toContainText(
-    '有酸素運動の時間',
+  await expect(overviewMetrics).toBeVisible();
+  await expect(overviewMetrics).toContainText('セット数');
+  await expect(overviewMetrics).toContainText('総負荷量');
+  await expect(overviewMetrics).not.toContainText('推定1RM');
+  await expect(overviewMetrics).not.toContainText('最大重量');
+  await expect(
+    page.getByRole('region', { name: '部位別のバランス' }),
+  ).toContainText('背中');
+
+  // 部位タップで絞り込みと解除ができる
+  await page
+    .getByRole('region', { name: '部位別のバランス' })
+    .getByRole('button', { name: /背中/ })
+    .click();
+  await expect(
+    page.getByRole('region', { name: '実施した種目' }),
+  ).toContainText('背中の種目');
+  await page.getByRole('button', { name: 'すべて表示', exact: true }).click();
+
+  // 実施種目リストから重量種目へドリルダウン
+  await page
+    .getByRole('region', { name: '実施した種目' })
+    .getByRole('button', { name: /スクワット/ })
+    .click();
+  const exerciseMetrics = page.getByRole('group', { name: '種目の指標' });
+
+  await expect(exerciseMetrics).toContainText('推定1RM');
+  await expect(exerciseMetrics).toContainText('最大重量');
+  await expect(page.getByRole('region', { name: '自己ベスト' })).toContainText(
+    '過去最高重量',
   );
+  await expect(
+    page.getByRole('region', { name: 'この種目の履歴' }),
+  ).toContainText('42.5kg × 10');
+
+  // 自重種目へ切り替えると回数系の指標のみになる
+  await page
+    .getByRole('group', { name: '分析の対象' })
+    .getByRole('button', { name: '懸垂', exact: true })
+    .click();
+  await expect(exerciseMetrics).toContainText('最大回数');
+  await expect(exerciseMetrics).not.toContainText('最大重量');
+  await expect(page.locator('.history-chart-title')).toContainText('12');
+
+  // 種目選択ボトムシートから有酸素種目へ切り替える
+  await page.getByRole('button', { name: '種目を選ぶ', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel('種目を検索').fill('バイク');
+  await dialog.getByRole('button', { name: /エアロバイク/ }).click();
+  await expect(exerciseMetrics).toContainText('時間');
+  await expect(exerciseMetrics).toContainText('距離');
+  await expect(exerciseMetrics).toContainText('ペース');
+  await exerciseMetrics
+    .getByRole('button', { name: 'ペース', exact: true })
+    .click();
+  await expect(page.locator('.history-chart-title')).toContainText('3分00秒');
+
+  // 320px幅でも横スクロールが発生しない
+  await page.setViewportSize({ width: 320, height: 844 });
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(320);
 });

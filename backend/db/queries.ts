@@ -14,6 +14,7 @@ import {
   sql,
 } from 'drizzle-orm';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
+import { buildExerciseAnalyticsSessions } from '../../shared/analytics.js';
 import {
   GRAMS_PER_KG,
   METERS_PER_KM,
@@ -24,6 +25,8 @@ import { exerciseKind } from '../../shared/exerciseRules.js';
 import { groupBy } from '../../shared/recordIndex.js';
 import { emptyState } from '../../shared/state.js';
 import type {
+  AnalyticsExerciseDetailData,
+  AnalyticsOverviewData,
   AppState,
   BootstrapData,
   ExercisePreviousData,
@@ -1288,6 +1291,230 @@ export function readAnalyticsSummary(
       training_days: Number(totals.sets > 0),
     };
   });
+}
+
+export type AnalyticsOverviewQueryOptions = {
+  start?: string;
+  end?: string;
+  muscle?: string;
+};
+
+const compareCodeUnits = (left: string, right: string) =>
+  left < right ? -1 : left > right ? 1 : 0;
+
+export function readAnalyticsOverview(
+  db: DbExecutor,
+  options: AnalyticsOverviewQueryOptions = {},
+): AnalyticsOverviewData {
+  const start = options.start || '';
+  const end = options.end || OPEN_DATE_END;
+  const muscle = options.muscle || '';
+  const revision = readRevision(db);
+
+  const activeRows = db
+    .select({
+      exercise_id: linkMetrics.exercise_id,
+      last_date: sql<string>`MAX(${linkMetrics.local_date})`,
+      total_days: sql<number>`COUNT(DISTINCT ${linkMetrics.local_date})`,
+    })
+    .from(linkMetrics)
+    .where(gt(linkMetrics.non_warmup_completed_sets, 0))
+    .groupBy(linkMetrics.exercise_id)
+    .all();
+
+  const active_exercises = activeRows.sort(
+    (a, b) =>
+      compareCodeUnits(b.last_date, a.last_date) ||
+      b.total_days - a.total_days ||
+      compareCodeUnits(a.exercise_id, b.exercise_id),
+  );
+
+  const muscleRows = db
+    .select({
+      muscle_group: exercises.muscle_group,
+      sets: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_sets}), 0)`,
+      volume_g: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_volume_g}), 0)`,
+      duration_seconds: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_duration_s}), 0)`,
+      distance_m: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_distance_m}), 0)`,
+      exercise_count: sql<number>`COUNT(DISTINCT ${linkMetrics.exercise_id})`,
+    })
+    .from(linkMetrics)
+    .innerJoin(exercises, eq(exercises.id, linkMetrics.exercise_id))
+    .where(
+      and(
+        gte(linkMetrics.local_date, start),
+        lte(linkMetrics.local_date, end),
+        gt(linkMetrics.non_warmup_completed_sets, 0),
+      ),
+    )
+    .groupBy(exercises.muscle_group)
+    .all();
+
+  const muscles = muscleRows
+    .map((row) => ({
+      muscle_group: row.muscle_group,
+      sets: row.sets,
+      volume: row.volume_g / GRAMS_PER_KG,
+      duration_seconds: row.duration_seconds,
+      distance_km: row.distance_m / METERS_PER_KM,
+      exercise_count: row.exercise_count,
+    }))
+    .sort(
+      (a, b) =>
+        b.sets - a.sets || compareCodeUnits(a.muscle_group, b.muscle_group),
+    );
+
+  const isCardioSql = sql`(${exercises.tracking_type} = 'cardio' OR ${exercises.equipment} = 'cardio')`;
+  const dailyRows = db
+    .select({
+      date: linkMetrics.local_date,
+      sets: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_sets}), 0)`,
+      strength_sets: sql<number>`COALESCE(SUM(CASE WHEN NOT ${isCardioSql} THEN ${linkMetrics.non_warmup_completed_sets} ELSE 0 END), 0)`,
+      cardio_sets: sql<number>`COALESCE(SUM(CASE WHEN ${isCardioSql} THEN ${linkMetrics.non_warmup_completed_sets} ELSE 0 END), 0)`,
+      volume_g: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_volume_g}), 0)`,
+      reps: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_reps}), 0)`,
+      distance_m: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_distance_m}), 0)`,
+      duration_seconds: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_duration_s}), 0)`,
+    })
+    .from(linkMetrics)
+    .innerJoin(exercises, eq(exercises.id, linkMetrics.exercise_id))
+    .where(
+      and(
+        gte(linkMetrics.local_date, start),
+        lte(linkMetrics.local_date, end),
+        gt(linkMetrics.non_warmup_completed_sets, 0),
+        muscle ? eq(exercises.muscle_group, muscle) : undefined,
+      ),
+    )
+    .groupBy(linkMetrics.local_date)
+    .orderBy(asc(linkMetrics.local_date))
+    .all();
+
+  const daily = dailyRows.map((row) => ({
+    date: row.date,
+    sets: row.sets,
+    strength_sets: row.strength_sets,
+    cardio_sets: row.cardio_sets,
+    volume: row.volume_g / GRAMS_PER_KG,
+    reps: row.reps,
+    distance_km: row.distance_m / METERS_PER_KM,
+    duration_seconds: row.duration_seconds,
+  }));
+
+  const exerciseRows = db
+    .select({
+      exercise_id: linkMetrics.exercise_id,
+      days: sql<number>`COUNT(DISTINCT ${linkMetrics.local_date})`,
+      sets: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_sets}), 0)`,
+      volume_g: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_volume_g}), 0)`,
+      max_weight_g: sql<number>`COALESCE(MAX(${linkMetrics.non_warmup_completed_max_g}), 0)`,
+      max_1rm_x40g: sql<number>`COALESCE(MAX(${linkMetrics.non_warmup_completed_1rm_x40g}), 0)`,
+      reps: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_reps}), 0)`,
+      distance_m: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_distance_m}), 0)`,
+      duration_seconds: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_duration_s}), 0)`,
+      last_date: sql<string>`MAX(${linkMetrics.local_date})`,
+    })
+    .from(linkMetrics)
+    .innerJoin(exercises, eq(exercises.id, linkMetrics.exercise_id))
+    .where(
+      and(
+        gte(linkMetrics.local_date, start),
+        lte(linkMetrics.local_date, end),
+        gt(linkMetrics.non_warmup_completed_sets, 0),
+        muscle ? eq(exercises.muscle_group, muscle) : undefined,
+      ),
+    )
+    .groupBy(linkMetrics.exercise_id)
+    .all();
+
+  const exerciseHighlights = exerciseRows
+    .map((row) => ({
+      exercise_id: row.exercise_id,
+      days: row.days,
+      sets: row.sets,
+      volume: row.volume_g / GRAMS_PER_KG,
+      max_weight: row.max_weight_g / GRAMS_PER_KG,
+      estimated_1rm: row.max_1rm_x40g / ONE_RM_SCALE,
+      reps: row.reps,
+      distance_km: row.distance_m / METERS_PER_KM,
+      duration_seconds: row.duration_seconds,
+      last_date: row.last_date,
+    }))
+    .sort(
+      (a, b) =>
+        b.sets - a.sets ||
+        compareCodeUnits(b.last_date, a.last_date) ||
+        compareCodeUnits(a.exercise_id, b.exercise_id),
+    );
+
+  return {
+    revision,
+    daily,
+    muscles,
+    exercises: exerciseHighlights,
+    active_exercises,
+  };
+}
+
+export function readAnalyticsExerciseDetail(
+  db: DbExecutor,
+  exerciseId: string,
+): AnalyticsExerciseDetailData {
+  const revision = readRevision(db);
+  const exercise = db
+    .select()
+    .from(exercises)
+    .where(eq(exercises.id, exerciseId))
+    .get();
+
+  if (!exercise) {
+    return {
+      revision,
+      exercise_id: exerciseId,
+      sessions: [],
+    };
+  }
+
+  const linkRows = db
+    .select({
+      id: workoutExercises.id,
+      order_index: workoutExercises.order_index,
+      date: workoutSessions.local_date,
+    })
+    .from(workoutExercises)
+    .innerJoin(
+      workoutSessions,
+      eq(workoutSessions.id, workoutExercises.session_id),
+    )
+    .where(eq(workoutExercises.exercise_id, exerciseId))
+    .all();
+
+  if (linkRows.length === 0) {
+    return {
+      revision,
+      exercise_id: exerciseId,
+      sessions: [],
+    };
+  }
+
+  const sets = readSetsByLinkIds(
+    db,
+    linkRows.map((row) => row.id),
+  );
+  const setsByLink = groupBy(sets, (set) => set.workout_exercise_id);
+
+  return {
+    revision,
+    exercise_id: exerciseId,
+    sessions: buildExerciseAnalyticsSessions(
+      exercise,
+      linkRows.map((row) => ({
+        date: row.date,
+        order_index: row.order_index,
+        sets: setsByLink.get(row.id) ?? [],
+      })),
+    ),
+  };
 }
 
 export function readPeriodSlice(

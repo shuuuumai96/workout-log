@@ -5,7 +5,11 @@ import {
   ANALYSIS_SET_FIELDS,
   ANALYSIS_SET_ROW_RULE,
 } from '../../../shared/analysisExport';
-import { analytics } from '../../../shared/analytics';
+import {
+  analytics,
+  buildAnalyticsOverview,
+  buildExerciseAnalyticsDetail,
+} from '../../../shared/analytics';
 import { API_PATHS } from '../../../shared/apiPaths';
 import { localDate, OPEN_DATE_END, shiftDate } from '../../../shared/domain';
 import { exerciseKind, type TrackingType } from '../../../shared/exerciseRules';
@@ -48,7 +52,6 @@ import {
 const OVERVIEW_DAYS = 7;
 const RECENT_RECORD_LIMIT = 4;
 const DEFAULT_HISTORY_LIMIT = 40;
-const ANALYTICS_SUMMARY_PATH = 'analytics/summary';
 const MAX_APPLIED_MUTATIONS = 200;
 
 type SetField = (typeof ANALYSIS_SET_FIELDS)[number];
@@ -976,8 +979,20 @@ function dispatchDemoRequest(rawPath: string, body?: unknown): unknown {
 
     case API_PATHS.history:
       return buildHistoryPage(snapshot, query);
-    case ANALYTICS_SUMMARY_PATH:
+    case API_PATHS.analyticsSummary:
       return buildAnalyticsSummary(snapshot.state, query);
+    case API_PATHS.analyticsOverview:
+      return buildAnalyticsOverview(snapshot.state, snapshot.revision, {
+        start: query.get('start') || undefined,
+        end: query.get('end') || undefined,
+        muscle: query.get('muscle') || undefined,
+      });
+    case API_PATHS.analyticsExerciseDetail:
+      return buildExerciseAnalyticsDetail(
+        snapshot.state,
+        snapshot.revision,
+        query.get('exercise_id') || '',
+      );
     case API_PATHS.mutations:
       return applyDemoMutation(body as MutationPayload);
     case API_PATHS.mutationsInspect:

@@ -357,6 +357,46 @@ test('スコープ取得API・差分保存・競合検査・JSON復元・OpenAPI
         items: { $ref: '#/components/schemas/AnalyticsSummaryRow' },
       },
     );
+    assert.deepEqual(
+      spec.paths['/api/v1/analytics/overview'].get.responses['200'].content[
+        'application/json'
+      ].schema,
+      { $ref: '#/components/schemas/AnalyticsOverviewResponse' },
+    );
+    assert.deepEqual(
+      spec.paths['/api/v1/analytics/exercise-detail'].get.responses['200']
+        .content['application/json'].schema,
+      { $ref: '#/components/schemas/AnalyticsExerciseDetailResponse' },
+    );
+    const overviewResponse = await app.inject('/api/v1/analytics/overview');
+
+    assert.equal(overviewResponse.statusCode, 200);
+    assert.equal(overviewResponse.json().daily.length, 1);
+    assert.equal(
+      (
+        await app.inject({
+          url: '/api/v1/analytics/overview',
+          headers: { 'if-none-match': overviewResponse.headers.etag },
+        })
+      ).statusCode,
+      304,
+    );
+    const firstExerciseId = (await app.inject('/api/v1/bootstrap')).json()
+      .exercises[0].id;
+    const detailResponse = await app.inject(
+      `/api/v1/analytics/exercise-detail?exercise_id=${firstExerciseId}`,
+    );
+
+    assert.equal(detailResponse.statusCode, 200);
+    assert.equal(detailResponse.json().exercise_id, firstExerciseId);
+    assert.equal(
+      (
+        await app.inject(
+          '/api/v1/analytics/exercise-detail?exercise_id=not-a-uuid',
+        )
+      ).statusCode,
+      400,
+    );
     assert.ok(spec.components.schemas.Exercise);
     assert.ok(spec.components.schemas.SetRecord);
     assert.ok(spec.components.schemas.ApiErrorResponse);

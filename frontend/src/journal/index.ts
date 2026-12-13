@@ -32,6 +32,8 @@ export {
 export {
   fetchHistoryPage,
   fetchWorkoutCalendar,
+  type AnalyticsExerciseDetailData,
+  type AnalyticsOverviewData,
   type AnalyticsSummaryRow,
 } from './journalPersistence';
 
@@ -59,9 +61,13 @@ export { changeThemeAtom, themeAtom, themes, type Theme } from './themeAtoms';
 export type { UpdateJournal, UpdateSet } from './types';
 
 export {
+  getCachedAnalyticsExerciseDetail,
+  getCachedAnalyticsOverview,
   getCachedAnalyticsSummary,
   getCachedHistoryPage,
   getCachedHomeOverview,
+  loadAnalyticsExerciseDetailCached,
+  loadAnalyticsOverviewCached,
   loadAnalyticsSummaryCached,
   loadHistoryPageCached,
   loadHomeOverviewCached,

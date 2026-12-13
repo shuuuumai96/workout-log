@@ -62,4 +62,4 @@ tests/
 
 ### 日常の保存とスコープ付き取得
 
-ブラウザは起動時に `GET /api/v1/bootstrap` で軽量な種目・テンプレート・設定マスターのみを取得し、ホーム（`/api/v1/home`）、日別記録（`/api/v1/record-day`）、履歴一覧（`/api/v1/history` のカーソルページネーション）、分析（`/api/v1/analytics/summary` のSQL集計）はそれぞれ表示範囲だけをSQLから取得する。編集時は変更行の旧値・新値と冪等キー `mutation_id` を `POST /api/v1/mutations` へ送り、1つの即時トランザクションで対象行だけを検証・更新して `revision` を進める。競合（HTTP 409）時は `POST /api/v1/mutations/inspect` で対象ID・日付の最新値だけを取得して比較・再適用できる。全データの置換はバックアップ復元（`POST /api/v1/import/backup`）のみが行う。
+ブラウザは起動時に `GET /api/v1/bootstrap` で軽量な種目・テンプレート・設定マスターのみを取得し、ホーム（`/api/v1/home`）、日別記録（`/api/v1/record-day`）、履歴一覧（`/api/v1/history` のカーソルページネーション）、分析（`/api/v1/analytics/overview` および `/api/v1/analytics/exercise-detail` のSQL集計）はそれぞれ表示範囲だけをSQLから取得する。編集時は変更行の旧値・新値と冪等キー `mutation_id` を `POST /api/v1/mutations` へ送り、1つの即時トランザクションで対象行だけを検証・更新して `revision` を進める。競合（HTTP 409）時は `POST /api/v1/mutations/inspect` で対象ID・日付の最新値だけを取得して比較・再適用できる。全データの置換はバックアップ復元（`POST /api/v1/import/backup`）のみが行う。

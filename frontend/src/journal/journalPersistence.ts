@@ -1,6 +1,8 @@
 import type { JournalPatch } from '../../../shared/journalChanges';
 import { API_PATHS } from '../../../shared/apiPaths';
 import type {
+  AnalyticsExerciseDetailData,
+  AnalyticsOverviewData,
   AnalyticsSummaryRow,
   BootstrapData,
   ExercisePreviousData,
@@ -56,7 +58,11 @@ export async function fetchBootstrap(
   return latest ?? cached!;
 }
 
-export type { AnalyticsSummaryRow };
+export type {
+  AnalyticsExerciseDetailData,
+  AnalyticsOverviewData,
+  AnalyticsSummaryRow,
+};
 
 const toRevisionEtag = (revision?: number) =>
   revision !== undefined && revision > 0
@@ -133,8 +139,51 @@ export function fetchAnalyticsSummary(
   const etag = toRevisionEtag(cachedRevision);
 
   return etag
-    ? apiIfModified<AnalyticsSummaryRow[]>(`analytics/summary${suffix}`, etag)
-    : apiGet<AnalyticsSummaryRow[]>(`analytics/summary${suffix}`);
+    ? apiIfModified<AnalyticsSummaryRow[]>(
+        `${API_PATHS.analyticsSummary}${suffix}`,
+        etag,
+      )
+    : apiGet<AnalyticsSummaryRow[]>(`${API_PATHS.analyticsSummary}${suffix}`);
+}
+
+export function fetchAnalyticsOverview(
+  params: { start?: string; end?: string; muscle?: string },
+  cachedRevision?: number,
+) {
+  const query = new URLSearchParams();
+
+  for (const [key, value] of Object.entries(params)) {
+    if (value) {
+      query.set(key, value);
+    }
+  }
+
+  const suffix = query.size > 0 ? `?${query}` : '';
+  const etag = toRevisionEtag(cachedRevision);
+
+  return etag
+    ? apiIfModified<AnalyticsOverviewData>(
+        `${API_PATHS.analyticsOverview}${suffix}`,
+        etag,
+      )
+    : apiGet<AnalyticsOverviewData>(`${API_PATHS.analyticsOverview}${suffix}`);
+}
+
+export function fetchAnalyticsExerciseDetail(
+  exerciseId: string,
+  cachedRevision?: number,
+) {
+  const query = new URLSearchParams({ exercise_id: exerciseId });
+  const etag = toRevisionEtag(cachedRevision);
+
+  return etag
+    ? apiIfModified<AnalyticsExerciseDetailData>(
+        `${API_PATHS.analyticsExerciseDetail}?${query}`,
+        etag,
+      )
+    : apiGet<AnalyticsExerciseDetailData>(
+        `${API_PATHS.analyticsExerciseDetail}?${query}`,
+      );
 }
 
 export function inspectMutationScope(scope: MutationInspectPayload) {

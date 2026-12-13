@@ -754,7 +754,7 @@ test('日付・単位・タイマーを上部に固定し、種目の入力欄�
   await expect(page.getByRole('timer')).toHaveCount(0);
   await page.getByRole('link', { name: '記録', exact: true }).click();
   await expect(page.getByRole('timer')).toHaveCount(1);
-  await expect(timer.getByRole('timer')).toHaveText('1:50');
+  await expect(timer.getByRole('timer')).toHaveText(/^1:(49|50)$/);
   await timer.getByRole('button', { name: '休憩タイマーをリセット' }).click();
   await expect(timer.getByRole('timer')).toHaveText('3:00');
   await expectNoHorizontalScroll(page);

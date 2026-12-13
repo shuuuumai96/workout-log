@@ -364,6 +364,109 @@ export const AnalyticsSummaryRowSchema = T.Object(
 
 export const AnalyticsSummaryResponse = T.Array(AnalyticsSummaryRowSchema);
 
+export const AnalyticsDailyPoint = T.Object(
+  {
+    date: T.String({ format: 'date' }),
+    sets: T.Integer({ minimum: 0 }),
+    strength_sets: T.Integer({ minimum: 0 }),
+    cardio_sets: T.Integer({ minimum: 0 }),
+    volume: T.Number({ minimum: 0 }),
+    reps: T.Integer({ minimum: 0 }),
+    distance_km: T.Number({ minimum: 0 }),
+    duration_seconds: T.Integer({ minimum: 0 }),
+  },
+  { additionalProperties: false },
+);
+
+export const AnalyticsMuscleSummary = T.Object(
+  {
+    muscle_group: T.String({ minLength: 1, maxLength: 40 }),
+    sets: T.Integer({ minimum: 0 }),
+    volume: T.Number({ minimum: 0 }),
+    duration_seconds: T.Integer({ minimum: 0 }),
+    distance_km: T.Number({ minimum: 0 }),
+    exercise_count: T.Integer({ minimum: 0 }),
+  },
+  { additionalProperties: false },
+);
+
+export const AnalyticsExerciseHighlight = T.Object(
+  {
+    exercise_id: Id,
+    days: T.Integer({ minimum: 0 }),
+    sets: T.Integer({ minimum: 0 }),
+    volume: T.Number({ minimum: 0 }),
+    max_weight: T.Number({ minimum: 0 }),
+    estimated_1rm: T.Number({ minimum: 0 }),
+    reps: T.Integer({ minimum: 0 }),
+    distance_km: T.Number({ minimum: 0 }),
+    duration_seconds: T.Integer({ minimum: 0 }),
+    last_date: T.String({ format: 'date' }),
+  },
+  { additionalProperties: false },
+);
+
+export const AnalyticsActiveExercise = T.Object(
+  {
+    exercise_id: Id,
+    last_date: T.String({ format: 'date' }),
+    total_days: T.Integer({ minimum: 0 }),
+  },
+  { additionalProperties: false },
+);
+
+export const AnalyticsOverviewResponse = T.Object(
+  {
+    revision: T.Integer({ minimum: 0 }),
+    daily: T.Array(AnalyticsDailyPoint),
+    muscles: T.Array(AnalyticsMuscleSummary),
+    exercises: T.Array(AnalyticsExerciseHighlight),
+    active_exercises: T.Array(AnalyticsActiveExercise),
+  },
+  { additionalProperties: false },
+);
+
+export const AnalyticsPerformedSet = T.Object(
+  {
+    weight_kg: nullableSetField('weight_kg'),
+    reps: nullableSetField('reps'),
+    assistance_kg: nullableSetField('assistance_kg'),
+    rir: nullableSetField('rir'),
+    duration_seconds: nullableSetField('duration_seconds'),
+    distance_km: nullableSetField('distance_km'),
+    set_type: T.Union(Object.values(SET_TYPES).map((type) => T.Literal(type))),
+  },
+  { additionalProperties: false },
+);
+
+export const AnalyticsExerciseSession = T.Object(
+  {
+    date: T.String({ format: 'date' }),
+    sets: T.Integer({ minimum: 0 }),
+    volume: T.Number({ minimum: 0 }),
+    max_weight: T.Number({ minimum: 0 }),
+    estimated_1rm: T.Number({ minimum: 0 }),
+    max_reps: T.Integer({ minimum: 0 }),
+    reps: T.Integer({ minimum: 0 }),
+    min_assistance_kg: T.Union([T.Number({ minimum: 0 }), T.Null()]),
+    distance_km: T.Number({ minimum: 0 }),
+    duration_seconds: T.Integer({ minimum: 0 }),
+    best_1rm_set: T.Union([AnalyticsPerformedSet, T.Null()]),
+    best_weight_set: T.Union([AnalyticsPerformedSet, T.Null()]),
+    performed_sets: T.Array(AnalyticsPerformedSet),
+  },
+  { additionalProperties: false },
+);
+
+export const AnalyticsExerciseDetailResponse = T.Object(
+  {
+    revision: T.Integer({ minimum: 0 }),
+    exercise_id: Id,
+    sessions: T.Array(AnalyticsExerciseSession),
+  },
+  { additionalProperties: false },
+);
+
 export type AppState = Static<typeof State>;
 
 export type ExerciseRecord = Static<typeof Exercise>;
@@ -399,3 +502,27 @@ export type MutationInspectPayload = Static<typeof MutationInspectRequest>;
 export type BackupImportResult = Static<typeof BackupImportResponse>;
 
 export type AnalyticsSummaryRow = Static<typeof AnalyticsSummaryRowSchema>;
+
+export type AnalyticsDailyPointData = Static<typeof AnalyticsDailyPoint>;
+
+export type AnalyticsMuscleSummaryData = Static<typeof AnalyticsMuscleSummary>;
+
+export type AnalyticsExerciseHighlightData = Static<
+  typeof AnalyticsExerciseHighlight
+>;
+
+export type AnalyticsActiveExerciseData = Static<
+  typeof AnalyticsActiveExercise
+>;
+
+export type AnalyticsOverviewData = Static<typeof AnalyticsOverviewResponse>;
+
+export type AnalyticsPerformedSetData = Static<typeof AnalyticsPerformedSet>;
+
+export type AnalyticsExerciseSessionData = Static<
+  typeof AnalyticsExerciseSession
+>;
+
+export type AnalyticsExerciseDetailData = Static<
+  typeof AnalyticsExerciseDetailResponse
+>;

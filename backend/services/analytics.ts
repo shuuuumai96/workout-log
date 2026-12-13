@@ -1,4 +1,8 @@
-import type { AnalyticsQueryOptions, Store } from '../db/store.js';
+import type {
+  AnalyticsOverviewQueryOptions,
+  AnalyticsQueryOptions,
+  Store,
+} from '../db/store.js';
 
 /** トレーニング実績のSQL集計を提供するサービス。 */
 export class AnalyticsService {
@@ -10,6 +14,14 @@ export class AnalyticsService {
 
   summary(options: AnalyticsQueryOptions) {
     return this.store.analyticsSummary(options);
+  }
+
+  overview(options: AnalyticsOverviewQueryOptions) {
+    return this.store.analyticsOverview(options);
+  }
+
+  exerciseDetail(exerciseId: string) {
+    return this.store.analyticsExerciseDetail(exerciseId);
   }
 
   exerciseSummary(exerciseId: string) {

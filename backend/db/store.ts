@@ -28,6 +28,8 @@ import {
 } from './mutations.js';
 import {
   inspectMutationScope,
+  readAnalyticsExerciseDetail,
+  readAnalyticsOverview,
   readAnalyticsSummary,
   readBootstrap,
   readExercisesPreviousContext,
@@ -38,12 +40,17 @@ import {
   readRevision,
   readSetsByLinkIds,
   readWorkoutCalendar,
+  type AnalyticsOverviewQueryOptions,
   type AnalyticsQueryOptions,
   type HistoryQueryOptions,
 } from './queries.js';
 import * as schema from './schema.js';
 
-export type { AnalyticsQueryOptions, HistoryQueryOptions };
+export type {
+  AnalyticsOverviewQueryOptions,
+  AnalyticsQueryOptions,
+  HistoryQueryOptions,
+};
 
 export class Store {
   readonly schemaVersion = CURRENT_SCHEMA_VERSION;
@@ -100,6 +107,14 @@ export class Store {
 
   analyticsSummary(options: AnalyticsQueryOptions) {
     return readAnalyticsSummary(this.orm, options);
+  }
+
+  analyticsOverview(options: AnalyticsOverviewQueryOptions) {
+    return readAnalyticsOverview(this.orm, options);
+  }
+
+  analyticsExerciseDetail(exerciseId: string) {
+    return readAnalyticsExerciseDetail(this.orm, exerciseId);
   }
 
   periodSlice(start?: string, end?: string) {

@@ -4,10 +4,14 @@ import type {
   RecordDayData,
 } from '../../../shared/schemas';
 import {
+  fetchAnalyticsExerciseDetail,
+  fetchAnalyticsOverview,
   fetchAnalyticsSummary,
   fetchHistoryPage,
   fetchHomeOverview,
   fetchRecordDay,
+  type AnalyticsExerciseDetailData,
+  type AnalyticsOverviewData,
   type AnalyticsSummaryRow,
 } from './journalPersistence';
 import {
@@ -38,6 +42,18 @@ const historyInflight = new Map<string, Promise<HistoryPageData>>();
 
 const analyticsMemory = new Map<string, CacheEntry<AnalyticsSummaryRow[]>>();
 const analyticsInflight = new Map<string, Promise<AnalyticsSummaryRow[]>>();
+
+const overviewMemory = new Map<string, CacheEntry<AnalyticsOverviewData>>();
+const overviewInflight = new Map<string, Promise<AnalyticsOverviewData>>();
+
+const exerciseDetailMemory = new Map<
+  string,
+  CacheEntry<AnalyticsExerciseDetailData>
+>();
+const exerciseDetailInflight = new Map<
+  string,
+  Promise<AnalyticsExerciseDetailData>
+>();
 
 const recordDayPreloads = new Map<string, Promise<RecordDayData | undefined>>();
 
@@ -526,6 +542,97 @@ export function loadAnalyticsSummaryCached(
   return request;
 }
 
+export function getCachedAnalyticsOverview(params: {
+  start?: string;
+  end?: string;
+  muscle?: string;
+}): CacheEntry<AnalyticsOverviewData> | undefined {
+  return overviewMemory.get(historyCacheKey(params));
+}
+
+export function loadAnalyticsOverviewCached(
+  params: { start?: string; end?: string; muscle?: string },
+  expectedRevision: number,
+): Promise<AnalyticsOverviewData> {
+  const key = historyCacheKey(params);
+  const cached = overviewMemory.get(key);
+
+  if (cached && expectedRevision > 0 && cached.revision === expectedRevision) {
+    return Promise.resolve(cached.data);
+  }
+
+  const existing = overviewInflight.get(key);
+
+  if (existing) {
+    return existing;
+  }
+
+  const request = fetchAnalyticsOverview(params, cached?.revision)
+    .then((result) => {
+      const resolved = result ?? cached!.data;
+
+      setBounded(
+        overviewMemory,
+        key,
+        { revision: resolved.revision, data: resolved },
+        MAX_ANALYTICS_ENTRIES,
+      );
+
+      return resolved;
+    })
+    .finally(() => {
+      overviewInflight.delete(key);
+    });
+
+  overviewInflight.set(key, request);
+
+  return request;
+}
+
+export function getCachedAnalyticsExerciseDetail(
+  exerciseId: string,
+): CacheEntry<AnalyticsExerciseDetailData> | undefined {
+  return exerciseDetailMemory.get(exerciseId);
+}
+
+export function loadAnalyticsExerciseDetailCached(
+  exerciseId: string,
+  expectedRevision: number,
+): Promise<AnalyticsExerciseDetailData> {
+  const cached = exerciseDetailMemory.get(exerciseId);
+
+  if (cached && expectedRevision > 0 && cached.revision === expectedRevision) {
+    return Promise.resolve(cached.data);
+  }
+
+  const existing = exerciseDetailInflight.get(exerciseId);
+
+  if (existing) {
+    return existing;
+  }
+
+  const request = fetchAnalyticsExerciseDetail(exerciseId, cached?.revision)
+    .then((result) => {
+      const resolved = result ?? cached!.data;
+
+      setBounded(
+        exerciseDetailMemory,
+        exerciseId,
+        { revision: resolved.revision, data: resolved },
+        MAX_ANALYTICS_ENTRIES,
+      );
+
+      return resolved;
+    })
+    .finally(() => {
+      exerciseDetailInflight.delete(exerciseId);
+    });
+
+  exerciseDetailInflight.set(exerciseId, request);
+
+  return request;
+}
+
 export function preloadRecordDay(date: string) {
   if (recordDayPreloads.has(date)) {
     return;
@@ -599,6 +706,8 @@ export function clearViewCaches() {
   homeMemory.clear();
   historyMemory.clear();
   analyticsMemory.clear();
+  overviewMemory.clear();
+  exerciseDetailMemory.clear();
   recordDayPreloads.clear();
   if (typeof localStorage === 'undefined') {
     return;
