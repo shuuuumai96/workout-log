@@ -2,16 +2,36 @@ FROM oven/bun:1.4.5-slim AS base
 WORKDIR /app
 
 FROM base AS manifests
-COPY package.json bun.lock ./
+COPY --chown=bun:bun package.json bun.lock ./
 
 FROM manifests AS dependencies
-RUN bun install --frozen-lockfile
+RUN chown bun:bun /app
+USER bun
+RUN bun install --frozen-lockfile \
+  && sha256sum bun.lock | cut -d' ' -f1 > node_modules/.bun-lock.sha256
 
 FROM dependencies AS development
 ENV NODE_ENV=development
-RUN mkdir -p data && chown bun:bun /app data node_modules
+USER root
+COPY --chmod=755 tools/docker-dev-entrypoint.sh /usr/local/bin/docker-dev-entrypoint.sh
+RUN mkdir -p data && chown bun:bun /app data
 COPY --chown=bun:bun . .
 USER bun
+ENTRYPOINT ["/usr/local/bin/docker-dev-entrypoint.sh"]
+
+FROM dependencies AS e2e
+ENV NODE_ENV=development PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+USER root
+COPY --chmod=755 tools/docker-dev-entrypoint.sh /usr/local/bin/docker-dev-entrypoint.sh
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends fonts-noto-cjk \
+  && bunx playwright install --with-deps chromium \
+  && chmod -R o+rX /ms-playwright \
+  && rm -rf /var/lib/apt/lists/* \
+  && mkdir -p data \
+  && chown bun:bun /app data
+USER bun
+ENTRYPOINT ["/usr/local/bin/docker-dev-entrypoint.sh"]
 
 FROM node:22.23.5-bookworm-slim AS build
 WORKDIR /app

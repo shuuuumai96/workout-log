@@ -4,43 +4,49 @@
 
 コードを変更する人と、自分のサーバーで運用する人向けの手順です。手元のPCで試すだけなら、READMEの起動手順を使ってください。以下のコマンドはリポジトリのルートで実行します。
 
-## 開発用サーバーを起動する
+## 開発環境を起動する
 
-### Docker Composeで起動
+### Docker Composeで開発する（推奨）
 
-macOS・Windowsでは Docker Desktop、Linuxでは Docker Engine と Compose プラグインを使えます。Compose Watch に対応する Docker Compose 2.22 以上が必要です。ホストへの Bun のインストールは不要です。
-
-```sh
-docker compose -f compose.dev.yaml up --build --watch
-```
-
-[http://127.0.0.1:5173/](http://127.0.0.1:5173/) を開きます。ホストでコードを編集するとコンテナに同期され、Vite が画面を更新し、Fastify が関連するコードの変更時に再起動します。依存関係の定義を変更するとイメージが再ビルドされます。
-
-停止は `Ctrl+C` です。開発用 SQLite は名前付きボリューム `workout-log-dev_dev-data` に保存され、次の起動でも使えます。ローカル起動や本番用 Compose のデータとは分かれています。
-
-ターミナルを閉じても起動したままにするには、代わりにバックグラウンドで起動します。コードの自動反映も使う場合は、別のターミナルで `watch` を実行します。
+macOS・Windowsでは Docker Desktop、Linuxでは Docker Engine と Compose プラグインを使えます。**ホストへの Bun や Node.js、テスト用ブラウザのインストールは不要です。**
 
 ```sh
-docker compose -f compose.dev.yaml up --build -d
-docker compose -f compose.dev.yaml watch
+docker compose -f compose.dev.yaml up --build
 ```
 
-`ERR_CONNECTION_REFUSED` が出る場合は、`docker compose -f compose.dev.yaml ps -a` で `api` と `web` の状態を確認してください。コンテナが停止していれば起動し、ポート番号を含めた `http://127.0.0.1:5173/` を開き直します。起動後も接続できない場合は、`docker compose -f compose.dev.yaml logs api web` でエラーを確認できます。
+[http://127.0.0.1:5173/](http://127.0.0.1:5173/) を開きます。ホストのソースディレクトリをコンテナへマウントし、`node_modules` と開発用 SQLite はコンテナ専用の名前付きボリューム（`dev-node-modules`・`dev-data`）へ分離しています。
 
-バックグラウンドで起動したコンテナを停止するには、`docker compose -f compose.dev.yaml down` を実行します。
+- ホストでコードを編集すると Vite が画面を更新し、Fastify が自動で再起動します。
+- `bun.lock` が更新された場合は、コンテナ起動時に自動で依存関係を同期します。
+- 停止は `Ctrl+C` です。バックグラウンドで起動したい場合は `-d` を付け、停止時は `docker compose -f compose.dev.yaml down` を実行します。
 
-型チェックや単体・API テストも起動中のコンテナで実行できます。
+`ERR_CONNECTION_REFUSED` が出る場合は、`docker compose -f compose.dev.yaml ps -a` で `api` と `web` の状態を確認してください。起動後も接続できない場合は、`docker compose -f compose.dev.yaml logs api web` でエラーを確認できます。
+
+#### Lint・テスト・ビルド・依存関係の更新（Docker 完結）
+
+開発サーバーを起動したまま、あるいはワンショット実行（`run --rm`）で、すべての開発コマンドをコンテナ内で実行できます。ソースをマウントしているため、フォーマットや自動修正、OpenAPI 生成、`bun add` の結果もホストのファイルへそのまま反映されます。
 
 ```sh
-docker compose -f compose.dev.yaml exec api bun run typecheck
-docker compose -f compose.dev.yaml exec api bun run test
+# 起動中のコンテナでまとめて検証（Lint・整形チェック・型チェック・単体/APIテスト）
+docker compose -f compose.dev.yaml exec api bun run check
+
+# 開発サーバー未起動でも単発実行できる
+docker compose -f compose.dev.yaml run --rm api bun run check
+docker compose -f compose.dev.yaml run --rm api bun run lint:fix
+docker compose -f compose.dev.yaml run --rm api bun run build
+docker compose -f compose.dev.yaml run --rm api bun add <package>
+
+# ビルド + Playwright E2E テスト（初回のみテスト用イメージをビルド）
+docker compose -f compose.dev.yaml run --rm e2e
 ```
 
-### ホストのBunで起動
+#### VS Code Dev Container を使う場合
 
-初回は `bun install --frozen-lockfile` で依存パッケージをインストールします。
+`.devcontainer/devcontainer.json` を用意しています。VS Code などの対応エディタでリポジトリを開き **「Reopen in Container」** を選ぶと、ホストに Bun や `node_modules` を置かずに TypeScript 補完・Oxlint・ESLint・Prettier を含めた開発環境がそのまま立ち上がります。
 
-開発時は別々のターミナルで次を実行します。
+### ホストのBunで直接開発する場合
+
+コンテナを使わずホストの Bun（1.4 以上）で直接動かす場合は、初回に `bun install --frozen-lockfile` を実行し、別々のターミナルで次を起動します。
 
 ```powershell
 bun run dev
@@ -55,6 +61,8 @@ Viteが表示するURLを開きます。`/api` はポート3000へ転送しま�
 環境変数は `PORT`（既定3000）、`HOST`（既定127.0.0.1）、`DATABASE_PATH`（既定 `data/workout.db`）に対応します。別のホスト名でアクセスする場合は `WORKOUT_ALLOWED_ORIGINS` も設定します。環境変数は `.env` またはシェルの環境変数で設定できます。PowerShellでは `$env:PORT='3001'` のように設定します。
 
 ## APIと検証
+
+Docker を使う場合は各コマンドの前に `docker compose -f compose.dev.yaml exec api`（または `run --rm api`）を付けて実行します。E2E テストは `docker compose -f compose.dev.yaml run --rm e2e` を使用します。
 
 ```powershell
 bun run lint
@@ -71,7 +79,7 @@ React / Vite、Konsta UI / Tailwind CSSで画面を作り、Fastify 5 / TypeBox�
 
 機能と受入条件は[要件定義書](requirements.md)、画面と外部仕様は[基本設計書](basic-design.md)、内部処理とデータ形式は[詳細設計書](detailed-design.md)を参照してください。モジュールの責務は[ソース構成](architecture.md)、変更時の約束は[開発ガイド](../AGENTS.md)に記載しています。アプリのバージョンは `package.json` を正本とし、APIの `/api/v1/` とバックアップの `schema_version` は別に管理します。
 
-`test:ui` はインストール済みMicrosoft Edgeを使います。テスト用ポート3100と `data/browser-test.db` を使用し、テスト用DBの内容を初期化します。通常のDBは対象外です。
+`test:ui` は Docker の `e2e` サービスでは同梱の Chromium、ホスト実行時は既定でインストール済み Microsoft Edge を使います（環境変数 `PLAYWRIGHT_CHANNEL` で切り替え可能）。テスト用ポート3100とテスト用DB（Docker 内はボリューム上の `/app/data/browser-test.db`、ホスト実行時は `data/browser-test.db`）を使用し、テスト用DBの内容を初期化します。通常のDBは対象外です。
 
 `bun run build` は型チェック、Webビルド、静的アセットの事前圧縮、`docs/openapi.json` の生成を行います。Fastifyはブラウザの `Accept-Encoding` に応じて Brotli、gzip、または元のファイルを配信します。稼働中の仕様は `/api/v1/openapi.json`、ヘルスチェックは `/api/v1/health` です。個別リソースAPIに加え、スコープ取得API（`/api/v1/bootstrap`・`/home`・`/record-day`・`/history`・`/analytics/summary`・`/analytics/overview`・`/analytics/exercise-detail`）と行単位楽観ロック更新API（`/api/v1/mutations`）を提供しています。
 

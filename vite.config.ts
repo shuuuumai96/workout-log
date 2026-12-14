@@ -57,6 +57,9 @@ export default defineConfig({
     },
   },
   server: {
+    ...(process.env.CHOKIDAR_USEPOLLING === 'true'
+      ? { watch: { usePolling: true } }
+      : {}),
     fs: {
       deny: [
         '.env',

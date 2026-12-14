@@ -4,6 +4,7 @@ backups
 .git
 .jj
 .agents
+.devcontainer
 .specify
 skills-lock.json
 .codex
@@ -11,4 +12,6 @@ skills-lock.json
 **/.env
 **/.env.*
 dist
+playwright-report
+test-results
 *.log

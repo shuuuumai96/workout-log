@@ -31,21 +31,30 @@
 
 ## まずはPCで使ってみる
 
-**必要なもの：Bun（1.4以上）。** このリポジトリをダウンロード・展開し、`package.json` があるフォルダーでターミナルを開きます。
+**必要なもの：Docker（Bun や Node.js のインストールは不要）。** このリポジトリをダウンロード・展開し、`compose.yaml` があるフォルダーでターミナルを開きます。
 
-```powershell
+```sh
+docker compose up --build -d
+```
+
+[http://127.0.0.1:3000/](http://127.0.0.1:3000/) を開き、**「今日の種目を記録」→ 種目を選択 → 重量・回数を入力**。画面上部が「保存済み」になれば、最初の記録は完了です。
+
+停止は `docker compose down`、次回は `docker compose up -d` で起動できます。記録は Docker ボリューム `workout-data` に残ります（`down -v` は記録も消えるため使わないでください）。
+
+コードを編集・検証する場合も Docker だけで完結します。[開発・運用ガイド（Docker Compose での開発）](docs/development.md#docker-composeで開発する)を参照してください。スマートフォンのブラウザーから使うには、[推奨構成と本番配置](docs/development.md#推奨構成と本番配置)を参照してください。
+
+<details>
+<summary>Docker を使わず、ホストの Bun（1.4 以上）で直接起動する場合</summary>
+
+```sh
 bun install --frozen-lockfile
 bun run build
 bun run start
 ```
 
-[http://127.0.0.1:3000/](http://127.0.0.1:3000/) を開き、**「今日の種目を記録」→ 種目を選択 → 重量・回数を入力**。画面上部が「保存済み」になれば、最初の記録は完了です。
+終了は `Ctrl+C`、次回は `bun run start` だけで起動できます。記録は `data/workout.db` に残ります。
 
-使っている間はターミナルを開いたままにします。終了は `Ctrl+C`、次回は同じフォルダーで `bun run start` だけで起動できます。記録は `data/workout.db` に残ります。
-
-この手順で起動したWeb版をスマートフォンのブラウザーから使うには、[推奨構成と本番配置](docs/development.md#推奨構成と本番配置)を参照してください。
-
-Bunをホストに入れずに使う場合は、[Dockerでの起動手順](docs/development.md#推奨構成と本番配置)も利用できます。コードを編集する場合は、[開発用のDocker Compose手順](docs/development.md#docker-composeで起動)を参照してください。
+</details>
 
 ## 画面で見る
 

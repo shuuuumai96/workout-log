@@ -5,21 +5,10 @@ x-development: &development
     context: .
     target: development
   init: true
-  develop:
-    watch:
-      - action: sync
-        path: .
-        target: /app
-        ignore:
-          - package.json
-          - bun.lock
-          - Dockerfile
-      - action: rebuild
-        path: package.json
-      - action: rebuild
-        path: bun.lock
-      - action: rebuild
-        path: Dockerfile
+  volumes:
+    - .:/app
+    - dev-node-modules:/app/node_modules
+    - dev-data:/app/data
 
 services:
   api:
@@ -28,18 +17,47 @@ services:
     environment:
       HOST: 0.0.0.0
       DATABASE_PATH: /app/data/workout-dev.db
-    volumes:
-      - dev-data:/app/data
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'bun',
+          '-e',
+          "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
 
   web:
     <<: *development
     command: bun run dev:web -- --host 0.0.0.0 --port 5173 --strictPort
     environment:
       API_PROXY_TARGET: http://api:3000
+      CHOKIDAR_USEPOLLING: ${CHOKIDAR_USEPOLLING:-true}
     ports:
       - '127.0.0.1:5173:5173'
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+
+  e2e:
+    build:
+      context: .
+      target: e2e
+    init: true
+    profiles:
+      - test
+    volumes:
+      - .:/app
+      - dev-node-modules:/app/node_modules
+      - dev-data:/app/data
+    environment:
+      PLAYWRIGHT_CHANNEL: ''
+      PLAYWRIGHT_DATABASE_PATH: /app/data/browser-test.db
+    command: sh -c "bun run build && bun run test:ui"
 
 volumes:
+  dev-node-modules:
   dev-data:
