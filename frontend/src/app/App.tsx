@@ -55,7 +55,18 @@ export default function App() {
   const pageContent = usePageMotion(pathname);
   const scrollArea = useRef<HTMLElement>(null);
   const navigate = useNavigate();
-  const dateParameter = new URLSearchParams(location.search).get('date');
+  const searchParams = new URLSearchParams(location.search);
+  const dateParameter = searchParams.get('date');
+  const historyInitialView =
+    searchParams.get('tab') === 'analysis' ? 'analysis' : 'history';
+  const historyMetricParam = searchParams.get('metric');
+  const historyInitialMetric =
+    historyMetricParam === 'sets' ||
+    historyMetricParam === 'volume' ||
+    historyMetricParam === 'days' ||
+    historyMetricParam === 'cardio'
+      ? historyMetricParam
+      : 'sets';
   const parsedDate =
     dateParameter && /^\d{4}-\d{2}-\d{2}$/.test(dateParameter)
       ? new Date(`${dateParameter}T12:00:00Z`)
@@ -118,7 +129,13 @@ export default function App() {
           {ready && (
             <>
               {pathname === '/' && (
-                <Home onSelectDate={selectDate} onStartRecord={openSelection} />
+                <Home
+                  onSelectDate={selectDate}
+                  onStartRecord={openSelection}
+                  onOpenAnalytics={(metric) =>
+                    navigate(`/history?tab=analysis&metric=${metric}`)
+                  }
+                />
               )}
               {recordOpened && (
                 <div hidden={!recordVisible}>
@@ -146,7 +163,13 @@ export default function App() {
                   />
                 </Suspense>
               )}
-              {pathname === '/history' && <History onSelectDate={selectDate} />}
+              {pathname === '/history' && (
+                <History
+                  onSelectDate={selectDate}
+                  initialView={historyInitialView}
+                  initialMetric={historyInitialMetric}
+                />
+              )}
               {pathname === '/exercises' && (
                 <>
                   <Button

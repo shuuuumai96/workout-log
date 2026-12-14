@@ -16,16 +16,32 @@ export default function ActivitySparkline({
 
   return (
     <figure aria-label={label} className="h-10 w-full min-w-0">
-      <div aria-hidden="true" className="flex h-full items-end gap-1">
-        {points.map((point) => (
-          <div
-            key={point.date}
-            className="home-sparkline-bar flex-1 rounded-sm bg-current"
-            style={{
-              height: `${peak ? (point[metric] / peak) * FULL_HEIGHT_PERCENT : 0}%`,
-            }}
-          />
-        ))}
+      <div aria-hidden="true" className="flex h-full items-end gap-1.5">
+        {points.map((point, index) => {
+          const value = point[metric];
+          const hasValue = value > 0 && peak > 0;
+          const isToday = index === points.length - 1;
+
+          return (
+            <div
+              key={point.date}
+              className={`home-sparkline-bar flex-1 ${
+                hasValue
+                  ? isToday
+                    ? 'rounded-t-[3px] rounded-b-[1px] bg-current'
+                    : 'rounded-t-[3px] rounded-b-[1px] bg-current/65'
+                  : 'h-[2px] rounded-[1px] bg-current/18'
+              }`}
+              style={
+                hasValue
+                  ? {
+                      height: `${Math.max(12, (value / peak) * FULL_HEIGHT_PERCENT)}%`,
+                    }
+                  : undefined
+              }
+            />
+          );
+        })}
       </div>
       <figcaption className="sr-only">
         {points

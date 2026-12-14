@@ -11,7 +11,7 @@ const navItems = [
   ['/settings', '設定'],
 ] as const;
 
-function NavigationIcon({ index }: { index: number }) {
+function NavigationIcon({ index, active }: { index: number; active: boolean }) {
   const paths = [
     'M3 10 12 3l9 7v10H3z M9 20v-7h6v7',
     'M5 4h14v17H5z M9 2v4 M15 2v4 M8 11h8 M8 15h8',
@@ -24,9 +24,10 @@ function NavigationIcon({ index }: { index: number }) {
       width="22"
       height="22"
       viewBox="0 0 24 24"
-      fill="none"
+      fill={active ? 'currentColor' : 'none'}
+      fillOpacity={active ? 0.14 : 0}
       stroke="currentColor"
-      strokeWidth="1.7"
+      strokeWidth={active ? 2 : 1.7}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -37,13 +38,33 @@ function NavigationIcon({ index }: { index: number }) {
 }
 
 function SaveStatus() {
-  const presentation = journalStatus(useAtomValue(journalStatusAtom));
+  const status = useAtomValue(journalStatusAtom);
+  const presentation = journalStatus(status);
+  const dotColor = presentation.error
+    ? 'bg-red-500'
+    : status === 'conflict'
+      ? 'bg-amber-500'
+      : status === 'saving' || status === 'pending'
+        ? 'bg-primary'
+        : status === 'saved'
+          ? 'bg-emerald-500/75'
+          : 'bg-app-ink/35';
 
   return (
     <span
       role="status"
-      className={`status text-xs leading-none font-medium ${presentation.error ? 'text-red-600 dark:text-red-300' : 'text-app-ink/55'}`}
+      className={`status inline-flex items-center gap-1.5 text-xs leading-none font-medium ${
+        presentation.error
+          ? 'text-red-600 dark:text-red-300'
+          : status === 'conflict'
+            ? 'text-amber-700 dark:text-amber-300'
+            : 'text-app-ink/60'
+      }`}
     >
+      <span
+        aria-hidden="true"
+        className={`inline-block size-1.5 rounded-full ${dotColor}`}
+      />
       {presentation.label}
     </span>
   );
@@ -58,10 +79,10 @@ export function AppHeader({
 }) {
   return (
     <>
-      <header className="app-header border-b border-app-ink/10 bg-app-surface pt-[max(1rem,var(--k-safe-area-top))]">
-        <div className="flex min-h-11 flex-col items-center justify-center">
+      <header className="app-header border-b border-app-ink/8 bg-app-surface pt-[max(0.5rem,var(--k-safe-area-top))]">
+        <div className="mx-auto flex min-h-11 max-w-3xl items-center justify-between gap-3 px-4">
           <NavLink
-            className="app-name inline-flex items-center gap-1.5 text-[17px] leading-tight font-semibold"
+            className="app-name inline-flex items-center gap-1.5 text-[17px] leading-tight font-bold tracking-tight"
             to="/"
           >
             Workout Log
@@ -97,7 +118,7 @@ export function AppHeader({
                 }}
                 active={active}
                 data-active={active}
-                icon={<NavigationIcon index={index} />}
+                icon={<NavigationIcon index={index} active={active} />}
                 label={label}
               />
             );

@@ -100,11 +100,13 @@ function shiftMonth(month: string, offset: number) {
 export interface HomeProps {
   onSelectDate: (date: string) => void;
   onStartRecord?: (date: string) => void;
+  onOpenAnalytics?: (metric: 'volume' | 'cardio') => void;
 }
 
 export default function Home({
   onSelectDate,
   onStartRecord = onSelectDate,
+  onOpenAnalytics,
 }: HomeProps) {
   const revision = useAtomValue(journalRevisionAtom);
   const dirty = useAtomValue(journalDirtyAtom);
@@ -321,7 +323,7 @@ export default function Home({
   return (
     <div className="home-view">
       <PageHeading title="ホーム">
-        <span className="text-sm text-app-ink/55">{dateLabel(today)}</span>
+        <span className="text-sm text-app-ink/60">{dateLabel(today)}</span>
       </PageHeading>
 
       {loadError && (
@@ -347,17 +349,27 @@ export default function Home({
         onOpen={() =>
           overview.today ? onSelectDate(today) : onStartRecord(today)
         }
+        onOpenAnalytics={onOpenAnalytics}
       />
 
-      <details className="home-calendar-disclosure mt-6">
-        <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-2 text-sm font-semibold">
-          <span>
-            記録カレンダー{' '}
-            <span className="disclosure-chevron" aria-hidden="true">
-              ⌄
-            </span>
+      <details className="home-calendar-disclosure mt-5">
+        <summary className="flex min-h-12 list-none cursor-pointer items-center justify-between gap-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+          <span className="inline-flex items-center gap-1.5">
+            記録カレンダー
+            <svg
+              viewBox="0 0 12 12"
+              aria-hidden="true"
+              className="disclosure-chevron size-3.5 text-app-ink/50"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M3 4.5 6 7.5 9 4.5" />
+            </svg>
           </span>
-          <span className="text-xs font-normal text-app-ink/55">
+          <span className="text-xs font-normal text-app-ink/60 tabular-nums">
             今月 {overview.currentMonthDaysCount}日 · 累計{' '}
             {overview.completedDaysCount}日
           </span>
@@ -366,7 +378,7 @@ export default function Home({
           component="section"
           strong
           inset
-          className="home-calendar-section mx-0! my-5! p-3!"
+          className="home-calendar-section mx-0! my-3! rounded-2xl! border border-app-ink/[0.07] p-3!"
           aria-label="トレーニングカレンダー"
         >
           <div className="home-month-heading flex items-center justify-between gap-2 px-1">
@@ -461,7 +473,7 @@ export default function Home({
               <h3>
                 {dateLabel(selectedDate)}
                 {selectedDate === today && (
-                  <span className="home-today-label mb-1 text-xs text-primary">
+                  <span className="home-today-label ml-2 text-xs font-semibold text-primary">
                     今日
                   </span>
                 )}
@@ -509,11 +521,11 @@ export default function Home({
         component="section"
         strong
         inset
-        className="home-recent-section mx-0! my-5! p-4!"
+        className="home-recent-section mx-0! my-5! rounded-2xl! border border-app-ink/[0.07] p-4!"
       >
         <h2>直近の記録</h2>
         {overview.recent.length ? (
-          <List strong className="home-recent-list m-0!">
+          <List className="home-recent-list -mx-4! my-1! mb-0!">
             {overview.recent.map((summary) => (
               <ListItem
                 className="home-recent-row"
@@ -535,7 +547,7 @@ export default function Home({
             ))}
           </List>
         ) : (
-          <p className="home-muted text-xs text-app-ink/55 home-empty-recent py-3">
+          <p className="home-muted text-xs text-app-ink/60 home-empty-recent py-3">
             記録を追加すると、ここから見返せます。
           </p>
         )}
@@ -545,13 +557,13 @@ export default function Home({
         component="section"
         strong
         inset
-        className="home-volume-section mx-0! my-5! p-4!"
+        className="home-volume-section mx-0! my-5! rounded-2xl! border border-app-ink/[0.07] p-4!"
       >
-        <div className="home-volume-heading flex flex-wrap items-baseline justify-between gap-2 [&>span]:text-xs [&>span]:text-app-ink/55">
+        <div className="home-volume-heading flex flex-wrap items-baseline justify-between gap-2 [&>span]:text-xs [&>span]:text-app-ink/60">
           <h2>総負荷量</h2>
           <span>完了済みの通常重量種目</span>
         </div>
-        <dl className="home-volume-list mt-4 grid grid-cols-2 gap-4 [&_dt]:text-xs [&_dt]:text-app-ink/55 [&_dd]:text-2xl [&_dd]:font-semibold [&_dd]:tabular-nums [&_dd>span]:ml-1 [&_dd>span]:text-xs">
+        <dl className="home-volume-list mt-4 grid grid-cols-2 gap-4 [&_dt]:text-xs [&_dt]:text-app-ink/60 [&_dd]:text-2xl [&_dd]:font-bold [&_dd]:tracking-tight [&_dd]:tabular-nums [&_dd>span]:ml-1 [&_dd>span]:text-xs [&_dd>span]:font-medium">
           {RECENT_PERIODS.map((days, index) => (
             <div key={days}>
               <dt>過去{days}日</dt>
@@ -562,7 +574,7 @@ export default function Home({
             </div>
           ))}
         </dl>
-        <p className="home-volume-note text-xs text-app-ink/55">
+        <p className="home-volume-note text-xs text-app-ink/60">
           ウォームアップ、自重、アシスト、有酸素は含みません。
         </p>
       </Block>

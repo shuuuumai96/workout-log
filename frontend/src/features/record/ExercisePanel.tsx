@@ -83,7 +83,11 @@ export const ExercisePanel = memo(function ExercisePanel({
       component="section"
       strong
       inset
-      className="workout-panel mx-0! my-5! overflow-visible! p-0!"
+      className={`workout-panel mx-0! my-4! overflow-visible! rounded-2xl! border p-0! ${
+        active
+          ? 'border-primary/30 shadow-[0_2px_12px_rgba(0,0,0,0.04)] dark:border-primary/40 dark:shadow-none'
+          : 'border-app-ink/[0.07]'
+      }`}
       id={`exercise-${link.id}`}
       data-flip-id={link.id}
       aria-label={panelTitle}
@@ -91,36 +95,36 @@ export const ExercisePanel = memo(function ExercisePanel({
       onFocusCapture={() => onActivate(link.id)}
     >
       <div
-        className={`workout-heading flex items-center justify-between gap-2 rounded-t-2xl px-4 pt-4 pb-3 [&_h2]:text-xl [&_h2]:leading-snug [&_small]:mt-1 [&_small]:block ${active ? 'bg-slate-950 text-white' : ''}`}
+        className={`workout-heading flex items-center justify-between gap-2 rounded-t-2xl px-4 pt-3.5 pb-3 [&_h2]:text-xl [&_h2]:leading-snug [&_h2]:tracking-tight [&_small]:mt-0.5 [&_small]:block ${
+          active ? 'bg-primary/[0.06] dark:bg-primary/[0.14]' : ''
+        }`}
       >
         <div>
           <span
-            className={`mb-1 block text-xs font-medium ${active ? 'text-pink-400' : 'text-app-ink/55'}`}
+            className={`mb-0.5 block text-xs font-semibold ${
+              active ? 'text-primary' : 'text-app-ink/60'
+            }`}
           >
             {active ? '入力中の種目' : `${completeCount}セット記録`}
           </span>
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <h2>{exercise.name}</h2>
             {occurrenceLabel && (
-              <span
-                className={`text-xs font-normal ${active ? 'text-slate-300' : 'text-app-ink/55'}`}
-              >
+              <span className="text-xs font-normal text-app-ink/60">
                 {occurrenceLabel}
               </span>
             )}
           </div>
-          <small className={active ? 'text-slate-300!' : ''}>
+          <small className="text-app-ink/60!">
             {exercise.muscle_group} · {equipmentNames[exercise.equipment]}
           </small>
           {bestSetIds.size > 0 && (
-            <span
-              className={`exercise-best mt-1 inline-block text-xs font-medium ${active ? 'text-lime-400' : 'text-green-700 dark:text-green-300'}`}
-            >
+            <span className="exercise-best mt-1 inline-block text-xs font-semibold text-emerald-700 dark:text-emerald-300">
               ★ 過去最高重量
             </span>
           )}
         </div>
-        <ItemMenu label={`${panelTitle}の操作`} inverse={active}>
+        <ItemMenu label={`${panelTitle}の操作`}>
           <Button
             rounded
             large
@@ -165,7 +169,7 @@ export const ExercisePanel = memo(function ExercisePanel({
         </ItemMenu>
       </div>
       {previousDate && (
-        <div className="previous-summary flex items-center justify-between gap-2 px-4 pb-2 text-xs text-app-ink/55">
+        <div className="previous-summary flex items-center justify-between gap-2 px-4 pt-1 pb-2 text-xs text-app-ink/60">
           <span>前回 {dateLabel(previousDate)}</span>
           <Button
             rounded
@@ -192,7 +196,7 @@ export const ExercisePanel = memo(function ExercisePanel({
         className={`set-table ${cardio ? 'cardio-table' : ''}`}
       >
         <div
-          className="set-grid grid grid-cols-[1.75rem_3rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem] items-center gap-2 px-3 set-head h-8 text-center text-xs text-app-ink/55 [&>span:first-child]:whitespace-nowrap"
+          className="set-grid grid grid-cols-[1.75rem_3rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem] items-center gap-2 px-3 set-head h-8 text-center text-xs font-medium text-app-ink/60 [&>span:first-child]:whitespace-nowrap"
           aria-hidden="true"
         >
           <span>セット</span>

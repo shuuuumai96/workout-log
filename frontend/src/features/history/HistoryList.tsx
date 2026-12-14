@@ -58,7 +58,7 @@ const HistoryDayCard = memo(
           component="article"
           strong
           inset
-          className="history-day mx-0! my-0! rounded-3xl! border border-app-ink/10 bg-app-panel! px-4! pt-2! pb-4! sm:px-5!"
+          className="history-day mx-0! my-0! rounded-2xl! border border-app-ink/[0.07] bg-app-panel! px-4! pt-2! pb-4! sm:px-5!"
           id={`${NOTEBOOK_DAY_PREFIX}${workout.local_date}`}
           aria-label={`${workout.local_date}のノート`}
         >

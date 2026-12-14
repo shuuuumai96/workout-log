@@ -37,6 +37,7 @@ export const RecordControls = memo(function RecordControls({
 }) {
   const controlsRef = useRef<HTMLDivElement>(null);
   const hasExercises = exerciseCount > 0;
+  const isToday = date === localDate();
 
   useLayoutEffect(() => {
     const controls = controlsRef.current;
@@ -65,7 +66,7 @@ export const RecordControls = memo(function RecordControls({
 
   return (
     <div
-      className="record-controls sticky top-0 z-20 -mx-4 border-b border-app-ink/10 bg-app-surface px-4 pb-2"
+      className="record-controls sticky top-0 z-20 -mx-4 border-b border-app-ink/8 bg-app-surface px-4 pb-2"
       ref={controlsRef}
       hidden={!shown}
       role="region"
@@ -114,7 +115,8 @@ export const RecordControls = memo(function RecordControls({
             large
             inline
             clear
-            className="text-button"
+            className={`text-button ${isToday ? 'text-app-ink/40!' : 'font-semibold!'}`}
+            colors={isToday ? undefined : { textIos: 'text-app-action' }}
             onClick={() => onDateChange(localDate())}
           >
             今日
@@ -132,7 +134,7 @@ export const RecordControls = memo(function RecordControls({
           <span aria-hidden="true">＋</span>
         </Button>
       </div>
-      <div className="record-summary flex items-center justify-between py-1 text-xs text-app-ink/55">
+      <div className="record-summary flex items-center justify-between py-1 text-xs text-app-ink/60">
         <span>
           {exerciseCount}種目 <span className="separator px-1">/</span>{' '}
           {completeCount}セット記録

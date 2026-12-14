@@ -22,10 +22,14 @@ import { localDate, OPEN_DATE_END } from '../../../../shared/domain';
 import { groupBy } from '../../../../shared/recordIndex';
 import type { HistoryPageData } from '../../../../shared/schemas';
 
+import type { OverviewMetric } from './analyticsModel';
+
 const AnalysisPanel = lazy(() => import('./AnalysisPanel'));
 
 export type Props = {
   onSelectDate: (date: string) => void;
+  initialView?: View;
+  initialMetric?: OverviewMetric;
 };
 
 type View = 'history' | 'analysis';
@@ -110,10 +114,14 @@ function appendHistoryIndex(
   return { linksByWorkout, setsByLink, previousByLinkMap };
 }
 
-export default function History({ onSelectDate }: Props) {
+export default function History({
+  onSelectDate,
+  initialView = 'history',
+  initialMetric = 'sets',
+}: Props) {
   const catalogData = useAtomValue(journalDataAtom);
   const revision = useAtomValue(journalRevisionAtom);
-  const [view, setView] = useState<View>('history');
+  const [view, setView] = useState<View>(initialView);
   const [period, setPeriod] = useState('all');
   const [month, setMonth] = useState(() => localDate().slice(0, 7));
   const [start, setStart] = useState('');
@@ -373,13 +381,27 @@ export default function History({ onSelectDate }: Props) {
       {view === 'history' ? (
         <>
           <details className="mb-3">
-            <summary className="min-h-11 text-sm font-medium text-app-ink/70">
-              期間・種目で絞り込む
-              {activeFilters || period !== 'all' || exerciseId
-                ? '（指定あり）'
-                : ''}
+            <summary className="flex min-h-11 list-none items-center justify-between gap-2 rounded-xl px-1 text-sm font-medium text-app-ink/75 [&::-webkit-details-marker]:hidden">
+              <span>
+                期間・種目で絞り込む
+                {activeFilters || period !== 'all' || exerciseId
+                  ? '（指定あり）'
+                  : ''}
+              </span>
+              <svg
+                viewBox="0 0 12 12"
+                aria-hidden="true"
+                className="disclosure-chevron size-3.5 shrink-0 text-app-ink/50"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M3 4.5 6 7.5 9 4.5" />
+              </svg>
             </summary>
-            <div className="history-filters mb-6 space-y-3">
+            <div className="history-filters mb-5 space-y-3 rounded-2xl border border-app-ink/[0.07] bg-app-panel p-4">
               <div className="history-basic-filters grid grid-cols-2 gap-3">
                 <label>
                   期間
@@ -441,8 +463,22 @@ export default function History({ onSelectDate }: Props) {
                   </label>
                 </div>
               )}
-              <details className="history-extra-filters text-sm text-app-ink/55">
-                <summary>絞り込み{activeFilters && '（指定あり）'}</summary>
+              <details className="history-extra-filters text-sm text-app-ink/65">
+                <summary className="flex min-h-10 list-none items-center justify-between gap-2 font-medium [&::-webkit-details-marker]:hidden">
+                  <span>絞り込み{activeFilters && '（指定あり）'}</span>
+                  <svg
+                    viewBox="0 0 12 12"
+                    aria-hidden="true"
+                    className="disclosure-chevron size-3.5 shrink-0 text-app-ink/50"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M3 4.5 6 7.5 9 4.5" />
+                  </svg>
+                </summary>
                 <div className="history-basic-filters grid grid-cols-2 gap-3">
                   <label>
                     部位
@@ -572,6 +608,7 @@ export default function History({ onSelectDate }: Props) {
               exercises={catalogData.exercises}
               exercisesById={exercisesById}
               revision={revision}
+              initialMetric={initialMetric}
               onSelectDate={onSelectDate}
             />
           </Suspense>

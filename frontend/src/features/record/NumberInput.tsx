@@ -35,7 +35,7 @@ export function NumberInput({
   return (
     <div className="number-cell relative min-w-0">
       <input
-        className="h-14! border-0! bg-transparent! px-0! text-center! text-[32px]! font-semibold! tabular-nums"
+        className="h-12! rounded-xl! border-0! bg-app-ink/[0.045]! px-1.5! text-center! text-[26px]! leading-none! font-semibold! tracking-tight! tabular-nums placeholder:text-app-ink/30 focus:bg-app-panel! focus:ring-2! focus:ring-primary/50! dark:bg-white/[0.06]!"
         type="text"
         inputMode={integer ? 'numeric' : 'decimal'}
         aria-label={label}

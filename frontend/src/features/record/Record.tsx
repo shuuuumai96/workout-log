@@ -314,20 +314,6 @@ export default function Record({
             </Suspense>
           ) : (
             <>
-              {workout && (
-                <div className="flex justify-end">
-                  <Button
-                    rounded
-                    large
-                    inline
-                    clear
-                    colors={{ textIos: 'text-app-action' }}
-                    onClick={() => setMoving(true)}
-                  >
-                    記録日を変更
-                  </Button>
-                </div>
-              )}
               {moving && workout && (
                 <Suspense fallback={null}>
                   <MoveWorkoutSheet
@@ -455,53 +441,82 @@ export default function Record({
                 </Button>
               )}
               {workout && (
-                <details className="day-notes mt-5 text-sm text-app-ink/55 [&_textarea]:mb-3">
-                  <summary>
-                    この日のメモ・記録の削除
-                    {workout.notes.trim() && (
-                      <span className="mt-2 block text-sm leading-relaxed whitespace-pre-wrap text-app-ink/70 [overflow-wrap:anywhere]">
-                        {workout.notes}
+                <div className="mt-5 border-t border-app-ink/8 pt-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <Button
+                      rounded
+                      large
+                      inline
+                      clear
+                      className="px-0! text-sm!"
+                      colors={{ textIos: 'text-app-action' }}
+                      onClick={() => setMoving(true)}
+                    >
+                      記録日を変更
+                    </Button>
+                  </div>
+                  <details className="day-notes text-sm text-app-ink/60 [&_textarea]:mb-3">
+                    <summary className="flex min-h-11 list-none items-center justify-between gap-2 font-medium [&::-webkit-details-marker]:hidden">
+                      <span className="min-w-0">
+                        この日のメモ・記録の削除
+                        {workout.notes.trim() && (
+                          <span className="mt-1 block text-sm leading-relaxed font-normal whitespace-pre-wrap text-app-ink/75 [overflow-wrap:anywhere]">
+                            {workout.notes}
+                          </span>
+                        )}
                       </span>
-                    )}
-                  </summary>
-                  <label>
-                    この日のメモ
-                    <textarea
-                      value={workout.notes}
-                      onChange={(e) =>
-                        changeWorkoutNotes(date, workout.id, e.target.value)
-                      }
-                    />
-                  </label>
-                  <Button
-                    rounded
-                    large
-                    inline
-                    clear
-                    className="danger-text text-red-600! dark:text-red-300!"
-                    onClick={() => {
-                      if (confirm('この日のすべての記録を削除しますか？')) {
-                        update((d) => {
-                          const ids = new Set(
-                            entries.map(({ link }) => link.id),
-                          );
+                      <svg
+                        viewBox="0 0 12 12"
+                        aria-hidden="true"
+                        className="disclosure-chevron size-3.5 shrink-0 text-app-ink/45"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.75"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M3 4.5 6 7.5 9 4.5" />
+                      </svg>
+                    </summary>
+                    <label>
+                      この日のメモ
+                      <textarea
+                        value={workout.notes}
+                        onChange={(e) =>
+                          changeWorkoutNotes(date, workout.id, e.target.value)
+                        }
+                      />
+                    </label>
+                    <Button
+                      rounded
+                      large
+                      inline
+                      clear
+                      className="danger-text text-red-600! dark:text-red-300!"
+                      onClick={() => {
+                        if (confirm('この日のすべての記録を削除しますか？')) {
+                          update((d) => {
+                            const ids = new Set(
+                              entries.map(({ link }) => link.id),
+                            );
 
-                          d.sets = d.sets.filter(
-                            (x) => !ids.has(x.workout_exercise_id),
-                          );
-                          d.workout_exercises = d.workout_exercises.filter(
-                            (x) => !ids.has(x.id),
-                          );
-                          d.workouts = d.workouts.filter(
-                            (x) => x.id !== workout.id,
-                          );
-                        });
-                      }
-                    }}
-                  >
-                    この日の記録を削除
-                  </Button>
-                </details>
+                            d.sets = d.sets.filter(
+                              (x) => !ids.has(x.workout_exercise_id),
+                            );
+                            d.workout_exercises = d.workout_exercises.filter(
+                              (x) => !ids.has(x.id),
+                            );
+                            d.workouts = d.workouts.filter(
+                              (x) => x.id !== workout.id,
+                            );
+                          });
+                        }
+                      }}
+                    >
+                      この日の記録を削除
+                    </Button>
+                  </details>
+                </div>
               )}
             </>
           )}

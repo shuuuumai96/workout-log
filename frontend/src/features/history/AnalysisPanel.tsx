@@ -124,7 +124,7 @@ function OverviewHighlightsGrid({
       <Block
         strong
         inset
-        className="mx-0! my-0! min-w-0 rounded-3xl! border border-app-ink/10 bg-app-panel! p-4!"
+        className="mx-0! my-0! min-w-0 rounded-2xl! border border-app-ink/[0.07] bg-app-panel! p-4!"
       >
         <div className="text-xs font-semibold text-app-ink/55">実施日数</div>
         <p className="mt-2.5! mb-0! text-2xl leading-none font-bold tracking-tight tabular-nums">
@@ -140,7 +140,7 @@ function OverviewHighlightsGrid({
       <Block
         strong
         inset
-        className="mx-0! my-0! min-w-0 rounded-3xl! border border-app-ink/10 bg-app-panel! p-4!"
+        className="mx-0! my-0! min-w-0 rounded-2xl! border border-app-ink/[0.07] bg-app-panel! p-4!"
       >
         <div className="text-xs font-semibold text-app-ink/55">完了セット</div>
         <p className="mt-2.5! mb-0! text-2xl leading-none font-bold tracking-tight text-pink-600 tabular-nums dark:text-pink-400">
@@ -157,7 +157,7 @@ function OverviewHighlightsGrid({
       <Block
         strong
         inset
-        className="mx-0! my-0! min-w-0 rounded-3xl! border border-app-ink/10 bg-app-panel! p-4!"
+        className="mx-0! my-0! min-w-0 rounded-2xl! border border-app-ink/[0.07] bg-app-panel! p-4!"
       >
         <div className="text-xs font-semibold text-app-ink/55">総負荷量</div>
         <p className="mt-2.5! mb-0! break-all text-2xl leading-none font-bold tracking-tight text-violet-700 tabular-nums dark:text-violet-300">
@@ -174,7 +174,7 @@ function OverviewHighlightsGrid({
       <Block
         strong
         inset
-        className="mx-0! my-0! min-w-0 rounded-3xl! border border-app-ink/10 bg-app-panel! p-4!"
+        className="mx-0! my-0! min-w-0 rounded-2xl! border border-app-ink/[0.07] bg-app-panel! p-4!"
       >
         <div className="text-xs font-semibold text-app-ink/55">有酸素運動</div>
         <p className="mt-2.5! mb-0! text-2xl leading-none font-bold tracking-tight text-cyan-800 tabular-nums dark:text-cyan-300">
@@ -210,7 +210,7 @@ function MuscleBalanceCard({
       strong
       inset
       aria-label="部位別のバランス"
-      className="mx-0! my-0! rounded-3xl! border border-app-ink/10 bg-app-panel! p-4! sm:p-5!"
+      className="mx-0! my-0! rounded-2xl! border border-app-ink/[0.07] bg-app-panel! p-4! sm:p-5!"
     >
       <div className="mb-3 flex items-center justify-between gap-2">
         <div>
@@ -311,7 +311,7 @@ function ExerciseHighlightsCard({
       strong
       inset
       aria-label="実施した種目"
-      className="mx-0! my-0! rounded-3xl! border border-app-ink/10 bg-app-panel! p-4! sm:p-5!"
+      className="mx-0! my-0! rounded-2xl! border border-app-ink/[0.07] bg-app-panel! p-4! sm:p-5!"
     >
       <div className="mb-2 flex items-baseline justify-between gap-2">
         <h3 className="text-base font-semibold">
@@ -362,11 +362,13 @@ export function AnalysisPanel({
   exercises,
   exercisesById,
   revision,
+  initialMetric = 'sets',
   onSelectDate,
 }: {
   exercises: readonly ExerciseRecord[];
   exercisesById: ReadonlyMap<string, ExerciseRecord>;
   revision: number;
+  initialMetric?: OverviewMetric;
   onSelectDate: (date: string) => void;
 }) {
   const today = useMemo(() => localDate(), []);
@@ -376,7 +378,8 @@ export function AnalysisPanel({
 
   const [selectedExerciseId, setSelectedExerciseId] = useState('');
   const [selectedMuscle, setSelectedMuscle] = useState('');
-  const [overviewMetric, setOverviewMetric] = useState<OverviewMetric>('sets');
+  const [overviewMetric, setOverviewMetric] =
+    useState<OverviewMetric>(initialMetric);
   const [exerciseMetric, setExerciseMetric] =
     useState<ExerciseMetric>('estimated_1rm');
   const [activeChartKey, setActiveChartKey] = useState<string | null>(null);
@@ -742,7 +745,7 @@ export function AnalysisPanel({
             <Block
               strong
               inset
-              className="history-empty mx-0! my-0! space-y-3 rounded-3xl! border border-app-ink/10 bg-app-panel! px-4! py-10! text-center"
+              className="history-empty mx-0! my-0! space-y-3 rounded-2xl! border border-app-ink/[0.07] bg-app-panel! px-4! py-10! text-center"
             >
               <h2 className="text-lg font-semibold">
                 まだ完了した記録がありません
@@ -972,7 +975,7 @@ function OverviewContent({
         strong
         inset
         aria-label="全体の推移"
-        className="mx-0! my-0! rounded-3xl! border border-app-ink/10 bg-app-panel! p-4! sm:p-5!"
+        className="mx-0! my-0! rounded-2xl! border border-app-ink/[0.07] bg-app-panel! p-4! sm:p-5!"
       >
         <PeriodBar period={period} onSelectPeriod={onSelectPeriod} />
 
@@ -1255,7 +1258,7 @@ function ExerciseDetailContent({
         strong
         inset
         aria-label={`${exercise.name}の推移`}
-        className="mx-0! my-0! rounded-3xl! border border-app-ink/10 bg-app-panel! p-4! sm:p-5!"
+        className="mx-0! my-0! rounded-2xl! border border-app-ink/[0.07] bg-app-panel! p-4! sm:p-5!"
       >
         <PeriodBar period={period} onSelectPeriod={onSelectPeriod} />
 
@@ -1412,7 +1415,7 @@ function ExerciseDetailContent({
           strong
           inset
           aria-label="自己ベスト"
-          className="mx-0! my-0! rounded-3xl! border border-app-ink/10 bg-app-panel! p-4! sm:p-5!"
+          className="mx-0! my-0! rounded-2xl! border border-app-ink/[0.07] bg-app-panel! p-4! sm:p-5!"
         >
           <h3 className="mb-2 text-base font-semibold">自己ベスト（全期間）</h3>
           <div className="-mx-2 divide-y divide-app-ink/8">
@@ -1459,7 +1462,7 @@ function ExerciseDetailContent({
           strong
           inset
           aria-label="この種目の履歴"
-          className="mx-0! my-0! rounded-3xl! border border-app-ink/10 bg-app-panel! p-4! sm:p-5!"
+          className="mx-0! my-0! rounded-2xl! border border-app-ink/[0.07] bg-app-panel! p-4! sm:p-5!"
         >
           <div className="mb-2 flex items-baseline justify-between gap-2">
             <h3 className="text-base font-semibold">この種目の記録</h3>

@@ -169,7 +169,7 @@ function NotebookCalendar({
       data-period={period}
       className={`notebook-index -mx-4 bg-app-surface px-4 pb-2 ${calendar.navClass}`}
     >
-      <div className="rounded-3xl border border-app-ink/10 bg-app-panel px-3 pt-2 pb-3 sm:px-5">
+      <div className="rounded-2xl border border-app-ink/[0.07] bg-app-panel px-3 pt-2 pb-3 sm:px-5">
         <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1">
           <span className="col-start-2 row-start-1 text-center text-lg leading-tight font-semibold tabular-nums">
             {calendar.title(current)}

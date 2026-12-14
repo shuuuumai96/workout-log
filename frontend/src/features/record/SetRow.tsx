@@ -147,7 +147,7 @@ export const SetRow = memo(function SetRow({
           {...swipe.handlers}
         >
           <div
-            className={`set-grid grid grid-cols-[1.75rem_3rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem] items-center gap-2 border-l-2 px-3 set-row min-h-16 tabular-nums ${active ? 'border-pink-500 bg-pink-50 dark:bg-pink-950' : 'border-transparent'} ${set.is_completed ? 'is-complete' : ''}`}
+            className={`set-grid grid grid-cols-[1.75rem_3rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem] items-center gap-2 border-l-2 px-3 py-1.5 set-row min-h-16 tabular-nums ${active ? 'border-primary bg-primary/[0.06] dark:bg-primary/[0.14]' : 'border-transparent'} ${set.is_completed ? 'is-complete' : ''}`}
             role="group"
             aria-label={`${index + 1}セット目`}
             data-active={active}
@@ -158,12 +158,12 @@ export const SetRow = memo(function SetRow({
               }
             }}
           >
-            <span className="set-number text-center text-sm text-app-ink/55 [&_small]:block [&_small]:text-[10px]">
+            <span className="set-number text-center text-sm text-app-ink/60 [&_small]:block [&_small]:text-[10px]">
               {index + 1}
               {set.is_completed && (
                 <>
                   <span
-                    className="set-recorded block text-xs text-green-700 dark:text-green-300"
+                    className="set-recorded block text-xs text-emerald-700 dark:text-emerald-300"
                     aria-hidden="true"
                   >
                     ✓
@@ -178,7 +178,7 @@ export const SetRow = memo(function SetRow({
               large
               inline
               clear
-              className="previous-value w-full! min-w-0! px-0! text-xs! font-normal! text-app-ink/55! whitespace-normal!"
+              className="previous-value w-full! min-w-0! px-0! text-xs! font-normal! text-app-ink/60! whitespace-normal!"
               disabled={!previous}
               title="前回の値をこのセットにコピー"
               onClick={() => previous && patch(copyableSetValues(previous))}
