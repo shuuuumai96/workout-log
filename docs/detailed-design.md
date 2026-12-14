@@ -17,8 +17,8 @@ flowchart TB
     App["app/\nルーティング・遷移制御・保存/下書きフィードバック"]
     Features["features/\nhome / record / exercises / history / timer / settings"]
     Components["components/\n共有プレゼンテーションUI部品"]
-    Journal["journal/ (index.ts 経由で公開)\nJotai Atom・自動保存・下書き・競合・キャッシュ"]
-    Lib["lib/\nHTTPクライアント・日付・テーマ・共通ラベル・OS共有・ID生成"]
+    Journal["journal/ (index.ts 経由で公開)\nJotai Atom・テーマ・自動保存・下書き・競合・キャッシュ"]
+    Lib["lib/\nHTTP/デモクライアント・日付・共通ラベル・OS共有・ID生成・ログ"]
   end
 
   subgraph Shared["Shared (純粋 TypeScript / 外部I/O非依存)"]
@@ -30,8 +30,8 @@ flowchart TB
   subgraph Backend["Backend (Bun / Fastify 5 / Drizzle ORM / bun:sqlite)"]
     Server["server.ts / app.ts\n静的配信・OpenAPI・エラーハンドラ"]
     Sec["requestSecurity.ts\nHost / Origin / CSP / Cache-Control"]
-    Routes["routes/\nviews / resources / analytics / transfer / push\n(共通: responses / httpCache)"]
-    Services["services/\nresources / transfer / analysisExport / pushTimer"]
+    Routes["routes/ (index.ts 経由で公開)\nviews / resources / analytics / transfer / push\n(共通: responses / httpCache)"]
+    Services["services/ (index.ts 経由で公開)\njournal / analytics / resources / transfer / analysisExport / pushTimer"]
     DB["db/\nstore / schema / migrations / queries / mutations / linkMetrics / pushTimers / codecs"]
     BackendDomain["domain/\nvalidateState"]
     CLI["backup.ts\nSQLite Online Backup CLI"]
@@ -44,14 +44,12 @@ flowchart TB
   Features --> Components
   Features --> Journal
   Features --> Lib
-  Components --> Lib
   Journal --> Lib
   Frontend --> Shared
 
   Server --> Sec
   Server --> Routes
   Routes --> Services
-  Routes --> DB
   Services --> DB
   Services --> BackendDomain
   DB --> BackendDomain
@@ -61,7 +59,7 @@ flowchart TB
   CLI --> SQLite
 ```
 
-※ 依存方向は `.dependency-cruiser.mjs` で機械検証する（`shared/` からアプリ層への依存禁止、フロントエンドの `lib/`・`components/`・`journal/`・`features/`・`app/`・`main.tsx` 間の逆流禁止・`journal/` 内部ファイルへの直接参照禁止・`features/` 間の横方向依存禁止、`backend/domain/` → インフラ禁止、`backend/db/` → 上位層・HTTP/TypeBox 禁止、`backend/services/` → `routes/`・DB内部/ORM 直接参照禁止、`backend/routes/` 同士の横方向依存禁止）。
+※ 依存方向は `.dependency-cruiser.mjs` で機械検証する（`shared/` からアプリ層への依存禁止、フロントエンドの `lib/`・`components/`・`journal/`・`features/`・`app/`・`main.tsx` 間の逆流禁止・`components/` から `lib/` や `shared/` への依存禁止・`journal/` や `features/<name>/` 内部ファイルへの直接参照禁止・`features/` 間の横方向依存禁止、`backend/domain/` → インフラ禁止、`backend/db/` → 上位層・HTTP/TypeBox 禁止、`backend/services/` → `routes/`・DB内部/ORM 直接参照禁止、`backend/routes/` → `db/`・`domain/` 直接参照および `routes/` 同士の横方向依存禁止）。
 
 ### 1.2 フロントエンド状態管理と端末ストレージ
 
@@ -75,16 +73,16 @@ flowchart TB
 
 #### `localStorage` / `sessionStorage` キー一覧
 
-| ストレージ       | キー                                 | モジュール          | 用途・フォーマット                                                                                                                             |
-| ---------------- | ------------------------------------ | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `localStorage`   | `workout-log-draft:<ISO8601>:<uuid>` | `draftStorage.ts`   | 未送信下書き（`version: 3`, `updatedAt`, `mutationId`, `changes`, `sent?`, `sentMutationId?`）。通常 250ms デバウンス、異常/離脱時は即時書込。 |
-| `localStorage`   | `workout-log-bootstrap:v2`           | `bootstrapCache.ts` | `/bootstrap` の ETag 付きキャッシュ（アイドル時遅延書込、容量逼迫時は下書き優先で退避削除）。                                                  |
-| `localStorage`   | `workout-log-home:v2`                | `viewCache.ts`      | `/home` の ETag 付きキャッシュ。                                                                                                               |
-| `localStorage`   | `workout-log-history:v2`             | `viewCache.ts`      | `/history` の ETag 付きキャッシュ。                                                                                                            |
-| `localStorage`   | `workout-log-record-day:v2`          | `viewCache.ts`      | `/record-day` の ETag 付きキャッシュ（最大14日分の作業キャッシュと併用）。                                                                     |
-| `localStorage`   | `workout-log.theme`                  | `lib/theme.ts`      | 表示テーマ（`system` / `light` / `dark`）。                                                                                                    |
-| `localStorage`   | `workout-log-rest-seconds:v1`        | `useRestTimer.ts`   | 休憩タイマーの設定秒数（1〜86,400、既定 180）。                                                                                                |
-| `sessionStorage` | `workout-log-chunk-reload`           | `main.tsx`          | `vite:preloadError` 発生時の単発リロード抑止フラグ。                                                                                           |
+| ストレージ       | キー                                 | モジュール              | 用途・フォーマット                                                                                                                             |
+| ---------------- | ------------------------------------ | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `localStorage`   | `workout-log-draft:<ISO8601>:<uuid>` | `draftStorage.ts`       | 未送信下書き（`version: 3`, `updatedAt`, `mutationId`, `changes`, `sent?`, `sentMutationId?`）。通常 250ms デバウンス、異常/離脱時は即時書込。 |
+| `localStorage`   | `workout-log-bootstrap:v2`           | `bootstrapCache.ts`     | `/bootstrap` の ETag 付きキャッシュ（アイドル時遅延書込、容量逼迫時は下書き優先で退避削除）。                                                  |
+| `localStorage`   | `workout-log-home:v2`                | `viewCache.ts`          | `/home` の ETag 付きキャッシュ。                                                                                                               |
+| `localStorage`   | `workout-log-history:v2`             | `viewCache.ts`          | `/history` の ETag 付きキャッシュ。                                                                                                            |
+| `localStorage`   | `workout-log-record-day:v2`          | `viewCache.ts`          | `/record-day` の ETag 付きキャッシュ（最大14日分の作業キャッシュと併用）。                                                                     |
+| `localStorage`   | `workout-log.theme`                  | `journal/themeAtoms.ts` | 表示テーマ（`system` / `light` / `dark`）。                                                                                                    |
+| `localStorage`   | `workout-log-rest-seconds:v1`        | `useRestTimer.ts`       | 休憩タイマーの設定秒数（1〜86,400、既定 180）。                                                                                                |
+| `sessionStorage` | `workout-log-chunk-reload`           | `app/Root.tsx`          | `vite:preloadError` 発生時の単発リロード抑止フラグ。                                                                                           |
 
 ---
 
@@ -221,6 +219,7 @@ flowchart TB
 | `link_metrics`       | `link_metrics_id` (UNIQUE)             | `(workout_exercise_id)`                                                   | ID指定での差分更新                       |
 | `link_metrics`       | `link_metrics_session`                 | `(session_id, has_notes, input_sets, completed_sets)`                     | ホーム・カレンダーのセッション状態集計   |
 | `link_metrics`       | `link_metrics_exercise_date`           | `(exercise_id, local_date)`                                               | 分析画面の種目別・日付範囲集計           |
+| `link_metrics`       | `link_metrics_completed_date`          | `(local_date) WHERE completed_sets > 0`                                   | 完了記録日の日付範囲集計                 |
 | `link_metrics`       | `link_metrics_exercise_completed_date` | `(exercise_id, local_date DESC, completed_sets) WHERE completed_sets > 0` | 各種目の直近完了記録（前回値）検索       |
 | `template_exercises` | `template_exercises_template`          | `(template_id)`                                                           | テンプレート明細取得                     |
 | `push_timers`        | `push_timers_fire_at`                  | `(fire_at_ms)`                                                            | 起動時復旧・件数上限超過時の最古削除     |
@@ -248,7 +247,7 @@ flowchart TB
 - **ビュー応答キャッシュ（`createRevisionViewCache`）**:
   - リビジョン単位のインメモリ LRU キャッシュ（最大 64 エントリ、リビジョン変化で全破棄）。
   - 応答に `ETag: "<revision>"` および `Vary: Accept-Encoding` を付与。`If-None-Match` 一致時は `304 Not Modified` を返す。
-  - 非圧縮サイズ `>= 1,024` bytes かつ `Accept-Encoding` に `gzip` を含む場合は `Z_BEST_SPEED` で gzip 圧縮して返す。
+  - 非圧縮サイズ `>= 1,024` bytes の場合、`Accept-Encoding` に応じて Brotli（`br`、品質 4）または gzip（`Z_BEST_SPEED`）で圧縮して返す。
 - **静的配信キャッシュ（`dist/index.html` 存在時）**:
   - `/assets/*`: `public, max-age=31536000, immutable`（`preCompressed: true` により Brotli / gzip 事前圧縮配信）
   - `index.html`, `sw.js`: `no-cache`
@@ -258,18 +257,18 @@ flowchart TB
 
 #### システム・ビュー・差分更新
 
-| メソッド | パス                        | 主なパラメータ / ボディ                                                                                                | 成功応答 / キャッシュ                             |
-| -------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `GET`    | `/api/v1/health`            | なし                                                                                                                   | `200 { status: "ok", schema_version: 2 }`         |
-| `GET`    | `/api/v1/openapi.json`      | なし                                                                                                                   | `200` OpenAPI 3.x JSON                            |
-| `GET`    | `/api/v1/bootstrap`         | なし                                                                                                                   | `200 BootstrapResponse` / `304` (ETag+gzip)       |
-| `GET`    | `/api/v1/home`              | Query: `today?`, `month?` (`YYYY-MM`)                                                                                  | `200 HomeOverviewResponse` / `304` (ETag+gzip)    |
-| `GET`    | `/api/v1/record-day`        | Query: `date`（必須 `YYYY-MM-DD`）                                                                                     | `200 RecordDayResponse` / `304` (ETag+gzip)       |
-| `GET`    | `/api/v1/exercise-context`  | Query: `date`（必須）, `exercise_id`（必須 UUID）                                                                      | `200 ExercisePreviousContext` / `304` (ETag+gzip) |
-| `GET`    | `/api/v1/workouts-calendar` | Query: `month`（必須 `YYYY-MM`）                                                                                       | `200 WorkoutCalendarResponse` / `304` (ETag+gzip) |
-| `GET`    | `/api/v1/history`           | Query: `start?`, `end?`, `exercise_id?`, `muscle?`, `completion?`, `cursor?`, `until_date?`, `limit?` (1..200, 既定40) | `200 HistoryPageResponse` / `304` (ETag+gzip)     |
-| `POST`   | `/api/v1/mutations`         | Body: `{ mutation_id: uuid, before: State, after: State }`                                                             | `200 { revision }` / `409 ConflictErrorResponse`  |
-| `POST`   | `/api/v1/mutations/inspect` | Body: `MutationInspectRequest`（対象ID・日付・設定キーのスコープ）                                                     | `200 { revision, current: State }`                |
+| メソッド | パス                        | 主なパラメータ / ボディ                                                                                                | 成功応答 / キャッシュ                                |
+| -------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `GET`    | `/api/v1/health`            | なし                                                                                                                   | `200 { status: "ok", schema_version: 2 }`            |
+| `GET`    | `/api/v1/openapi.json`      | なし                                                                                                                   | `200` OpenAPI 3.x JSON                               |
+| `GET`    | `/api/v1/bootstrap`         | なし                                                                                                                   | `200 BootstrapResponse` / `304` (ETag+br/gzip)       |
+| `GET`    | `/api/v1/home`              | Query: `today?`, `month?` (`YYYY-MM`)                                                                                  | `200 HomeOverviewResponse` / `304` (ETag+br/gzip)    |
+| `GET`    | `/api/v1/record-day`        | Query: `date`（必須 `YYYY-MM-DD`）                                                                                     | `200 RecordDayResponse` / `304` (ETag+br/gzip)       |
+| `GET`    | `/api/v1/exercise-context`  | Query: `date`（必須）, `exercise_id`（必須 UUID）                                                                      | `200 ExercisePreviousContext` / `304` (ETag+br/gzip) |
+| `GET`    | `/api/v1/workouts-calendar` | Query: `month`（必須 `YYYY-MM`）                                                                                       | `200 WorkoutCalendarResponse` / `304` (ETag+br/gzip) |
+| `GET`    | `/api/v1/history`           | Query: `start?`, `end?`, `exercise_id?`, `muscle?`, `completion?`, `cursor?`, `until_date?`, `limit?` (1..200, 既定40) | `200 HistoryPageResponse` / `304` (ETag+br/gzip)     |
+| `POST`   | `/api/v1/mutations`         | Body: `{ mutation_id: uuid, before: State, after: State }`                                                             | `200 { revision }` / `409 ConflictErrorResponse`     |
+| `POST`   | `/api/v1/mutations/inspect` | Body: `MutationInspectRequest`（対象ID・日付・設定キーのスコープ）                                                     | `200 { revision, current: State }`                   |
 
 #### 個別リソース CRUD（6系統：`exercises`, `workouts`, `workout-exercises`, `workout-templates`, `template-exercises`, `sets`）
 
@@ -285,18 +284,18 @@ flowchart TB
 
 #### 分析・データ移行・Web Push タイマー
 
-| メソッド | パス                                | 主なパラメータ / ボディ                                                               | 成功応答                                            |
-| -------- | ----------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `GET`    | `/api/v1/analytics/summary`         | Query: `exercise_id?`, `start?`, `end?`, `muscle?`, `completion?`（既定 `completed`） | `200 AnalyticsPoint[]` / `304` (ETag+gzip)          |
-| `GET`    | `/api/v1/analytics/overview`        | Query: `start?`, `end?`, `muscle?`                                                    | `200 AnalyticsOverviewResponse` / `304` (ETag+gzip) |
-| `GET`    | `/api/v1/analytics/exercise-detail` | Query: `exercise_id`（UUID、必須）                                                    | `200 AnalyticsExerciseDetailResponse` / `304`       |
-| `GET`    | `/api/v1/analytics/exercises/:id`   | Path: `id`（UUID）                                                                    | `200 AnalyticsPoint[]` / `304` (ETag+gzip)          |
-| `GET`    | `/api/v1/export/backup.json`        | なし                                                                                  | `200 Backup` (`attachment`, gzip)                   |
-| `GET`    | `/api/v1/export/analysis.json`      | Query: `start?`, `end?`                                                               | `200 AnalysisExport` (`attachment`, gzip)           |
-| `POST`   | `/api/v1/import/backup`             | Body: `{ backup: Backup, confirm: boolean, revision: int }`（上限 32 MiB）            | `200 { counts, revision }`                          |
-| `GET`    | `/api/v1/push/vapid-public-key`     | なし                                                                                  | `200 { publicKey: string }`                         |
-| `PUT`    | `/api/v1/push/timer`                | Body: `{ endpoint: string(1..2048), fireAtMs: int }`                                  | `200 { scheduled: true }`                           |
-| `POST`   | `/api/v1/push/timer/cancel`         | Body: `{ endpoint: string(1..2048) }`                                                 | `200 { scheduled: false }`                          |
+| メソッド | パス                                | 主なパラメータ / ボディ                                                               | 成功応答                                                     |
+| -------- | ----------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `GET`    | `/api/v1/analytics/summary`         | Query: `exercise_id?`, `start?`, `end?`, `muscle?`, `completion?`（既定 `completed`） | `200 AnalyticsPoint[]` / `304` (ETag+br/gzip)                |
+| `GET`    | `/api/v1/analytics/overview`        | Query: `start?`, `end?`, `muscle?`                                                    | `200 AnalyticsOverviewResponse` / `304` (ETag+br/gzip)       |
+| `GET`    | `/api/v1/analytics/exercise-detail` | Query: `exercise_id`（UUID、必須）                                                    | `200 AnalyticsExerciseDetailResponse` / `304` (ETag+br/gzip) |
+| `GET`    | `/api/v1/analytics/exercises/:id`   | Path: `id`（UUID）                                                                    | `200 AnalyticsPoint[]` / `304` (ETag+br/gzip)                |
+| `GET`    | `/api/v1/export/backup.json`        | なし                                                                                  | `200 Backup` (`attachment`, br/gzip)                         |
+| `GET`    | `/api/v1/export/analysis.json`      | Query: `start?`, `end?`                                                               | `200 AnalysisExport` (`attachment`, br/gzip)                 |
+| `POST`   | `/api/v1/import/backup`             | Body: `{ backup: Backup, confirm: boolean, revision: int }`（上限 32 MiB）            | `200 { counts, revision }`                                   |
+| `GET`    | `/api/v1/push/vapid-public-key`     | なし                                                                                  | `200 { publicKey: string }`                                  |
+| `PUT`    | `/api/v1/push/timer`                | Body: `{ endpoint: string(1..2048), fireAtMs: int }`                                  | `200 { scheduled: true }`                                    |
+| `POST`   | `/api/v1/push/timer/cancel`         | Body: `{ endpoint: string(1..2048) }`                                                 | `200 { scheduled: false }`                                   |
 
 ### 3.3 エラーレスポンス形式とエラーコード一覧
 
@@ -338,7 +337,7 @@ flowchart TB
 
 ### 4.1 起動・スコープ付きデータ取得
 
-1. `main.tsx` が React マウント前に `localStorage` の `workout-log-bootstrap:v2` を読み出し、並行して初期ルートに必要なビュー（`/home`, `/record-day`, `/history`）をプリロードする。
+1. `app/Root.tsx`（`initializeApp`）が React マウント前に `localStorage` の `workout-log-bootstrap:v2` を読み出し、並行して初期ルートに必要なビュー（`/home`, `/record-day`, `/history`）をプリロードする。
 2. `JournalLifecycle` が `GET /api/v1/bootstrap` を送信する（キャッシュ存在時は `If-None-Match` を付与し、`304` ならローカルキャッシュを維持）。
 3. 各画面は必要範囲だけをオンデマンド取得する（記録画面は `/record-day` と最大14日分の LRU キャッシュ、履歴画面は `/history` のカーソルページネーション、分析画面は全体概況 `/analytics/overview` と種目別詳細 `/analytics/exercise-detail`）。
 
@@ -440,7 +439,7 @@ sequenceDiagram
   - `fireAtMs` は `[now - 5s, now + 24h + 60s]` の整数に制限。`push_timers` は最大 32 件（超過時は最古を削除）。サーバー起動時に 60 秒以上過去の予約を破棄し、残りを再スケジュールする。
   - クライアント側は SW からの `{ type: 'workout-rest-timer-pushed' }` メッセージを監視し、Push 予約済み時は 1,500 ms 待機して未着の場合のみローカル通知へフォールバックする（重複通知防止）。
 - **Service Worker キャッシュ戦略（`frontend/public/sw.js`）**:
-  - キャッシュ名 `workout-static-v7`（本番ビルドのみ登録）。同一オリジン `GET` のみ対象とし、`/api/*` は対象外。
+  - キャッシュ名 `workout-static-v8`（本番ビルドのみ登録）。同一オリジン `GET` のみ対象とし、`/api/*` は対象外。
   - アプリシェル（`/`, `/record`, `/record/exercises`, `/history`, `/settings`, `/exercises`）および公開アイコン・マニフェスト：Stale-While-Revalidate。
   - ハッシュ付きビルド資材（`/assets/*.(js|css|wasm)`）：Cache-First。
 
@@ -476,7 +475,7 @@ sequenceDiagram
 | FR-08          | FN-07, FN-08 / SCR-04                | `GET /history`, `GET /analytics/overview`, `GET /analytics/exercise-detail`, `History.tsx`, `AnalysisPanel.tsx`, `shared/analytics.ts` | `tests/notebook.test.ts`, `tests/analytics-insights.test.ts`, `tests/browser/notebook.spec.ts`                                                     |
 | FR-10, NFR-01  | FN-11, FN-13, FN-15 / SCR-05, BAT-01 | `/export/backup.json`, `/import/backup`, `backend/backup.ts`, `mutations.ts`                                                           | `tests/backup.test.ts`, `tests/api.test.ts`, `tests/browser/settings.spec.ts`                                                                      |
 | FR-11          | FN-11 / SCR-05                       | `GET /export/analysis.json`, `shared/analysisExport.ts`, `platformExport.ts`                                                           | `tests/analysis-export.test.ts`, `tests/browser/settings.spec.ts`                                                                                  |
-| FR-12, NFR-03  | FN-10 / SCR-02, SCR-05               | `lib/theme.ts`, `Record.tsx`, `Settings.tsx`                                                                                           | `tests/browser/screenshots.spec.ts`, `tests/browser/settings.spec.ts`                                                                              |
+| FR-12, NFR-03  | FN-10 / SCR-02, SCR-05               | `journal/themeAtoms.ts`, `Record.tsx`, `Settings.tsx`                                                                                  | `tests/browser/screenshots.spec.ts`, `tests/browser/settings.spec.ts`                                                                              |
 | NFR-05, NFR-06 | 全API / 運用                         | `requestSecurity.ts`, `app.ts`, `docs/openapi.json`                                                                                    | `tests/security.test.ts`, `tests/api.test.ts`                                                                                                      |
 
 API 変更時は `bun run openapi`（または `bun run build`）で `docs/openapi.json` を更新する。検証コマンドの実行手順は [開発・運用ガイド](development.md) を参照する。

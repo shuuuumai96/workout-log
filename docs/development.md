@@ -73,7 +73,7 @@ React / Vite、Konsta UI / Tailwind CSSで画面を作り、Fastify 5 / TypeBox�
 
 `test:ui` はインストール済みMicrosoft Edgeを使います。テスト用ポート3100と `data/browser-test.db` を使用し、テスト用DBの内容を初期化します。通常のDBは対象外です。
 
-`bun run build` は型チェック、Webビルド、静的アセットの事前圧縮、`docs/openapi.json` の生成を行います。Fastifyはブラウザの `Accept-Encoding` に応じて Brotli、gzip、または元のファイルを配信します。稼働中の仕様は `/api/v1/openapi.json`、ヘルスチェックは `/api/v1/health` です。個別リソースAPIに加え、スコープ取得API（`/api/v1/bootstrap`・`/home`・`/record-day`・`/history`・`/analytics/summary`）と行単位楽観ロック更新API（`/api/v1/mutations`）を提供しています。
+`bun run build` は型チェック、Webビルド、静的アセットの事前圧縮、`docs/openapi.json` の生成を行います。Fastifyはブラウザの `Accept-Encoding` に応じて Brotli、gzip、または元のファイルを配信します。稼働中の仕様は `/api/v1/openapi.json`、ヘルスチェックは `/api/v1/health` です。個別リソースAPIに加え、スコープ取得API（`/api/v1/bootstrap`・`/home`・`/record-day`・`/history`・`/analytics/summary`・`/analytics/overview`・`/analytics/exercise-detail`）と行単位楽観ロック更新API（`/api/v1/mutations`）を提供しています。
 
 テストでは、計算・整数保存・DBの永続化と制約・更新競合・JSON復元・OpenAPIを扱います。UIテストでは、スマートフォン幅での記録操作、再読込、保存失敗からの再試行などを検証します。PC上のブラウザによる検証と実機での検証は区別しています。
 
@@ -156,6 +156,6 @@ tailscale serve --bg --https=8443 http://127.0.0.1:3000
 
 - DockerのBunは1.4.5を指定しています。ホストで起動する場合も、利用する版のセキュリティ更新を適用してください。
 - 依存関係は `bun audit` で確認します。利用中の主要パッケージについては、メンテナーのセキュリティ告知も確認してください。
-- `bun audit --prod` は最終イメージに入る依存関係を監査します。ルートの全体監査では、ViteやStylisticが参照する `picomatch` の警告が残る場合があります。公式修正版が公開されたら開発用依存を更新します。[CVE-2026-112366](https://github.com/advisories/GHSA-fc5q-39xc-vjpf)
+- `bun audit --prod` は最終イメージに入る実行用依存関係のみを監査します。開発用依存を含めた全体の監査は `bun audit` で確認し、修正版が公開された依存関係は順次更新します。
 
 テキストはUTF-8・LFに統一し、PrettierとEditorConfigを設定しています。
