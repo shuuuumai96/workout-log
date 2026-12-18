@@ -347,3 +347,43 @@ test.describe('設定の初回表示', () => {
     await expect.poll(() => statuses).toEqual([304]);
   });
 });
+
+test('主要画面の巡回でCSP違反やコンソールエラーが発生しない', async ({
+  page,
+}) => {
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+  const cspViolations: string[] = [];
+
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      consoleErrors.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => {
+    pageErrors.push(error.message);
+  });
+  await page.exposeFunction('recordCspViolation', (directive: string) => {
+    cspViolations.push(directive);
+  });
+  await page.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (event) => {
+      const record = (
+        window as unknown as {
+          recordCspViolation?: (directive: string) => void;
+        }
+      ).recordCspViolation;
+
+      record?.(`${event.violatedDirective}:${event.blockedURI}`);
+    });
+  });
+
+  for (const path of ['/', '/record', '/history', '/settings', '/exercises']) {
+    await page.goto(path, { waitUntil: 'networkidle' });
+    await expect(page.locator('#root')).not.toBeEmpty();
+  }
+
+  expect(cspViolations).toEqual([]);
+  expect(pageErrors).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+});

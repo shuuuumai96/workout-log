@@ -40,6 +40,17 @@ const STATIC_CACHE_CONTROL = {
 
 type StaticCachePolicy = keyof typeof STATIC_CACHE_CONTROL;
 
+function normalizedRequestPath(url: string): string {
+  const queryIndex = url.indexOf('?');
+  const rawPath = queryIndex === -1 ? url : url.slice(0, queryIndex);
+
+  try {
+    return decodeURIComponent(rawPath);
+  } catch {
+    return rawPath;
+  }
+}
+
 function resolveStaticCachePolicy(filePath: string): StaticCachePolicy {
   const normalized = filePath.replaceAll('\\', '/');
   const basename = normalized.slice(normalized.lastIndexOf('/') + 1);
@@ -122,7 +133,9 @@ export async function createApp(
       },
     });
     app.setNotFoundHandler((req, reply) => {
-      if (req.url.startsWith(API_PATH_PREFIX)) {
+      const path = normalizedRequestPath(req.url);
+
+      if (path.startsWith(API_PATH_PREFIX)) {
         return reply.code(NOT_FOUND).send({
           error: {
             code: NOT_FOUND_ERROR_CODE,
@@ -132,7 +145,7 @@ export async function createApp(
         });
       }
 
-      if (req.url.startsWith(ASSETS_PATH_SEGMENT)) {
+      if (path.startsWith(ASSETS_PATH_SEGMENT)) {
         return reply.code(NOT_FOUND).send();
       }
 

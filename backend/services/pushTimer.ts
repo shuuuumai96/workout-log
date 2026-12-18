@@ -19,9 +19,12 @@ const STALE_STARTUP_GRACE_MS = 60_000;
 const MAX_FUTURE_MS = 24 * 3600 * 1000 + 60_000;
 const UNCOMPRESSED_POINT_PREFIX = 0x04;
 
+const PUSH_FETCH_TIMEOUT_MS = 10_000;
+const ALLOWED_PUSH_EXACT_HOSTS = new Set([
+  'fcm.googleapis.com',
+  'android.googleapis.com',
+]);
 const ALLOWED_PUSH_HOST_SUFFIXES = [
-  '.googleapis.com',
-  '.google.com',
   '.push.apple.com',
   '.push.services.mozilla.com',
   '.notify.windows.com',
@@ -40,8 +43,11 @@ export type PushDispatcher = (
 function isAllowedPushHost(hostname: string) {
   const lower = hostname.toLowerCase();
 
-  return ALLOWED_PUSH_HOST_SUFFIXES.some(
-    (suffix) => lower === suffix.slice(1) || lower.endsWith(suffix),
+  return (
+    ALLOWED_PUSH_EXACT_HOSTS.has(lower) ||
+    ALLOWED_PUSH_HOST_SUFFIXES.some(
+      (suffix) => lower === suffix.slice(1) || lower.endsWith(suffix),
+    )
   );
 }
 
@@ -230,6 +236,8 @@ const defaultDispatcher: PushDispatcher = async (endpoint, headers) => {
     method: 'POST',
     headers,
     body: new Uint8Array(0),
+    redirect: 'error',
+    signal: AbortSignal.timeout(PUSH_FETCH_TIMEOUT_MS),
   });
 
   if (!response.ok) {

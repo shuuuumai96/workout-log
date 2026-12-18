@@ -152,6 +152,10 @@ test('Web Push予約で不正なURL（SSRF対象）や範囲外の時刻を拒�
       'https://fcm.googleapis.com:8443/fcm/send/abc',
       'https://user:pass@fcm.googleapis.com/fcm/send/abc',
       'https://fcm.googleapis.com/',
+      'https://www.google.com/url?q=http://127.0.0.1',
+      'https://script.google.com/macros/s/abc/exec',
+      'https://storage.googleapis.com/bucket/object',
+      'https://evil.fcm.googleapis.com/fcm/send/abc',
     ]) {
       const response = await app.inject({
         method: 'PUT',
@@ -160,6 +164,22 @@ test('Web Push予約で不正なURL（SSRF対象）や範囲外の時刻を拒�
       });
 
       assert.equal(response.statusCode, HTTP_STATUS.BAD_REQUEST, endpoint);
+    }
+
+    for (const endpoint of [
+      VALID_FCM_ENDPOINT,
+      'https://android.googleapis.com/gcm/send/subscription-1',
+      VALID_APNS_ENDPOINT,
+      'https://updates.push.services.mozilla.com/wpush/v2/subscription-1',
+      'https://wns2-pn1p.notify.windows.com/w/?token=subscription-1',
+    ]) {
+      const response = await app.inject({
+        method: 'PUT',
+        url: '/api/v1/push/timer',
+        payload: { endpoint, fireAtMs: Date.now() + 60_000 },
+      });
+
+      assert.equal(response.statusCode, HTTP_STATUS.OK, endpoint);
     }
 
     for (const fireAtMs of [
@@ -240,6 +260,42 @@ test('PushTimerServiceは機微情報を漏らさず安全な障害調査メタ�
       service.close();
     }
   } finally {
+    store.close();
+  }
+});
+
+test('既定のWeb Push送信はリダイレクト追従を拒否しタイムアウト付きでfetchする', async () => {
+  const store = new Store(':memory:');
+  const warnings: Array<{ obj: Record<string, unknown>; msg: string }> = [];
+  const logger: PushTimerLogger = {
+    warn: (obj, msg) => warnings.push({ obj, msg }),
+  };
+  const observed: Array<{ url: string; init?: RequestInit }> = [];
+  const originalFetch = globalThis.fetch;
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    observed.push({ url: String(input), init });
+
+    return new Response(null, { status: 201 });
+  }) as typeof fetch;
+
+  try {
+    const service = new PushTimerService(store, undefined, logger);
+
+    try {
+      service.schedule(VALID_FCM_ENDPOINT, Date.now() + 10);
+      await new Promise((resolve) => setTimeout(resolve, 80));
+
+      assert.equal(observed.length, 1);
+      assert.equal(observed[0].url, VALID_FCM_ENDPOINT);
+      assert.equal(observed[0].init?.redirect, 'error');
+      assert.ok(observed[0].init?.signal instanceof AbortSignal);
+      assert.equal(warnings.length, 0);
+    } finally {
+      service.close();
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
     store.close();
   }
 });

@@ -5,8 +5,31 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const READ_ONLY_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const HOST_AUTHORITY = /^(?:[a-z\d.-]+|\[[a-f\d:.]+\])(?::\d{1,5})?$/i;
 const HTTP_ORIGIN = /^(https?):\/\/([^/]+)\/?$/i;
-const DOCUMENT_POLICY =
-  "frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
+const DOCUMENT_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "manifest-src 'self'",
+  "worker-src 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+  "base-uri 'none'",
+  "object-src 'none'",
+].join('; ');
+
+function normalizedRequestPath(url: string) {
+  const queryIndex = url.indexOf('?');
+  const rawPath = queryIndex === -1 ? url : url.slice(0, queryIndex);
+
+  try {
+    return decodeURIComponent(rawPath);
+  } catch {
+    return rawPath;
+  }
+}
 
 function requestUrl(protocol: string, host: string) {
   return HOST_AUTHORITY.test(host) ? URL.parse(`${protocol}://${host}`) : null;
@@ -50,7 +73,7 @@ export function registerRequestSecurity(
 
     if (
       request.routeOptions.url?.startsWith('/api/') ||
-      request.url.startsWith('/api/')
+      normalizedRequestPath(request.url).startsWith('/api/')
     ) {
       reply.header('Cache-Control', 'no-store');
     }
@@ -64,7 +87,7 @@ export function registerRequestSecurity(
 
     if (
       (!httpAllowed && !httpsAllowed) ||
-      request.headers['tailscale-funnel-request'] === '?1'
+      request.headers['tailscale-funnel-request'] !== undefined
     ) {
       throw forbiddenError('この接続先へのアクセスは許可されていません');
     }

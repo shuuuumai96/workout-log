@@ -30,6 +30,9 @@ test('指定した接続先とローカル接続を受け付け、任意の Host
       { host: 'outside.example:3000', 'x-forwarded-host': SERVE_HOST },
       { host: 'workout.example.ts.net:443' },
       { host: SERVE_HOST, 'tailscale-funnel-request': '?1' },
+      { host: SERVE_HOST, 'tailscale-funnel-request': '?1, ?1' },
+      { host: SERVE_HOST, 'tailscale-funnel-request': '1' },
+      { host: SERVE_HOST, 'tailscale-funnel-request': '' },
     ]) {
       const result = await app.inject({ url: BOOTSTRAP_URL, headers });
 
@@ -113,9 +116,31 @@ test('初期マスターと各エクスポートはエンコードされた API 
       assert.equal(result.headers['x-frame-options'], 'DENY', url);
       assert.match(
         String(result.headers['content-security-policy']),
+        /default-src 'self'/,
+      );
+      assert.match(
+        String(result.headers['content-security-policy']),
+        /script-src 'self'/,
+      );
+      assert.match(
+        String(result.headers['content-security-policy']),
         /frame-ancestors 'none'/,
       );
+      assert.match(
+        String(result.headers['content-security-policy']),
+        /base-uri 'none'/,
+      );
+      assert.match(
+        String(result.headers['content-security-policy']),
+        /object-src 'none'/,
+      );
     }
+
+    const encodedMissingApi = await app.inject('/%61pi/v1/nonexistent');
+
+    assert.equal(encodedMissingApi.statusCode, HTTP_STATUS.NOT_FOUND);
+    assert.equal(encodedMissingApi.headers['cache-control'], 'no-store');
+    assert.equal(encodedMissingApi.json().error.code, 'NOT_FOUND');
   } finally {
     await app.close();
   }
