@@ -48,10 +48,15 @@ export {
 
 export {
   addToDate,
+  applyTemplateToDate,
   clonedSet,
   copyableSetValues,
+  deleteTemplate,
   freshSet,
+  saveSessionAsTemplate,
+  saveTemplate,
   selectExerciseOnDate,
+  type TemplateExerciseDraft,
 } from './recordState';
 
 export { journalStatus, type JournalStatus } from './status';

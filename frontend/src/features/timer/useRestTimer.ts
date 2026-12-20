@@ -19,6 +19,8 @@ import {
 
 const MS_PER_SECOND = 1000;
 const REST_DURATION_STORAGE_KEY = 'workout-log-rest-seconds:v1';
+const EXERCISE_REST_STORAGE_KEY = 'workout-log-exercise-rest:v1';
+const REST_AUTO_START_STORAGE_KEY = 'workout-log-rest-auto-start:v1';
 const FINISHED_HOLD_MS = 4_000;
 const FALLBACK_NOTIFICATION_GRACE_MS = 5 * 60_000;
 const PUSH_FALLBACK_DELAY_MS = 1_500;
@@ -77,6 +79,98 @@ function writeStoredDuration(seconds: number) {
   }
 }
 
+function readStoredExerciseRest(exerciseId?: string): number | undefined {
+  if (!exerciseId || typeof localStorage === 'undefined') {
+    return undefined;
+  }
+
+  try {
+    const raw = localStorage.getItem(EXERCISE_REST_STORAGE_KEY);
+
+    if (!raw) {
+      return undefined;
+    }
+
+    const parsed: unknown = JSON.parse(raw);
+
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return undefined;
+    }
+
+    const value = (parsed as Record<string, unknown>)[exerciseId];
+
+    return typeof value === 'number' &&
+      Number.isInteger(value) &&
+      value >= REST_SECONDS.minimum &&
+      value <= REST_SECONDS.maximum
+      ? value
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeStoredExerciseRest(
+  exerciseId: string | undefined,
+  seconds: number,
+) {
+  if (!exerciseId || typeof localStorage === 'undefined') {
+    return;
+  }
+
+  try {
+    const raw = localStorage.getItem(EXERCISE_REST_STORAGE_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    const map =
+      parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, number>)
+        : {};
+
+    map[exerciseId] = seconds;
+    localStorage.setItem(EXERCISE_REST_STORAGE_KEY, JSON.stringify(map));
+  } catch (error) {
+    logClassifiedError(
+      '種目別休憩時間設定の保存に失敗しました',
+      error,
+      isStorageConstraintError,
+    );
+  }
+}
+
+function readStoredAutoStart() {
+  if (typeof localStorage === 'undefined') {
+    return false;
+  }
+
+  try {
+    return localStorage.getItem(REST_AUTO_START_STORAGE_KEY) === '1';
+  } catch (error) {
+    logClassifiedError(
+      'タイマー自動開始設定の読み込みに失敗しました',
+      error,
+      isStorageConstraintError,
+    );
+
+    return false;
+  }
+}
+
+function writeStoredAutoStart(enabled: boolean) {
+  if (typeof localStorage === 'undefined') {
+    return;
+  }
+
+  try {
+    localStorage.setItem(REST_AUTO_START_STORAGE_KEY, enabled ? '1' : '0');
+  } catch (error) {
+    logClassifiedError(
+      'タイマー自動開始設定の保存に失敗しました',
+      error,
+      isStorageConstraintError,
+    );
+  }
+}
+
 type PermissionCapability = NotificationPermission | 'insecure' | 'unsupported';
 
 const PERMISSION_LABEL: Record<PermissionCapability, string> = {
@@ -112,9 +206,33 @@ const idle = (remaining: number): Timer => ({ phase: 'idle', remaining });
 const secondsUntil = (end: number) =>
   Math.max(0, Math.ceil((end - Date.now()) / MS_PER_SECOND));
 
-export function useRestTimer() {
-  const [duration, setDuration] = useState(readStoredDuration);
-  const [timer, setTimer] = useState<Timer>(() => idle(readStoredDuration()));
+export type AutoStartTrigger = {
+  id: number;
+  seconds: number;
+};
+
+export function useRestTimer(options?: {
+  exerciseId?: string;
+  exerciseRestSeconds?: number;
+  autoStartTrigger?: AutoStartTrigger | null;
+}) {
+  const exerciseId = options?.exerciseId;
+  const effectiveExerciseRest =
+    readStoredExerciseRest(exerciseId) ?? options?.exerciseRestSeconds;
+  const autoStartTrigger = options?.autoStartTrigger;
+  const [duration, setDuration] = useState(() =>
+    effectiveExerciseRest !== undefined
+      ? clampDuration(effectiveExerciseRest)
+      : readStoredDuration(),
+  );
+  const [timer, setTimer] = useState<Timer>(() =>
+    idle(
+      effectiveExerciseRest !== undefined
+        ? clampDuration(effectiveExerciseRest)
+        : readStoredDuration(),
+    ),
+  );
+  const [autoStart, setAutoStartState] = useState(readStoredAutoStart);
   const [permissionState, setPermissionState] = useState<PermissionCapability>(
     notificationPermission,
   );
@@ -122,6 +240,9 @@ export function useRestTimer() {
     () => PERMISSION_LABEL[notificationPermission()],
   );
   const durationRef = useRef(duration);
+  const exerciseIdRef = useRef(exerciseId);
+  const autoStartRef = useRef(autoStart);
+  const lastAutoStartIdRef = useRef(autoStartTrigger?.id ?? 0);
   const notifiedEndRef = useRef<number | null>(null);
   const pushArmedEndRef = useRef<number | null>(null);
   const swPushedAtRef = useRef<number | null>(null);
@@ -137,8 +258,74 @@ export function useRestTimer() {
   }
 
   durationRef.current = duration;
+  exerciseIdRef.current = exerciseId;
+  autoStartRef.current = autoStart;
   const end = timer.phase === 'running' ? timer.end : null;
   const finishedAt = timer.phase === 'finished' ? timer.finishedAt : null;
+
+  useEffect(() => {
+    if (effectiveExerciseRest === undefined) {
+      return;
+    }
+
+    const next = clampDuration(effectiveExerciseRest);
+    const previousDuration = durationRef.current;
+
+    if (next === previousDuration) {
+      return;
+    }
+
+    setDuration(next);
+    setTimer((current) =>
+      current.phase === 'idle' && current.remaining === previousDuration
+        ? idle(next)
+        : current,
+    );
+  }, [effectiveExerciseRest]);
+
+  useEffect(() => {
+    if (
+      !autoStartTrigger ||
+      autoStartTrigger.id <= lastAutoStartIdRef.current
+    ) {
+      return;
+    }
+
+    lastAutoStartIdRef.current = autoStartTrigger.id;
+    if (!autoStartRef.current) {
+      return;
+    }
+
+    const targetSeconds = clampDuration(autoStartTrigger.seconds);
+
+    clearFallbackTimeout();
+    unlockTimerAudio();
+    void dismissTimerNotifications();
+    setDuration(targetSeconds);
+    const now = Date.now();
+    const targetEnd = now + targetSeconds * MS_PER_SECOND;
+
+    setTimer({
+      phase: 'running',
+      remaining: targetSeconds,
+      startedAt: now,
+      end: targetEnd,
+    });
+    if (notificationPermission() === 'granted') {
+      void scheduleServerTimerPush(targetEnd).then((scheduled) => {
+        if (scheduled) {
+          pushArmedEndRef.current = targetEnd;
+        } else if (pushArmedEndRef.current === targetEnd) {
+          pushArmedEndRef.current = null;
+        }
+      });
+    }
+  }, [autoStartTrigger]);
+
+  function setAutoStart(enabled: boolean) {
+    setAutoStartState(enabled);
+    writeStoredAutoStart(enabled);
+  }
 
   function syncPushForRunningTimer(targetEnd: number) {
     if (notificationPermission() !== 'granted') {
@@ -435,6 +622,7 @@ export function useRestTimer() {
 
     setDuration(next);
     writeStoredDuration(next);
+    writeStoredExerciseRest(exerciseIdRef.current, next);
     setTimer((current) => {
       if (current.phase !== 'running') {
         return idle(next);
@@ -466,6 +654,8 @@ export function useRestTimer() {
     remaining: timer.remaining,
     running: timer.phase === 'running',
     finished: timer.phase === 'finished',
+    autoStart,
+    setAutoStart,
     notificationsEnabled: permissionState === 'granted',
     toggle,
     reset,

@@ -22,13 +22,22 @@ import { History } from '../features/history';
 import { Home } from '../features/home';
 import { Record } from '../features/record';
 import { Settings } from '../features/settings';
+import { loadTemplateLibrary } from '../features/templates';
 import { RestTimer } from '../features/timer';
 import { usePageMotion } from './usePageMotion';
 
 const ExerciseLibrary = lazy(loadExerciseLibrary);
 const ExerciseSelection = lazy(loadExerciseSelection);
+const TemplateLibrary = lazy(loadTemplateLibrary);
 
-const renderRestTimer = (shown: boolean) => <RestTimer shown={shown} />;
+const renderRestTimer = (props: {
+  shown: boolean;
+  exerciseId?: string;
+  exerciseName?: string;
+  exerciseRestSeconds?: number;
+  onChangeExerciseRestSeconds?: (seconds: number) => void;
+  autoStartTrigger?: { id: number; seconds: number } | null;
+}) => <RestTimer {...props} />;
 
 const RECORD_PATHS = new Set(['/record', '/record/exercises']);
 const ROUTE_FALLBACK = (
@@ -119,7 +128,10 @@ export default function App() {
           <JournalFeedback />
           <DraftNotice />
           {settingsVisible && (
-            <Settings onManage={() => navigate('/exercises')} />
+            <Settings
+              onManage={() => navigate('/exercises')}
+              onManageTemplates={() => navigate('/templates')}
+            />
           )}
           {waitingForJournal && (
             <p className="loading-message py-8 text-center text-app-ink/55">
@@ -184,6 +196,23 @@ export default function App() {
                   </Button>
                   <Suspense fallback={ROUTE_FALLBACK}>
                     <ExerciseLibrary />
+                  </Suspense>
+                </>
+              )}
+              {pathname === '/templates' && (
+                <>
+                  <Button
+                    rounded
+                    large
+                    inline
+                    clear
+                    className="back-link mb-3"
+                    onClick={() => navigate('/settings')}
+                  >
+                    ‹ 設定に戻る
+                  </Button>
+                  <Suspense fallback={ROUTE_FALLBACK}>
+                    <TemplateLibrary />
                   </Suspense>
                 </>
               )}

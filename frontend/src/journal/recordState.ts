@@ -5,7 +5,8 @@ import type {
 } from '../../../shared/schemas';
 import { INCLINE_UNITS, SET_TYPES } from '../../../shared/setFields';
 import { DEFAULT_REST_SECONDS } from '../../../shared/domain';
-import { identity } from '../lib/identity';
+import { readExerciseRestSeconds } from '../../../shared/exerciseRest';
+import { identity, stamp } from '../lib/identity';
 
 export function freshSet(link: string, index: number): SetData {
   return {
@@ -79,7 +80,9 @@ export function addToDate(
     session_id: sessionId,
     exercise_id: exercise.id,
     order_index: lastOrderIndex + 1,
-    rest_seconds: DEFAULT_REST_SECONDS,
+    rest_seconds:
+      readExerciseRestSeconds(draft.settings, exercise.id) ??
+      DEFAULT_REST_SECONDS,
     notes: '',
   };
 
@@ -87,6 +90,166 @@ export function addToDate(
   draft.sets.push(freshSet(link.id, 0));
 
   return link.id;
+}
+
+/** テンプレートの全種目を指定日の記録末尾へ一括追加し、先頭の種目IDを返す。 */
+export function applyTemplateToDate(
+  draft: AppState,
+  templateId: string,
+  date: string,
+): string | undefined {
+  const items = draft.template_exercises
+    .filter((item) => item.template_id === templateId)
+    .sort((a, b) => a.order_index - b.order_index);
+  const exercisesById = new Map(draft.exercises.map((row) => [row.id, row]));
+  const validItems = items.filter((item) =>
+    exercisesById.has(item.exercise_id),
+  );
+
+  if (validItems.length === 0) {
+    return undefined;
+  }
+
+  let session = draft.workouts.find((x) => x.local_date === date);
+
+  if (!session) {
+    session = { ...identity(), local_date: date, notes: '' };
+    draft.workouts.push(session);
+  }
+
+  const sessionId = session.id;
+  let orderIndex = draft.workout_exercises.reduce(
+    (last, link) =>
+      link.session_id === sessionId ? Math.max(last, link.order_index) : last,
+    -1,
+  );
+  let firstLinkId: string | undefined;
+
+  for (const item of validItems) {
+    orderIndex += 1;
+    const link = {
+      ...identity(),
+      session_id: sessionId,
+      exercise_id: item.exercise_id,
+      order_index: orderIndex,
+      rest_seconds:
+        readExerciseRestSeconds(draft.settings, item.exercise_id) ??
+        DEFAULT_REST_SECONDS,
+      notes: item.notes,
+    };
+
+    firstLinkId ??= link.id;
+    draft.workout_exercises.push(link);
+    const setCount = Math.max(1, item.target_sets);
+
+    for (let index = 0; index < setCount; index += 1) {
+      draft.sets.push(freshSet(link.id, index));
+    }
+  }
+
+  return firstLinkId;
+}
+
+export type TemplateExerciseDraft = {
+  exercise_id: string;
+  target_sets: number;
+  target_reps: number;
+  notes: string;
+};
+
+/** テンプレートを新規作成または更新する。 */
+export function saveTemplate(
+  draft: AppState,
+  input: {
+    id?: string;
+    name: string;
+    description: string;
+    exercises: readonly TemplateExerciseDraft[];
+  },
+): string {
+  const now = stamp();
+  const trimmedName = input.name.trim();
+  const trimmedDescription = input.description.trim();
+  const existing = input.id
+    ? draft.workout_templates.find((row) => row.id === input.id)
+    : undefined;
+  let templateId: string;
+
+  if (existing) {
+    existing.name = trimmedName;
+    existing.description = trimmedDescription;
+    existing.updated_at = now;
+    templateId = existing.id;
+    draft.template_exercises = draft.template_exercises.filter(
+      (row) => row.template_id !== templateId,
+    );
+  } else {
+    const created = {
+      ...identity(),
+      name: trimmedName,
+      description: trimmedDescription,
+    };
+
+    draft.workout_templates.push(created);
+    templateId = created.id;
+  }
+
+  input.exercises.forEach((item, index) => {
+    draft.template_exercises.push({
+      id: identity().id,
+      template_id: templateId,
+      exercise_id: item.exercise_id,
+      order_index: index,
+      target_sets: Math.max(1, Math.round(item.target_sets)),
+      target_reps: Math.max(0, Math.round(item.target_reps)),
+      notes: item.notes,
+    });
+  });
+
+  return templateId;
+}
+
+/** 指定セッションの種目構成をそのままテンプレートとして保存する。 */
+export function saveSessionAsTemplate(
+  draft: AppState,
+  sessionId: string,
+  name: string,
+  description = '',
+): string | undefined {
+  const links = draft.workout_exercises
+    .filter((row) => row.session_id === sessionId)
+    .sort((a, b) => a.order_index - b.order_index);
+
+  if (links.length === 0) {
+    return undefined;
+  }
+
+  const exercises: TemplateExerciseDraft[] = links.map((link) => {
+    const linkSets = draft.sets
+      .filter((set) => set.workout_exercise_id === link.id)
+      .sort((a, b) => a.set_index - b.set_index);
+    const firstReps =
+      linkSets.find((set) => set.reps !== null && set.reps > 0)?.reps ?? 0;
+
+    return {
+      exercise_id: link.exercise_id,
+      target_sets: Math.max(1, linkSets.length),
+      target_reps: firstReps,
+      notes: link.notes,
+    };
+  });
+
+  return saveTemplate(draft, { name, description, exercises });
+}
+
+/** テンプレートと紐づく種目明細を削除する。 */
+export function deleteTemplate(draft: AppState, templateId: string) {
+  draft.workout_templates = draft.workout_templates.filter(
+    (row) => row.id !== templateId,
+  );
+  draft.template_exercises = draft.template_exercises.filter(
+    (row) => row.template_id !== templateId,
+  );
 }
 
 /**

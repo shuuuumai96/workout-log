@@ -221,8 +221,12 @@ summary:active {
   }
   .set-recorded,
   .exercise-best,
-  .set-best {
+  .set-best,
+  .plate-chip {
     animation: feedback-pop 280ms var(--motion-ease-out);
+  }
+  .quick-adjust-bar {
+    animation: disclosure-enter 180ms var(--motion-ease-out);
   }
   .session-receipt .receipt-top {
     animation: rise-enter 260ms var(--motion-ease-out);
@@ -357,11 +361,19 @@ summary:active {
   .bottom-sheet[open]::backdrop,
   details:not(.item-menu)[open] > :not(summary),
   .item-menu[open] > div,
-  .timer-notifications-popover {
+  .timer-notifications-popover,
+  .quick-adjust-bar {
     animation: fade-enter 160ms ease;
   }
   .disclosure-chevron {
     transition: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .app-nav .k-glass {
+    backdrop-filter: none;
+    background-color: var(--app-panel);
   }
 }
 

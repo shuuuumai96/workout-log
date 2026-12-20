@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from 'react';
 const DETAIL_PAGES: Record<string, string> = {
   '/record/exercises': '/record',
   '/exercises': '/settings',
+  '/templates': '/settings',
 };
 const DETAIL_OFFSET_PX = 32;
 const DETAIL_DURATION_MS = 240;

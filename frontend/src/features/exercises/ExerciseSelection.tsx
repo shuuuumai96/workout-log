@@ -13,6 +13,7 @@ import {
 import { dateLabel } from '../../lib/dates';
 import { equipmentNames, muscleGroups } from '../../lib/labels';
 import {
+  applyTemplateToDate,
   dayContextsAtom,
   ensureRecordDayAtom,
   journalDataAtom,
@@ -190,6 +191,31 @@ export default function ExerciseSelection({
     onSelected(linkId);
   }
 
+  function applyTemplate(templateId: string) {
+    setSelectionError('');
+    let firstLinkId: string | undefined;
+
+    try {
+      stageRecord(date, (d) => {
+        firstLinkId = applyTemplateToDate(d, templateId, date);
+      });
+    } catch (error) {
+      setSelectionError(
+        error instanceof Error
+          ? error.message
+          : 'テンプレートを適用できませんでした。',
+      );
+
+      return;
+    }
+
+    if (firstLinkId) {
+      onSelected(firstLinkId);
+    } else {
+      setSelectionError('このテンプレートには有効な種目がありません。');
+    }
+  }
+
   function register(exercise: ExerciseRecord) {
     select(
       {
@@ -258,6 +284,54 @@ export default function ExerciseSelection({
         </Block>
       ) : (
         <>
+          {data.workout_templates.length > 0 && !normalizedQuery && !muscle && (
+            <section
+              aria-label="テンプレートからまとめて追加"
+              className="template-quick-apply mb-4 space-y-2"
+            >
+              <h2 className="px-1 text-xs font-semibold text-app-ink/60">
+                テンプレートからまとめて追加
+              </h2>
+              <List
+                strong
+                inset
+                className="mx-0! my-0! overflow-hidden rounded-2xl! border border-app-ink/6"
+              >
+                {data.workout_templates.map((template) => {
+                  const items = data.template_exercises
+                    .filter((item) => item.template_id === template.id)
+                    .sort((a, b) => a.order_index - b.order_index);
+                  const names = items
+                    .map(
+                      (item) =>
+                        data.exercises.find((e) => e.id === item.exercise_id)
+                          ?.name,
+                    )
+                    .filter((name): name is string => Boolean(name));
+
+                  return (
+                    <ListItem
+                      key={template.id}
+                      link
+                      linkComponent="button"
+                      linkProps={{ type: 'button' }}
+                      contentClassName="w-full text-left"
+                      title={template.name}
+                      subtitle={
+                        names.length > 0 ? names.join('・') : '種目なし'
+                      }
+                      after={
+                        <span className="text-xs text-app-ink/50">
+                          {names.length}種目
+                        </span>
+                      }
+                      onClick={() => applyTemplate(template.id)}
+                    />
+                  );
+                })}
+              </List>
+            </section>
+          )}
           <input
             type="search"
             aria-label="種目検索"

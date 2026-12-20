@@ -1,6 +1,7 @@
 import { ItemMenu } from '../../components/ItemMenu';
 import { Block, Button } from 'konsta/react';
 import { memo, useMemo } from 'react';
+import { removeLinkFromSupersets } from '../../../../shared/superset';
 import { SetRow } from './SetRow';
 import { dateLabel } from '../../lib/dates';
 import { equipmentNames } from '../../lib/labels';
@@ -21,6 +22,11 @@ export const ExercisePanel = memo(function ExercisePanel({
   active,
   onActivate,
   onBeforeReorder,
+  supersetPartnerName,
+  canPairNext = false,
+  inSupersetGroup = false,
+  onToggleSuperset,
+  onJumpToPartner,
 }: {
   entry: RecordExercise;
   linkIndex: number;
@@ -32,6 +38,11 @@ export const ExercisePanel = memo(function ExercisePanel({
   active: boolean;
   onActivate: (linkId: string) => void;
   onBeforeReorder?: () => void;
+  supersetPartnerName?: string;
+  canPairNext?: boolean;
+  inSupersetGroup?: boolean;
+  onToggleSuperset?: () => void;
+  onJumpToPartner?: () => void;
 }) {
   const { copySet, update, timeUnit, unit } = editor;
   const {
@@ -81,12 +92,16 @@ export const ExercisePanel = memo(function ExercisePanel({
   return (
     <Block
       component="section"
-      strong
-      inset
-      className={`workout-panel mx-0! my-4! overflow-visible! rounded-2xl! border p-0! ${
-        active
-          ? 'border-primary/30 shadow-[0_2px_12px_rgba(0,0,0,0.04)] dark:border-primary/40 dark:shadow-none'
-          : 'border-app-ink/[0.07]'
+      strong={!inSupersetGroup}
+      inset={!inSupersetGroup}
+      className={`workout-panel mx-0! overflow-visible! p-0! ${
+        inSupersetGroup
+          ? 'my-0! rounded-none! border-0 bg-app-panel'
+          : `my-4! rounded-2xl! border ${
+              active
+                ? 'border-primary/30 shadow-[0_2px_12px_rgba(0,0,0,0.04)] dark:border-primary/40 dark:shadow-none'
+                : 'border-app-ink/[0.07]'
+            }`
       }`}
       id={`exercise-${link.id}`}
       data-flip-id={link.id}
@@ -95,9 +110,9 @@ export const ExercisePanel = memo(function ExercisePanel({
       onFocusCapture={() => onActivate(link.id)}
     >
       <div
-        className={`workout-heading flex items-center justify-between gap-2 rounded-t-2xl px-4 pt-3.5 pb-3 [&_h2]:text-xl [&_h2]:leading-snug [&_h2]:tracking-tight [&_small]:mt-0.5 [&_small]:block ${
-          active ? 'bg-primary/[0.06] dark:bg-primary/[0.14]' : ''
-        }`}
+        className={`workout-heading flex items-center justify-between gap-2 px-4 pt-3.5 pb-3 [&_h2]:text-xl [&_h2]:leading-snug [&_h2]:tracking-tight [&_small]:mt-0.5 [&_small]:block ${
+          inSupersetGroup ? '' : 'rounded-t-2xl'
+        } ${active ? 'bg-primary/[0.06] dark:bg-primary/[0.14]' : ''}`}
       >
         <div>
           <span
@@ -123,8 +138,36 @@ export const ExercisePanel = memo(function ExercisePanel({
               ★ 過去最高重量
             </span>
           )}
+          {supersetPartnerName && onJumpToPartner && (
+            <button
+              type="button"
+              className="mt-1.5 inline-flex cursor-pointer items-center gap-1 rounded-lg bg-primary/10 px-2 py-1 text-xs font-medium text-primary active:bg-primary/18"
+              onClick={onJumpToPartner}
+            >
+              <svg
+                viewBox="0 0 16 16"
+                aria-hidden="true"
+                className="size-3.5 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M3 5h10M10 2.5 13 5l-3 2.5M13 11H3M6 8.5 3 11l3 2.5" />
+              </svg>
+              <span>{supersetPartnerName}へ切替</span>
+            </button>
+          )}
         </div>
         <ItemMenu label={`${panelTitle}の操作`}>
+          {onToggleSuperset && (supersetPartnerName || canPairNext) && (
+            <Button rounded large inline clear onClick={onToggleSuperset}>
+              {supersetPartnerName
+                ? 'スーパーセットを解除'
+                : '次の種目とスーパーセット'}
+            </Button>
+          )}
           <Button
             rounded
             large
@@ -160,6 +203,7 @@ export const ExercisePanel = memo(function ExercisePanel({
                   d.sets = d.sets.filter(
                     (x) => x.workout_exercise_id !== link.id,
                   );
+                  removeLinkFromSupersets(d.settings, link.session_id, link.id);
                 });
               }
             }}

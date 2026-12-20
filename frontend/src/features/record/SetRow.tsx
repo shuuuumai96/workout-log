@@ -1,8 +1,17 @@
 import { Button } from 'konsta/react';
-import { memo, useRef } from 'react';
+import { memo, useRef, useState } from 'react';
 import type { ExerciseRecord, SetData } from '../../../../shared/schemas';
-import { INCLINE_UNITS, type SetField } from '../../../../shared/setFields';
+import {
+  INCLINE_UNITS,
+  SET_FIELDS,
+  type SetField,
+} from '../../../../shared/setFields';
+import {
+  roundToStorage,
+  STORAGE_SCALES,
+} from '../../../../shared/storagePrecision';
 import { formatPace, pace } from '../../../../shared/domain';
+import { PlateCalculatorSheet } from './PlateCalculatorSheet';
 import { SetFeedback } from './SetFeedback';
 import { previousLabel, type InputColumn } from './setPresentation';
 import type { SetEditor } from './useSetEditor';
@@ -15,6 +24,9 @@ const SET_TYPE_OPTIONS = Object.entries(SET_TYPE_LABELS);
 const DELETE_COLLAPSE_DURATION_MS = 180;
 const DELETE_COLLAPSE_EASING = 'cubic-bezier(0.23, 1, 0.32, 1)';
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+const WEIGHT_STEP_KG = 2.5;
+const WEIGHT_STEP_LBS = 5;
+const REPS_STEP = 1;
 
 export const SetRow = memo(function SetRow({
   exercise,
@@ -46,9 +58,16 @@ export const SetRow = memo(function SetRow({
   onBeforeReorder?: () => void;
 }) {
   const { setExpanded, copySet, factor, update } = editor;
+  const [plateCalcOpen, setPlateCalcOpen] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
   const deletingRef = useRef(false);
   const cardio = exercise.tracking_type === 'cardio';
+  const barbell = exercise.equipment === 'barbell';
+  const weightField: 'weight_kg' | 'assistance_kg' = exercise.uses_assistance
+    ? 'assistance_kg'
+    : 'weight_kg';
+  const weightStepDisplay =
+    editor.unit === 'lbs' ? WEIGHT_STEP_LBS : WEIGHT_STEP_KG;
   const linkId = set.workout_exercise_id;
   const badge = SET_TYPE_LABELS[set.set_type].badge;
   const swipe = useSetSwipe(swipeOpen, (open) =>
@@ -58,6 +77,31 @@ export const SetRow = memo(function SetRow({
     editor.updateSet(set, values, exercise);
   const numeric = (field: SetField, label: string) =>
     editor.numeric(set, field, label, exercise);
+
+  function stepWeight(direction: -1 | 1) {
+    const currentKg = set[weightField] ?? 0;
+    const currentDisplay = currentKg * factor;
+    const nextDisplay = Math.max(
+      0,
+      currentDisplay + direction * weightStepDisplay,
+    );
+    const nextKg = Math.min(
+      SET_FIELDS[weightField].maximum,
+      roundToStorage(nextDisplay / factor, STORAGE_SCALES[weightField]),
+    );
+
+    patch({ [weightField]: nextKg });
+  }
+
+  function stepReps(direction: -1 | 1) {
+    const current = set.reps ?? 0;
+    const next = Math.max(
+      0,
+      Math.min(SET_FIELDS.reps.maximum, current + direction * REPS_STEP),
+    );
+
+    patch({ reps: next });
+  }
 
   function deleteSet() {
     if (deletingRef.current || !confirm('このセットを削除しますか？')) {
@@ -200,6 +244,72 @@ export const SetRow = memo(function SetRow({
               ⋯
             </Button>
           </div>
+          {active && !cardio && (
+            <div
+              className="quick-adjust-bar flex flex-wrap items-center justify-between gap-2 border-t border-app-ink/[0.05] bg-primary/[0.03] px-3 py-2 dark:bg-primary/[0.08]"
+              role="group"
+              aria-label={`セット${index + 1}のクイック調整`}
+            >
+              <div className="flex items-center gap-1.5">
+                <div className="inline-flex h-8 items-center divide-x divide-app-ink/10 overflow-hidden rounded-lg bg-app-panel ring-1 ring-app-ink/[0.08]">
+                  <button
+                    type="button"
+                    aria-label={`−${weightStepDisplay}${editor.unit}`}
+                    className="h-full cursor-pointer px-2.5 text-xs font-semibold text-app-ink tabular-nums active:bg-app-ink/[0.08]"
+                    onClick={() => stepWeight(-1)}
+                  >
+                    −{weightStepDisplay}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`+${weightStepDisplay}${editor.unit}`}
+                    className="h-full cursor-pointer px-2.5 text-xs font-semibold text-app-ink tabular-nums active:bg-app-ink/[0.08]"
+                    onClick={() => stepWeight(1)}
+                  >
+                    +{weightStepDisplay}
+                  </button>
+                </div>
+                {barbell && (
+                  <button
+                    type="button"
+                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-primary/10 px-2.5 text-xs font-semibold text-primary active:bg-primary/18"
+                    onClick={() => setPlateCalcOpen(true)}
+                  >
+                    <svg
+                      viewBox="0 0 20 20"
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.75"
+                      strokeLinecap="round"
+                    >
+                      <path d="M2 10h16M5 6v8M7.5 7.5v5M15 6v8M12.5 7.5v5" />
+                    </svg>
+                    <span>プレート</span>
+                  </button>
+                )}
+              </div>
+              <div className="inline-flex h-8 items-center divide-x divide-app-ink/10 overflow-hidden rounded-lg bg-app-panel ring-1 ring-app-ink/[0.08]">
+                <button
+                  type="button"
+                  aria-label="−1レップ"
+                  className="h-full cursor-pointer px-2.5 text-xs font-semibold text-app-ink tabular-nums active:bg-app-ink/[0.08]"
+                  onClick={() => stepReps(-1)}
+                >
+                  −1回
+                </button>
+                <button
+                  type="button"
+                  aria-label="+1レップ"
+                  className="h-full cursor-pointer px-2.5 text-xs font-semibold text-app-ink tabular-nums active:bg-app-ink/[0.08]"
+                  onClick={() => stepReps(1)}
+                >
+                  +1回
+                </button>
+              </div>
+            </div>
+          )}
           {set.notes.trim() && (
             <Button
               rounded
@@ -233,6 +343,14 @@ export const SetRow = memo(function SetRow({
           ) : null}
         </div>
       </div>
+      {plateCalcOpen && (
+        <PlateCalculatorSheet
+          weightKg={set.weight_kg}
+          unit={editor.unit}
+          onApplyWeightKg={(weightKg) => patch({ weight_kg: weightKg })}
+          onClose={() => setPlateCalcOpen(false)}
+        />
+      )}
       {expanded && (
         <BottomSheet
           title={`${exercise.name}・セット${index + 1}`}

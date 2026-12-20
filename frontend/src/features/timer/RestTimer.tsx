@@ -1,7 +1,7 @@
 import { Button } from 'konsta/react';
 import { memo, useEffect, useRef, useState } from 'react';
 import { formatRestTime, RestDurationEditor } from './RestDurationEditor';
-import { useRestTimer } from './useRestTimer';
+import { useRestTimer, type AutoStartTrigger } from './useRestTimer';
 
 const POINTER_DOWN_EVENT = 'pointerdown';
 const KEY_DOWN_EVENT = 'keydown';
@@ -9,15 +9,43 @@ const ESCAPE_KEY = 'Escape';
 
 export const RestTimer = memo(function RestTimer({
   shown,
+  exerciseId,
+  exerciseName,
+  exerciseRestSeconds,
+  onChangeExerciseRestSeconds,
+  autoStartTrigger,
 }: {
   shown: boolean;
+  exerciseId?: string;
+  exerciseName?: string;
+  exerciseRestSeconds?: number;
+  onChangeExerciseRestSeconds?: (seconds: number) => void;
+  autoStartTrigger?: AutoStartTrigger | null;
 }) {
-  const timer = useRestTimer();
+  const timer = useRestTimer({
+    exerciseId,
+    exerciseRestSeconds,
+    autoStartTrigger,
+  });
 
-  return shown ? <RestTimerRow timer={timer} /> : null;
+  return shown ? (
+    <RestTimerRow
+      timer={timer}
+      exerciseName={exerciseName}
+      onChangeExerciseRestSeconds={onChangeExerciseRestSeconds}
+    />
+  ) : null;
 });
 
-function RestTimerRow({ timer }: { timer: ReturnType<typeof useRestTimer> }) {
+function RestTimerRow({
+  timer,
+  exerciseName,
+  onChangeExerciseRestSeconds,
+}: {
+  timer: ReturnType<typeof useRestTimer>;
+  exerciseName?: string;
+  onChangeExerciseRestSeconds?: (seconds: number) => void;
+}) {
   const [editing, setEditing] = useState(false);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const notificationRef = useRef<HTMLDivElement>(null);
@@ -226,8 +254,12 @@ function RestTimerRow({ timer }: { timer: ReturnType<typeof useRestTimer> }) {
           duration={duration}
           remaining={remaining}
           running={running}
+          exerciseName={exerciseName}
+          autoStart={timer.autoStart}
+          onToggleAutoStart={timer.setAutoStart}
           onSelectDuration={(seconds) => {
             timer.changeDuration(seconds);
+            onChangeExerciseRestSeconds?.(seconds);
             setEditing(false);
           }}
           onAdjustRemaining={(delta) => {

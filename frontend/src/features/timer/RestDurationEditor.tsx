@@ -61,6 +61,9 @@ export function RestDurationEditor({
   duration,
   remaining,
   running,
+  exerciseName,
+  autoStart,
+  onToggleAutoStart,
   onSelectDuration,
   onAdjustRemaining,
   onClose,
@@ -68,6 +71,9 @@ export function RestDurationEditor({
   duration: number;
   remaining: number;
   running: boolean;
+  exerciseName?: string;
+  autoStart: boolean;
+  onToggleAutoStart: (enabled: boolean) => void;
   onSelectDuration: (seconds: number) => void;
   onAdjustRemaining: (deltaSeconds: number) => void;
   onClose: () => void;
@@ -102,6 +108,54 @@ export function RestDurationEditor({
   return (
     <BottomSheet title="休憩時間の設定" onClose={onClose}>
       <div className="space-y-5">
+        {exerciseName && (
+          <p className="m-0 flex items-center gap-1.5 px-1 text-xs text-app-ink/60">
+            <svg
+              viewBox="0 0 16 16"
+              aria-hidden="true"
+              className="size-3.5 shrink-0 text-primary"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="8" cy="8" r="6" />
+              <path d="M8 4.75V8l2 1.25" />
+            </svg>
+            <span>
+              「
+              <strong className="font-semibold text-app-ink">
+                {exerciseName}
+              </strong>
+              」の休憩時間として記憶
+            </span>
+          </p>
+        )}
+        <label className="m-0 flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-app-panel px-4 py-3 text-sm font-medium text-app-ink ring-1 ring-app-ink/[0.06]">
+          <span className="min-w-0">
+            セット完了時に自動開始
+            <small className="mt-0.5 block text-xs font-normal text-app-ink/55">
+              重量と回数が揃うと自動でカウントを始めます
+            </small>
+          </span>
+          <span className="relative inline-flex shrink-0 items-center">
+            <input
+              type="checkbox"
+              className="peer absolute inset-0 z-10 m-0! h-full! w-full! cursor-pointer opacity-0"
+              checked={autoStart}
+              onChange={(event) => onToggleAutoStart(event.target.checked)}
+            />
+            <span
+              aria-hidden="true"
+              className="h-[31px] w-[51px] rounded-full bg-app-ink/15 transition-[background-color] duration-200 ease-[var(--motion-ease-out)] peer-checked:bg-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-[2px] left-[2px] size-[27px] rounded-full bg-white shadow-sm transition-[translate] duration-200 ease-[var(--motion-ease-out)] peer-checked:translate-x-5"
+            />
+          </span>
+        </label>
         {canAdjustCurrent && (
           <section
             aria-label="現在の残り時間を調整"

@@ -4,6 +4,15 @@ import { localDate } from '../../../../shared/domain';
 import { dateLabel, shiftDate } from '../../lib/dates';
 import type { TimeUnit, WeightUnit } from './setPresentation';
 
+export type RecordTimerProps = {
+  shown: boolean;
+  exerciseId?: string;
+  exerciseName?: string;
+  exerciseRestSeconds?: number;
+  onChangeExerciseRestSeconds?: (seconds: number) => void;
+  autoStartTrigger?: { id: number; seconds: number } | null;
+};
+
 export const RecordControls = memo(function RecordControls({
   date,
   onDateChange,
@@ -18,6 +27,7 @@ export const RecordControls = memo(function RecordControls({
   timeUnit,
   setUnit,
   setTimeUnit,
+  timerContext,
   renderTimer,
 }: {
   date: string;
@@ -33,7 +43,8 @@ export const RecordControls = memo(function RecordControls({
   timeUnit: TimeUnit;
   setUnit: (value: WeightUnit) => void;
   setTimeUnit: (value: TimeUnit) => void;
-  renderTimer?: (shown: boolean) => ReactNode;
+  timerContext?: Omit<RecordTimerProps, 'shown'>;
+  renderTimer?: (props: RecordTimerProps) => ReactNode;
 }) {
   const controlsRef = useRef<HTMLDivElement>(null);
   const hasExercises = exerciseCount > 0;
@@ -186,7 +197,7 @@ export const RecordControls = memo(function RecordControls({
           )}
         </div>
       </div>
-      {renderTimer?.(shown && hasExercises)}
+      {renderTimer?.({ shown: shown && hasExercises, ...timerContext })}
     </div>
   );
 });

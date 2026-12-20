@@ -1,4 +1,5 @@
 import type { AppState } from '../../../../shared/schemas';
+import { clearSessionSupersets } from '../../../../shared/superset';
 import { mergeWorkout } from '../../../../shared/workoutMerge';
 import { stamp } from '../../lib/identity';
 
@@ -41,4 +42,5 @@ export function moveWorkout(data: AppState, id: string, date: string) {
   }
 
   mergeWorkout(data, source, target, updated);
+  clearSessionSupersets(data.settings, source.id);
 }

@@ -17,7 +17,13 @@ import {
   SettingsIcon,
 } from './SettingsIcon';
 
-export default function Settings({ onManage }: { onManage: () => void }) {
+export default function Settings({
+  onManage,
+  onManageTemplates,
+}: {
+  onManage: () => void;
+  onManageTemplates: () => void;
+}) {
   const theme = useAtomValue(themeAtom);
   const changeTheme = useSetAtom(changeThemeAtom);
 
@@ -65,6 +71,23 @@ export default function Settings({ onManage }: { onManage: () => void }) {
             </SettingsIcon>
           }
           onClick={onManage}
+        />
+        <ListItem
+          {...SETTINGS_ITEM_PROPS}
+          link
+          linkComponent="button"
+          contentClassName="w-full text-left"
+          linkProps={{ type: 'button' }}
+          title="テンプレートの管理"
+          media={
+            <SettingsIcon tone="emerald">
+              <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
+              <rect x="9" y="3" width="6" height="4" rx="1" />
+              <path d="M9 12h6" />
+              <path d="M9 16h4" />
+            </SettingsIcon>
+          }
+          onClick={onManageTemplates}
         />
       </List>
 
