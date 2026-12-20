@@ -22,7 +22,7 @@ import { History } from '../features/history';
 import { Home } from '../features/home';
 import { Record } from '../features/record';
 import { Settings } from '../features/settings';
-import { loadTemplateLibrary } from '../features/templates';
+import { loadTemplateLibrary, MenuBoard } from '../features/templates';
 import { RestTimer } from '../features/timer';
 import { usePageMotion } from './usePageMotion';
 
@@ -147,6 +147,18 @@ export default function App() {
                   onOpenAnalytics={(metric) =>
                     navigate(`/history?tab=analysis&metric=${metric}`)
                   }
+                  renderMenuBoard={(today) => (
+                    <MenuBoard
+                      date={today}
+                      onApplied={(appliedDate, firstLinkId) => {
+                        setDate(appliedDate);
+                        navigate(
+                          `/record?date=${appliedDate}#exercise-${firstLinkId}`,
+                        );
+                      }}
+                      onManageTemplates={() => navigate('/templates')}
+                    />
+                  )}
                 />
               )}
               {recordOpened && (
@@ -160,6 +172,24 @@ export default function App() {
                     }}
                     onPickExercise={() => openSelection(date)}
                     renderTimer={renderRestTimer}
+                    renderMenuBoard={({
+                      date: targetDate,
+                      onApplied,
+                      onClose,
+                    }) => (
+                      <MenuBoard
+                        date={targetDate}
+                        applyLabel="このメニューを追加"
+                        variant="sheet"
+                        onApplied={(_appliedDate, firstLinkId) =>
+                          onApplied(firstLinkId)
+                        }
+                        onManageTemplates={() => {
+                          onClose();
+                          navigate('/templates');
+                        }}
+                      />
+                    )}
                   />
                 </div>
               )}

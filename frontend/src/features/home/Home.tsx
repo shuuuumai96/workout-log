@@ -1,6 +1,6 @@
 import { Block, Button, List, ListItem } from 'konsta/react';
 import { useAtomValue } from 'jotai';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { localDate } from '../../../../shared/domain';
 import type { HomeOverviewData } from '../../../../shared/schemas';
 import { dateLabel, shiftDate } from '../../lib/dates';
@@ -101,12 +101,14 @@ export interface HomeProps {
   onSelectDate: (date: string) => void;
   onStartRecord?: (date: string) => void;
   onOpenAnalytics?: (metric: 'volume' | 'cardio') => void;
+  renderMenuBoard?: (today: string) => ReactNode;
 }
 
 export default function Home({
   onSelectDate,
   onStartRecord = onSelectDate,
   onOpenAnalytics,
+  renderMenuBoard,
 }: HomeProps) {
   const revision = useAtomValue(journalRevisionAtom);
   const dirty = useAtomValue(journalDirtyAtom);
@@ -352,7 +354,9 @@ export default function Home({
         onOpenAnalytics={onOpenAnalytics}
       />
 
-      <details className="home-calendar-disclosure mt-5">
+      {renderMenuBoard?.(today)}
+
+      <details className="home-calendar-disclosure mt-6">
         <summary className="flex min-h-12 list-none cursor-pointer items-center justify-between gap-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
           <span className="inline-flex items-center gap-1.5">
             記録カレンダー
@@ -378,7 +382,7 @@ export default function Home({
           component="section"
           strong
           inset
-          className="home-calendar-section mx-0! my-3! rounded-2xl! border border-app-ink/[0.07] p-3!"
+          className="home-calendar-section mx-0! my-3! rounded-2xl! border-0 p-3! ring-1 ring-app-ink/[0.06]"
           aria-label="トレーニングカレンダー"
         >
           <div className="home-month-heading flex items-center justify-between gap-2 px-1">
@@ -521,7 +525,7 @@ export default function Home({
         component="section"
         strong
         inset
-        className="home-recent-section mx-0! my-5! rounded-2xl! border border-app-ink/[0.07] p-4!"
+        className="home-recent-section mx-0! my-6! rounded-2xl! border-0 p-4! ring-1 ring-app-ink/[0.06]"
       >
         <h2>直近の記録</h2>
         {overview.recent.length ? (
@@ -557,7 +561,7 @@ export default function Home({
         component="section"
         strong
         inset
-        className="home-volume-section mx-0! my-5! rounded-2xl! border border-app-ink/[0.07] p-4!"
+        className="home-volume-section mx-0! my-6! rounded-2xl! border-0 p-4! ring-1 ring-app-ink/[0.06]"
       >
         <div className="home-volume-heading flex flex-wrap items-baseline justify-between gap-2 [&>span]:text-xs [&>span]:text-app-ink/60">
           <h2>総負荷量</h2>

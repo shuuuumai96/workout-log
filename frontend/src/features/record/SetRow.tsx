@@ -191,7 +191,7 @@ export const SetRow = memo(function SetRow({
           {...swipe.handlers}
         >
           <div
-            className={`set-grid grid grid-cols-[1.75rem_3rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem] items-center gap-2 border-l-2 px-3 py-1.5 set-row min-h-16 tabular-nums ${active ? 'border-primary bg-primary/[0.06] dark:bg-primary/[0.14]' : 'border-transparent'} ${set.is_completed ? 'is-complete' : ''}`}
+            className={`set-grid grid grid-cols-[1.75rem_3rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem] items-center gap-2 border-l-2 px-3 py-1.5 set-row min-h-16 tabular-nums ${active ? 'border-primary bg-primary/[0.035] dark:bg-primary/[0.09]' : 'border-transparent'} ${set.is_completed ? 'is-complete' : ''}`}
             role="group"
             aria-label={`${index + 1}セット目`}
             data-active={active}
@@ -246,7 +246,7 @@ export const SetRow = memo(function SetRow({
           </div>
           {active && !cardio && (
             <div
-              className="quick-adjust-bar flex flex-wrap items-center justify-between gap-2 border-t border-app-ink/[0.05] bg-primary/[0.03] px-3 py-2 dark:bg-primary/[0.08]"
+              className="quick-adjust-bar flex flex-wrap items-center justify-between gap-2 border-t border-app-ink/[0.05] px-3 py-2"
               role="group"
               aria-label={`セット${index + 1}のクイック調整`}
             >

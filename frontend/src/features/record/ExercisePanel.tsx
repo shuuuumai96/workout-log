@@ -97,10 +97,10 @@ export const ExercisePanel = memo(function ExercisePanel({
       className={`workout-panel mx-0! overflow-visible! p-0! ${
         inSupersetGroup
           ? 'my-0! rounded-none! border-0 bg-app-panel'
-          : `my-4! rounded-2xl! border ${
+          : `my-4! rounded-2xl! border-0 ${
               active
-                ? 'border-primary/30 shadow-[0_2px_12px_rgba(0,0,0,0.04)] dark:border-primary/40 dark:shadow-none'
-                : 'border-app-ink/[0.07]'
+                ? 'ring-1 ring-primary/35 dark:ring-primary/40'
+                : 'ring-1 ring-app-ink/[0.06]'
             }`
       }`}
       id={`exercise-${link.id}`}
@@ -110,29 +110,28 @@ export const ExercisePanel = memo(function ExercisePanel({
       onFocusCapture={() => onActivate(link.id)}
     >
       <div
-        className={`workout-heading flex items-center justify-between gap-2 px-4 pt-3.5 pb-3 [&_h2]:text-xl [&_h2]:leading-snug [&_h2]:tracking-tight [&_small]:mt-0.5 [&_small]:block ${
+        className={`workout-heading flex items-center justify-between gap-2 px-4 pt-3.5 pb-3 [&_h2]:text-lg [&_h2]:leading-snug [&_h2]:tracking-tight [&_small]:mt-0.5 [&_small]:block ${
           inSupersetGroup ? '' : 'rounded-t-2xl'
-        } ${active ? 'bg-primary/[0.06] dark:bg-primary/[0.14]' : ''}`}
+        } ${active ? 'bg-primary/[0.035] dark:bg-primary/[0.09]' : ''}`}
       >
-        <div>
-          <span
-            className={`mb-0.5 block text-xs font-semibold ${
-              active ? 'text-primary' : 'text-app-ink/60'
-            }`}
-          >
-            {active ? '入力中の種目' : `${completeCount}セット記録`}
-          </span>
+        <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <h2>{exercise.name}</h2>
             {occurrenceLabel && (
-              <span className="text-xs font-normal text-app-ink/60">
+              <span className="text-xs font-normal text-app-ink/55">
                 {occurrenceLabel}
               </span>
             )}
           </div>
-          <small className="text-app-ink/60!">
+          <small className="text-app-ink/55!">
             {exercise.muscle_group} · {equipmentNames[exercise.equipment]}
+            {completeCount > 0 ? ` · ${completeCount}セット記録` : ''}
           </small>
+          {link.notes.trim() && (
+            <p className="exercise-target-note mt-2 mb-0 border-l-2 border-primary/50 pl-2.5 text-xs leading-relaxed whitespace-pre-wrap text-app-ink/70 [overflow-wrap:anywhere]">
+              {link.notes}
+            </p>
+          )}
           {bestSetIds.size > 0 && (
             <span className="exercise-best mt-1 inline-block text-xs font-semibold text-emerald-700 dark:text-emerald-300">
               ★ 過去最高重量

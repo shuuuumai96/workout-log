@@ -41,7 +41,7 @@ export function SaveTemplateSheet({
           <input
             type="text"
             value={name}
-            placeholder="例：胸・肩の日"
+            placeholder="テンプレート名を入力"
             onChange={(event) => {
               setName(event.target.value);
               setError('');
@@ -53,7 +53,7 @@ export function SaveTemplateSheet({
           <input
             type="text"
             value={description}
-            placeholder="例：週2回の基本メニュー"
+            placeholder="メモを入力"
             onChange={(event) => setDescription(event.target.value)}
           />
         </label>

@@ -42,6 +42,7 @@ import {
   toggleSupersetPair,
 } from '../../../../shared/superset';
 import { dateLabel, shiftDate } from '../../lib/dates';
+import { BottomSheet } from '../../components/BottomSheet';
 import { useSwipePaging } from '../../lib/useSwipePaging';
 import { useFlipList } from './useFlipList';
 import { RecordControls, type RecordTimerProps } from './RecordControls';
@@ -92,12 +93,18 @@ export default function Record({
   onDateChange,
   onPickExercise,
   renderTimer,
+  renderMenuBoard,
 }: {
   date: string;
   visible?: boolean;
   onDateChange: (date: string) => void;
   onPickExercise: () => void;
   renderTimer?: (props: RecordTimerProps) => ReactNode;
+  renderMenuBoard?: (props: {
+    date: string;
+    onApplied: (firstLinkId: string) => void;
+    onClose: () => void;
+  }) => ReactNode;
 }) {
   const revision = useAtomValue(journalRevisionAtom);
   const ensureDay = useSetAtom(ensureRecordDayAtom);
@@ -135,6 +142,7 @@ export default function Record({
   const [summary, setSummary] = useState(false);
   const [moving, setMoving] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [templateFeedback, setTemplateFeedback] = useState('');
   const [autoStartTrigger, setAutoStartTrigger] = useState<{
     id: number;
@@ -349,7 +357,7 @@ export default function Record({
   const dateSwipe = useSwipePaging({
     onPrevious: () => onDateChange(shiftDate(date, -1)),
     onNext: () => onDateChange(shiftDate(date, 1)),
-    enabled: !summary && !moving && !savingTemplate,
+    enabled: !summary && !moving && !savingTemplate && !menuOpen,
     ignoreSelector: RECORD_SWIPE_IGNORE,
   });
   const setViewContentElement = useCallback(
@@ -436,6 +444,7 @@ export default function Record({
         timeUnit={timeUnit}
         setUnit={setUnit}
         setTimeUnit={setTimeUnit}
+        onOpenMenuBoard={renderMenuBoard ? () => setMenuOpen(true) : undefined}
         timerContext={timerContext}
         renderTimer={renderTimer}
       />
@@ -453,6 +462,22 @@ export default function Record({
             </Suspense>
           ) : (
             <>
+              {menuOpen && renderMenuBoard && (
+                <BottomSheet
+                  title="メニュー表"
+                  closeLabel="閉じる"
+                  onClose={() => setMenuOpen(false)}
+                >
+                  {renderMenuBoard({
+                    date,
+                    onApplied: (firstLinkId) => {
+                      setMenuOpen(false);
+                      setActiveLinkId(firstLinkId);
+                    },
+                    onClose: () => setMenuOpen(false),
+                  })}
+                </BottomSheet>
+              )}
               {moving && workout && (
                 <Suspense fallback={null}>
                   <MoveWorkoutSheet
@@ -700,11 +725,11 @@ export default function Record({
                   return (
                     <div
                       key={`superset-${first.entry.link.id}-${second.entry.link.id}`}
-                      className="superset-group my-4 overflow-hidden rounded-2xl border border-primary/25 bg-app-panel shadow-[0_2px_14px_rgba(0,0,0,0.04)] dark:border-primary/35 dark:shadow-none"
+                      className="superset-group my-4 overflow-visible rounded-2xl border border-primary/25 bg-app-panel shadow-[0_2px_14px_rgba(0,0,0,0.04)] dark:border-primary/35 dark:shadow-none"
                       role="group"
                       aria-label={`スーパーセット：${first.entry.exercise.name}・${second.entry.exercise.name}`}
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-primary/15 bg-primary/[0.06] px-4 py-2 text-xs dark:bg-primary/[0.12]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-2xl border-b border-primary/15 bg-primary/[0.06] px-4 py-2 text-xs dark:bg-primary/[0.12]">
                         <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
                           <svg
                             viewBox="0 0 16 16"

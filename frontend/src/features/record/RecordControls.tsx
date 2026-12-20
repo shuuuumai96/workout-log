@@ -27,6 +27,7 @@ export const RecordControls = memo(function RecordControls({
   timeUnit,
   setUnit,
   setTimeUnit,
+  onOpenMenuBoard,
   timerContext,
   renderTimer,
 }: {
@@ -43,6 +44,7 @@ export const RecordControls = memo(function RecordControls({
   timeUnit: TimeUnit;
   setUnit: (value: WeightUnit) => void;
   setTimeUnit: (value: TimeUnit) => void;
+  onOpenMenuBoard?: () => void;
   timerContext?: Omit<RecordTimerProps, 'shown'>;
   renderTimer?: (props: RecordTimerProps) => ReactNode;
 }) {
@@ -145,11 +147,34 @@ export const RecordControls = memo(function RecordControls({
           <span aria-hidden="true">＋</span>
         </Button>
       </div>
-      <div className="record-summary flex items-center justify-between py-1 text-xs text-app-ink/60">
-        <span>
-          {exerciseCount}種目 <span className="separator px-1">/</span>{' '}
-          {completeCount}セット記録
-        </span>
+      <div className="record-summary flex items-center justify-between gap-2 py-1 text-xs text-app-ink/60">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate">
+            {exerciseCount}種目 <span className="separator px-0.5">/</span>{' '}
+            {completeCount}セット記録
+          </span>
+          {onOpenMenuBoard && (
+            <button
+              type="button"
+              aria-label="メニュー表を開く"
+              className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-app-ink/[0.06] px-2.5 text-xs font-medium text-app-ink/80 active:bg-app-ink/12"
+              onClick={onOpenMenuBoard}
+            >
+              <svg
+                viewBox="0 0 16 16"
+                aria-hidden="true"
+                className="size-3.5 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              >
+                <path d="M3 4.5h10M3 8h10M3 11.5h6.5" />
+              </svg>
+              <span>メニュー表</span>
+            </button>
+          )}
+        </div>
         <div className="flex flex-wrap justify-end gap-2 [&_button[aria-pressed=false]]:text-app-ink/75!">
           {(hasStrength || !hasCardio) && (
             <Segmented

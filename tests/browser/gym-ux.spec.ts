@@ -205,3 +205,100 @@ test('種目別の休憩時間記憶・自動開始・スーパーセット・�
   ).toBeVisible();
   await expect(timerRegion).toContainText('1:00');
 });
+
+test('メニュー表の自由タブ・全体メモ・記録画面の目標ガイド連携が動作する', async ({
+  page,
+  request,
+}) => {
+  const data = twoExerciseState();
+  const [bench, row] = data.exercises;
+  const timestamp = new Date().toISOString();
+  const templateAId = randomUUID();
+  const templateBId = randomUUID();
+
+  data.workouts = [];
+  data.workout_exercises = [];
+  data.sets = [];
+  data.workout_templates.push(
+    {
+      id: templateAId,
+      name: '胸・三頭',
+      description: '',
+      created_at: timestamp,
+      updated_at: timestamp,
+    },
+    {
+      id: templateBId,
+      name: '背中・二頭',
+      description: '',
+      created_at: timestamp,
+      updated_at: timestamp,
+    },
+  );
+  data.template_exercises.push(
+    {
+      id: randomUUID(),
+      template_id: templateAId,
+      exercise_id: bench.id,
+      order_index: 0,
+      target_sets: 3,
+      target_reps: 8,
+      notes: 'トップ 47.5kg×6〜8回 / バックオフ 42.5kg×8〜12回',
+    },
+    {
+      id: randomUUID(),
+      template_id: templateBId,
+      exercise_id: row.id,
+      order_index: 0,
+      target_sets: 3,
+      target_reps: 10,
+      notes: '20kg×10回・休憩90秒',
+    },
+  );
+  await replaceTestDatabase(request, data);
+
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto('/');
+
+  const menuBoard = page.getByRole('region', { name: 'メニュー表' });
+
+  await expect(menuBoard).toBeVisible();
+  await expect(menuBoard).toContainText(
+    'トップ 47.5kg×6〜8回 / バックオフ 42.5kg×8〜12回',
+  );
+  await expectNoHorizontalScroll(page, 320);
+
+  await menuBoard.getByRole('tab', { name: '背中・二頭' }).click();
+  await expect(menuBoard).toContainText('20kg×10回・休憩90秒');
+
+  await menuBoard
+    .getByRole('button', { name: '＋ スケジュール・方針メモを追加' })
+    .click();
+  await menuBoard
+    .getByLabel('見出し（任意）')
+    .fill('今月のスケジュールと回し方');
+  await menuBoard
+    .getByLabel('全体メモ・スケジュール')
+    .fill('週3回でローテーション');
+  await menuBoard.getByRole('button', { name: '保存する' }).click();
+  await expect(page.getByRole('status').first()).toContainText('保存済み');
+
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'メニュー表' })).toContainText(
+    '今月のスケジュールと回し方',
+  );
+
+  await page
+    .getByRole('region', { name: 'メニュー表' })
+    .getByRole('button', { name: 'このメニューを今日に適用' })
+    .click();
+  await expect(
+    page.getByRole('region', { name: 'ベンチプレス' }),
+  ).toContainText('トップ 47.5kg×6〜8回 / バックオフ 42.5kg×8〜12回');
+
+  await page.getByRole('button', { name: 'メニュー表を開く' }).click();
+  const sheet = page.getByRole('dialog', { name: 'メニュー表' });
+
+  await expect(sheet).toBeVisible();
+  await expect(sheet).toContainText('今月のスケジュールと回し方');
+});

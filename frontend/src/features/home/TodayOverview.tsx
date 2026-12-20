@@ -35,20 +35,20 @@ export function TodayOverview({
         strong
         inset
         aria-label="今日のトレーニング"
-        className="home-today mx-0! my-0! rounded-2xl! border border-app-ink/[0.07] bg-app-panel! p-5! shadow-[0_2px_12px_rgba(0,0,0,0.04)] dark:shadow-none"
+        className="home-today mx-0! my-0! rounded-2xl! border-0 bg-app-panel! p-5! ring-1 ring-app-ink/[0.06]"
       >
-        <h2 className="text-sm! font-semibold! text-app-ink/60">
+        <h2 className="text-sm! font-medium! text-app-ink/55">
           今日のトレーニング
         </h2>
         <div className="my-3.5 flex items-baseline gap-2.5">
-          <strong className="home-completed text-6xl leading-none font-bold tracking-tight text-primary tabular-nums">
+          <strong className="home-completed text-6xl leading-none font-bold tracking-[-0.03em] text-primary tabular-nums">
             {completed}
           </strong>
-          <span className="text-base font-medium text-app-ink/70">
+          <span className="text-base font-medium text-app-ink/65">
             セット記録
           </span>
         </div>
-        <p className="mt-0! mb-5! text-sm text-app-ink/65">
+        <p className="mt-0! mb-5! text-sm text-app-ink/60">
           {hasRecord
             ? `${overview.today?.exerciseCount ?? 0}種目を記録`
             : '今日の最初のセットを、ここから。'}
@@ -64,10 +64,9 @@ export function TodayOverview({
           strong
           inset
           aria-label="今日の総負荷量"
-          className="home-volume-today relative mx-0! my-0! min-w-0 rounded-2xl! border border-violet-500/15 p-4! transition-transform duration-100 motion-safe:has-[button:active]:scale-[0.98]"
-          colors={{ strongBgIos: 'bg-violet-50/90 dark:bg-violet-950/70' }}
+          className="home-volume-today relative mx-0! my-0! min-w-0 rounded-2xl! border-0 bg-app-panel! p-4! ring-1 ring-app-ink/[0.06] transition-transform duration-100 motion-safe:has-[button:active]:scale-[0.98]"
         >
-          <h2 className="text-sm! font-semibold!">
+          <h2 className="text-sm! font-medium! text-app-ink/60">
             {onOpenAnalytics ? (
               <button
                 type="button"
@@ -78,7 +77,7 @@ export function TodayOverview({
                 <span>総負荷量</span>
                 <span
                   aria-hidden="true"
-                  className="text-base leading-none font-normal text-violet-700/60 dark:text-violet-300/70"
+                  className="text-base leading-none font-normal text-app-ink/35"
                 >
                   ›
                 </span>
@@ -87,33 +86,29 @@ export function TodayOverview({
               '総負荷量'
             )}
           </h2>
-          <p className="mt-2.5! mb-0! break-all text-3xl leading-none font-bold tracking-tight text-violet-700 dark:text-violet-300 tabular-nums">
+          <p className="mt-2.5! mb-0! break-all text-3xl leading-none font-bold tracking-[-0.02em] text-app-ink tabular-nums">
             {volume.value}
-            <span className="ml-1 text-sm font-medium">{volume.unit}</span>
+            <span className="ml-1 text-sm font-medium text-app-ink/55">
+              {volume.unit}
+            </span>
           </p>
-          <p className="mt-1.5! mb-2! text-xs text-violet-900/75 dark:text-violet-200/80">
-            完了した通常の重量種目
-          </p>
-          <div className="text-violet-500 dark:text-violet-400">
+          <p className="mt-1.5! mb-2.5! text-xs text-app-ink/50">過去7日間</p>
+          <div className="text-primary/80">
             <ActivitySparkline
               points={overview.week}
               metric="volume"
               label="過去7日間の総負荷量"
             />
           </div>
-          <span className="mt-1.5 block text-xs text-violet-900/75 dark:text-violet-200/80">
-            過去7日間
-          </span>
         </Block>
         <Block
           component="section"
           strong
           inset
           aria-label="今日の有酸素運動"
-          className="home-cardio-today relative mx-0! my-0! min-w-0 rounded-2xl! border border-cyan-500/15 p-4! transition-transform duration-100 motion-safe:has-[button:active]:scale-[0.98]"
-          colors={{ strongBgIos: 'bg-cyan-50/90 dark:bg-cyan-950/70' }}
+          className="home-cardio-today relative mx-0! my-0! min-w-0 rounded-2xl! border-0 bg-app-panel! p-4! ring-1 ring-app-ink/[0.06] transition-transform duration-100 motion-safe:has-[button:active]:scale-[0.98]"
         >
-          <h2 className="text-sm! font-semibold!">
+          <h2 className="text-sm! font-medium! text-app-ink/60">
             {onOpenAnalytics ? (
               <button
                 type="button"
@@ -124,7 +119,7 @@ export function TodayOverview({
                 <span>有酸素運動</span>
                 <span
                   aria-hidden="true"
-                  className="text-base leading-none font-normal text-cyan-800/60 dark:text-cyan-300/70"
+                  className="text-base leading-none font-normal text-app-ink/35"
                 >
                   ›
                 </span>
@@ -133,22 +128,17 @@ export function TodayOverview({
               '有酸素運動'
             )}
           </h2>
-          <p className="mt-2.5! mb-0! text-3xl leading-none font-bold tracking-tight text-cyan-800 dark:text-cyan-300 tabular-nums">
+          <p className="mt-2.5! mb-0! text-3xl leading-none font-bold tracking-[-0.02em] text-app-ink tabular-nums">
             {durationLabel(overview.cardioSeconds)}
           </p>
-          <p className="mt-1.5! mb-2! text-xs text-cyan-900/75 dark:text-cyan-200/80">
-            運動時間（分:秒）
-          </p>
-          <div className="text-cyan-600 dark:text-cyan-400">
+          <p className="mt-1.5! mb-2.5! text-xs text-app-ink/50">過去7日間</p>
+          <div className="text-emerald-600/80 dark:text-emerald-400/80">
             <ActivitySparkline
               points={overview.week}
               metric="duration_seconds"
               label="過去7日間の有酸素運動時間"
             />
           </div>
-          <span className="mt-1.5 block text-xs text-cyan-900/75 dark:text-cyan-200/80">
-            過去7日間
-          </span>
         </Block>
       </div>
     </div>

@@ -10,6 +10,7 @@ import {
   totalPlatesPerSide,
   totalWeightFromPlates,
 } from '../shared/plateCalculator';
+import { readProgramNote, writeProgramNote } from '../shared/programNote';
 import { emptyState } from '../shared/state';
 import {
   clearSessionSupersets,
@@ -173,5 +174,26 @@ describe('スーパーセットのペア管理', () => {
     toggleSupersetPair(settings, sessionId, 'a', 'b');
     clearSessionSupersets(settings, sessionId);
     expect(readSupersetPairs(settings, sessionId)).toEqual([]);
+  });
+});
+
+describe('スケジュール・方針メモ', () => {
+  it('見出しと本文を設定マップへ保存・クリアできる', () => {
+    const settings: Record<string, string> = {};
+
+    expect(readProgramNote(settings)).toEqual({ title: '', body: '' });
+
+    writeProgramNote(settings, {
+      title: '今月のスケジュールと回し方',
+      body: '週3回でローテーション',
+    });
+    expect(readProgramNote(settings)).toEqual({
+      title: '今月のスケジュールと回し方',
+      body: '週3回でローテーション',
+    });
+
+    writeProgramNote(settings, { title: '   ', body: '  ' });
+    expect(readProgramNote(settings)).toEqual({ title: '', body: '' });
+    expect(Object.keys(settings)).toHaveLength(0);
   });
 });
