@@ -3,30 +3,11 @@ import type {
   AnalyticsOverviewData,
   AnalyticsSummaryRow,
 } from '../../shared/schemas.js';
-
-export interface AnalyticsQueryOptions {
-  exercise_id?: string;
-  start?: string;
-  end?: string;
-  muscle?: string;
-  completion?: string;
-}
-
-export interface AnalyticsOverviewQueryOptions {
-  start?: string;
-  end?: string;
-  muscle?: string;
-}
-
-/** 分析集計データの読み取りリポジトリ境界。 */
-export interface AnalyticsRepository {
-  revision(): number;
-  analyticsSummary(options: AnalyticsQueryOptions): AnalyticsSummaryRow[];
-  analyticsOverview(
-    options: AnalyticsOverviewQueryOptions,
-  ): AnalyticsOverviewData;
-  analyticsExerciseDetail(exerciseId: string): AnalyticsExerciseDetailData;
-}
+import type {
+  AnalyticsOverviewQueryOptions,
+  AnalyticsQueryOptions,
+  AnalyticsRepository,
+} from '../domain/repositories.js';
 
 export interface AnalyticsServicePort {
   revision(): number;

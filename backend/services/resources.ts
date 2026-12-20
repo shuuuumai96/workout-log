@@ -1,29 +1,14 @@
-import type {
-  AppState,
-  MutationPayload,
-  RecordCollection,
-  SetData,
-} from '../../shared/schemas.js';
+import type { AppState, SetData } from '../../shared/schemas.js';
 import { emptyState } from '../../shared/state.js';
+import type {
+  ResourceKey,
+  ResourceRepository,
+} from '../domain/repositories.js';
 import { notFoundError, validationError } from '../errors.js';
 
 const RESOURCE_NOT_FOUND = '記録がありません';
 const DUPLICATE_ID = 'IDが重複しています';
 const CONFLICT_MESSAGE = '記録が更新されています';
-
-export type ResourceKey = RecordCollection;
-
-/** 個別リソースCRUDのための永続化リポジトリ境界。 */
-export interface ResourceRepository {
-  readCollection<K extends ResourceKey>(key: K): AppState[K];
-  readById<K extends ResourceKey>(
-    key: K,
-    id: string,
-  ): AppState[K][number] | undefined;
-  readSetsByLink(workoutExerciseId: string): SetData[];
-  applyMutations(batch: MutationPayload, conflictMessage: string): number;
-  deleteResource(key: ResourceKey, id: string): { ok: boolean };
-}
 
 export interface ResourceServicePort {
   list<K extends ResourceKey>(

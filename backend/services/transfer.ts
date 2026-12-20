@@ -5,6 +5,7 @@ import {
   type BackupImport,
   type ExportPeriod,
 } from '../../shared/schemas.js';
+import type { TransferRepository } from '../domain/repositories.js';
 import { validateState } from '../domain/validateState.js';
 import { conflictError } from '../errors.js';
 import { APPLICATION_VERSION } from '../version.js';
@@ -12,14 +13,6 @@ import { createAnalysisExport } from './analysisExport.js';
 
 export const IMPORT_REVISION_CONFLICT =
   '記録が更新されています。最新の記録を読み込んでから、もう一度ファイルを確認してください。';
-
-/** バックアップと期間エクスポートのためのリポジトリ境界。 */
-export interface TransferRepository {
-  revision(): number;
-  readBackupState(): AppState;
-  periodSlice(start?: string, end?: string): AppState;
-  replaceBackupState(state: AppState, expectedRevision: number): number;
-}
 
 export interface TransferServicePort {
   exportBackup(): typeof Backup.static;

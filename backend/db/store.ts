@@ -8,6 +8,12 @@ import type {
   MutationPayload,
   RecordCollection,
 } from '../../shared/schemas.js';
+import type {
+  AnalyticsOverviewQueryOptions,
+  AnalyticsQueryOptions,
+  BackendStore,
+  HistoryQueryOptions,
+} from '../domain/repositories.js';
 import { CURRENT_SCHEMA_VERSION, initializeDatabase } from './migrations.js';
 import {
   deletePushTimer,
@@ -40,9 +46,6 @@ import {
   readRevision,
   readSetsByLinkIds,
   readWorkoutCalendar,
-  type AnalyticsOverviewQueryOptions,
-  type AnalyticsQueryOptions,
-  type HistoryQueryOptions,
 } from './queries.js';
 import * as schema from './schema.js';
 
@@ -52,7 +55,7 @@ export type {
   HistoryQueryOptions,
 };
 
-export class Store {
+export class Store implements BackendStore {
   readonly schemaVersion = CURRENT_SCHEMA_VERSION;
 
   readonly db: Database;

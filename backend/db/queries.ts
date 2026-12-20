@@ -40,6 +40,11 @@ import type {
   WorkoutCalendarData,
 } from '../../shared/schemas.js';
 import { SET_TYPES } from '../../shared/setFields.js';
+import type {
+  AnalyticsOverviewQueryOptions,
+  AnalyticsQueryOptions,
+  HistoryQueryOptions,
+} from '../domain/repositories.js';
 import { fromStoredSet } from './codecs.js';
 import { SET_HAS_INPUT_SQL } from './migrations.js';
 import * as schema from './schema.js';
@@ -609,16 +614,7 @@ export function readWorkoutCalendar(
   };
 }
 
-export type HistoryQueryOptions = {
-  start?: string;
-  end?: string;
-  exercise_id?: string;
-  muscle?: string;
-  completion?: string;
-  cursor?: string;
-  until_date?: string;
-  limit?: number;
-};
+export type { HistoryQueryOptions };
 
 function queryMatchingHistoryDates(
   db: DbExecutor,
@@ -1025,13 +1021,7 @@ export function readHistoryPage(
   };
 }
 
-export type AnalyticsQueryOptions = {
-  exercise_id?: string;
-  start?: string;
-  end?: string;
-  muscle?: string;
-  completion?: string;
-};
+export type { AnalyticsQueryOptions };
 
 type DailyAnalyticsTotals = {
   volume: number;
@@ -1293,11 +1283,7 @@ export function readAnalyticsSummary(
   });
 }
 
-export type AnalyticsOverviewQueryOptions = {
-  start?: string;
-  end?: string;
-  muscle?: string;
-};
+export type { AnalyticsOverviewQueryOptions };
 
 const compareCodeUnits = (left: string, right: string) =>
   left < right ? -1 : left > right ? 1 : 0;

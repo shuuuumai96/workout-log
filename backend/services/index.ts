@@ -1,34 +1,38 @@
 import { Store } from '../db/store.js';
+import type {
+  AnalyticsOverviewQueryOptions,
+  AnalyticsQueryOptions,
+  AnalyticsRepository,
+  BackendStore,
+  HistoryQueryOptions,
+  JournalRepository,
+  MutationInspectResult,
+  PushTimerRecord,
+  PushTimerRepository,
+  ResourceKey,
+  ResourceRepository,
+  TransferRepository,
+} from '../domain/repositories.js';
 import {
   AnalyticsService as AnalyticsServiceImpl,
-  type AnalyticsOverviewQueryOptions,
-  type AnalyticsQueryOptions,
-  type AnalyticsRepository,
   type AnalyticsServicePort,
 } from './analytics.js';
 import {
   JournalService as JournalServiceImpl,
-  type HistoryQueryOptions,
-  type JournalRepository,
   type JournalServicePort,
 } from './journal.js';
 import {
   PushTimerService as PushTimerServiceImpl,
   type PushDispatcher,
   type PushTimerLogger,
-  type PushTimerRecord,
-  type PushTimerRepository,
   type PushTimerServicePort,
 } from './pushTimer.js';
 import {
   ResourceService as ResourceServiceImpl,
-  type ResourceKey,
-  type ResourceRepository,
   type ResourceServicePort,
 } from './resources.js';
 import {
   TransferService as TransferServiceImpl,
-  type TransferRepository,
   type TransferServicePort,
 } from './transfer.js';
 
@@ -37,9 +41,11 @@ export type {
   AnalyticsQueryOptions,
   AnalyticsRepository,
   AnalyticsServicePort as AnalyticsService,
+  BackendStore,
   HistoryQueryOptions,
   JournalRepository,
   JournalServicePort as JournalService,
+  MutationInspectResult,
   PushDispatcher,
   PushTimerLogger,
   PushTimerRecord,
@@ -51,17 +57,6 @@ export type {
   TransferRepository,
   TransferServicePort as TransferService,
 };
-
-/** バックエンド永続化実装が満たすべき統合リポジトリ境界。 */
-export interface BackendStore
-  extends
-    JournalRepository,
-    AnalyticsRepository,
-    ResourceRepository,
-    TransferRepository,
-    PushTimerRepository {
-  close(): void;
-}
 
 export interface BackendServicesOptions {
   databasePath: string;

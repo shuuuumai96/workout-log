@@ -4,22 +4,8 @@ import {
   sign,
   type KeyObject,
 } from 'node:crypto';
+import type { PushTimerRepository } from '../domain/repositories.js';
 import { validationError } from '../errors.js';
-
-export interface PushTimerRecord {
-  endpoint: string;
-  fire_at_ms: number;
-}
-
-/** Web Push 鍵と予約タイマーの永続化リポジトリ境界。 */
-export interface PushTimerRepository {
-  readMeta(key: string): string | undefined;
-  upsertMeta(key: string, value: string): void;
-  listPushTimers(): PushTimerRecord[];
-  upsertPushTimer(endpoint: string, fireAtMs: number): void;
-  deletePushTimer(endpoint: string): void;
-  deletePushTimers(endpoints: string[]): void;
-}
 
 export interface PushTimerServicePort {
   publicKey(): string;
