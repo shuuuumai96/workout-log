@@ -1,6 +1,6 @@
 {
   "name": "workout-log",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "筋トレ・有酸素運動を記録し、前回の実績を見ながら入力できる個人用トレーニング記録アプリ。",
   "main": "index.js",
   "directories": {
