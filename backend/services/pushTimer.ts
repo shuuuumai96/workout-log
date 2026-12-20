@@ -4,8 +4,29 @@ import {
   sign,
   type KeyObject,
 } from 'node:crypto';
-import type { Store } from '../db/store.js';
 import { validationError } from '../errors.js';
+
+export interface PushTimerRecord {
+  endpoint: string;
+  fire_at_ms: number;
+}
+
+/** Web Push 鍵と予約タイマーの永続化リポジトリ境界。 */
+export interface PushTimerRepository {
+  readMeta(key: string): string | undefined;
+  upsertMeta(key: string, value: string): void;
+  listPushTimers(): PushTimerRecord[];
+  upsertPushTimer(endpoint: string, fireAtMs: number): void;
+  deletePushTimer(endpoint: string): void;
+  deletePushTimers(endpoints: string[]): void;
+}
+
+export interface PushTimerServicePort {
+  publicKey(): string;
+  schedule(endpoint: string, fireAtMs: number): void;
+  cancel(endpoint: string): void;
+  close(): void;
+}
 
 const VAPID_META_KEY = 'vapid_jwk';
 const DEFAULT_VAPID_SUBJECT = 'mailto:noreply@example.com';
@@ -183,10 +204,10 @@ function buildSafeErrorLogMeta(
 }
 
 function loadOrCreateVapidKeys(
-  store: Store,
+  repository: PushTimerRepository,
   logger: PushTimerLogger,
 ): VapidKeys {
-  const existing = store.readMeta(VAPID_META_KEY);
+  const existing = repository.readMeta(VAPID_META_KEY);
 
   if (existing !== undefined) {
     try {
@@ -205,7 +226,7 @@ function loadOrCreateVapidKeys(
   const jwk = privateKey.export({ format: 'jwk' });
   const serialized = JSON.stringify(jwk);
 
-  store.upsertMeta(VAPID_META_KEY, serialized);
+  repository.upsertMeta(VAPID_META_KEY, serialized);
 
   return keysFromJwk(jwk);
 }
@@ -245,17 +266,17 @@ const defaultDispatcher: PushDispatcher = async (endpoint, headers) => {
   }
 };
 
-export class PushTimerService {
+export class PushTimerService implements PushTimerServicePort {
   private readonly keys: VapidKeys;
 
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(
-    private readonly store: Store,
+    private readonly repository: PushTimerRepository,
     private readonly dispatch: PushDispatcher = defaultDispatcher,
     private readonly logger: PushTimerLogger = defaultLogger,
   ) {
-    this.keys = loadOrCreateVapidKeys(store, logger);
+    this.keys = loadOrCreateVapidKeys(repository, logger);
     this.restorePendingTimers();
   }
 
@@ -276,7 +297,7 @@ export class PushTimerService {
     }
 
     this.clearHandle(endpoint);
-    this.store.upsertPushTimer(endpoint, fireAtMs);
+    this.repository.upsertPushTimer(endpoint, fireAtMs);
     this.pruneExcessTimers();
     this.armTimer(endpoint, fireAtMs);
   }
@@ -284,7 +305,7 @@ export class PushTimerService {
   cancel(endpoint: string) {
     validatePushEndpoint(endpoint);
     this.clearHandle(endpoint);
-    this.store.deletePushTimer(endpoint);
+    this.repository.deletePushTimer(endpoint);
   }
 
   close() {
@@ -305,7 +326,7 @@ export class PushTimerService {
   }
 
   private pruneExcessTimers() {
-    const rows = this.store.listPushTimers();
+    const rows = this.repository.listPushTimers();
     const overflow = rows.length - MAX_ACTIVE_TIMERS;
 
     if (overflow <= 0) {
@@ -318,12 +339,12 @@ export class PushTimerService {
       this.clearHandle(endpoint);
     }
 
-    this.store.deletePushTimers(targets);
+    this.repository.deletePushTimers(targets);
   }
 
   private restorePendingTimers() {
     const now = Date.now();
-    const rows = this.store.listPushTimers();
+    const rows = this.repository.listPushTimers();
 
     for (const row of rows) {
       const { endpoint, fire_at_ms: fireAtMs } = row;
@@ -332,7 +353,7 @@ export class PushTimerService {
         !Number.isFinite(fireAtMs) ||
         fireAtMs < now - STALE_STARTUP_GRACE_MS
       ) {
-        this.store.deletePushTimer(endpoint);
+        this.repository.deletePushTimer(endpoint);
         continue;
       }
 
@@ -347,7 +368,7 @@ export class PushTimerService {
           },
           '不正なPushタイマー予約を削除しました',
         );
-        this.store.deletePushTimer(endpoint);
+        this.repository.deletePushTimer(endpoint);
       }
     }
   }
@@ -356,7 +377,7 @@ export class PushTimerService {
     const delay = Math.max(0, fireAtMs - Date.now());
     const handle = setTimeout(() => {
       this.timers.delete(endpoint);
-      this.store.deletePushTimer(endpoint);
+      this.repository.deletePushTimer(endpoint);
       void this.sendPush(endpoint);
     }, delay);
 

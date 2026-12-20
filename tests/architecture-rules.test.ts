@@ -247,6 +247,11 @@ test('バックエンドの禁止依存（entry/routes→db、内部直参照、
       'no-backend-errors-to-anything',
     ],
     ['backend/errors.ts', 'backend/app.ts', 'no-backend-errors-to-anything'],
+    [
+      'backend/services/journal.ts',
+      'backend/db/store.ts',
+      'no-backend-service-impl-to-db',
+    ],
   ];
 
   for (const [from, to, expectedRule] of forbiddenEdges) {
@@ -273,7 +278,6 @@ test('バックエンドの正規のファサード経由エッジは許可さ�
     ['backend/routes/views.ts', 'backend/routes/httpCache.ts'],
     ['backend/routes/views.ts', 'backend/routes/responses.ts'],
     ['backend/services/index.ts', 'backend/db/store.ts'],
-    ['backend/services/journal.ts', 'backend/db/store.ts'],
     ['backend/services/transfer.ts', 'backend/services/analysisExport.ts'],
     ['backend/services/transfer.ts', 'backend/domain/validateState.ts'],
     ['backend/db/mutations.ts', 'backend/domain/validateState.ts'],
@@ -385,6 +389,11 @@ test('フロントエンドの禁止依存（main飛び越し、feature/journal/
       'frontend/src/lib/dates.ts',
       'node_modules/konsta/react/index.js',
       'no-frontend-lib-to-ui-frameworks',
+    ],
+    [
+      'backend/services/journal.ts',
+      'backend/db/store.ts',
+      'no-backend-service-impl-to-db',
     ],
   ];
 

@@ -210,7 +210,7 @@ export default {
       name: 'no-backend-non-services-to-db',
       severity: 'error',
       comment:
-        '永続化層（db/）へアクセスできるのはservices/層のみ。entry/routes/domain/errorsからの直接依存を全面禁止する',
+        '永続化層（db/）へアクセスできるのはservices/index.tsのみ。entry/routes/domain/errorsからの直接依存を全面禁止する',
       from: {
         path: '^backend/(?!(services|db)/)',
         pathNot: '^backend/backup\\.ts$',
@@ -218,6 +218,14 @@ export default {
       to: {
         path: '^backend/db/|^(bun:sqlite|node:sqlite|node_modules/drizzle-orm)',
       },
+    },
+    {
+      name: 'no-backend-service-impl-to-db',
+      severity: 'error',
+      comment:
+        '個別サービスモジュールから永続化層（db/）への直接依存を禁止し、リポジトリinterface経由で結合度を下げる（組み立てはservices/index.tsのみ）',
+      from: { path: '^backend/services/(?!index\\.ts$)[^/]+\\.ts$' },
+      to: { path: '^backend/db/' },
     },
     {
       name: 'no-backend-non-services-to-domain',

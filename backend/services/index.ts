@@ -1,49 +1,94 @@
 import { Store } from '../db/store.js';
-import { AnalyticsService } from './analytics.js';
-import { JournalService } from './journal.js';
 import {
-  PushTimerService,
+  AnalyticsService as AnalyticsServiceImpl,
+  type AnalyticsOverviewQueryOptions,
+  type AnalyticsQueryOptions,
+  type AnalyticsRepository,
+  type AnalyticsServicePort,
+} from './analytics.js';
+import {
+  JournalService as JournalServiceImpl,
+  type HistoryQueryOptions,
+  type JournalRepository,
+  type JournalServicePort,
+} from './journal.js';
+import {
+  PushTimerService as PushTimerServiceImpl,
   type PushDispatcher,
   type PushTimerLogger,
+  type PushTimerRecord,
+  type PushTimerRepository,
+  type PushTimerServicePort,
 } from './pushTimer.js';
-import { ResourceService } from './resources.js';
-import { TransferService } from './transfer.js';
+import {
+  ResourceService as ResourceServiceImpl,
+  type ResourceKey,
+  type ResourceRepository,
+  type ResourceServicePort,
+} from './resources.js';
+import {
+  TransferService as TransferServiceImpl,
+  type TransferRepository,
+  type TransferServicePort,
+} from './transfer.js';
 
 export type {
-  AnalyticsService,
-  JournalService,
+  AnalyticsOverviewQueryOptions,
+  AnalyticsQueryOptions,
+  AnalyticsRepository,
+  AnalyticsServicePort as AnalyticsService,
+  HistoryQueryOptions,
+  JournalRepository,
+  JournalServicePort as JournalService,
   PushDispatcher,
   PushTimerLogger,
-  PushTimerService,
-  ResourceService,
-  TransferService,
+  PushTimerRecord,
+  PushTimerRepository,
+  PushTimerServicePort as PushTimerService,
+  ResourceKey,
+  ResourceRepository,
+  ResourceServicePort as ResourceService,
+  TransferRepository,
+  TransferServicePort as TransferService,
 };
 
-export type BackendServicesOptions = {
+/** バックエンド永続化実装が満たすべき統合リポジトリ境界。 */
+export interface BackendStore
+  extends
+    JournalRepository,
+    AnalyticsRepository,
+    ResourceRepository,
+    TransferRepository,
+    PushTimerRepository {
+  close(): void;
+}
+
+export interface BackendServicesOptions {
   databasePath: string;
+  store?: BackendStore;
   pushDispatcher?: PushDispatcher;
   logger?: PushTimerLogger;
-};
+}
 
-export type BackendServices = {
-  readonly journal: JournalService;
-  readonly analytics: AnalyticsService;
-  readonly resources: ResourceService;
-  readonly transfer: TransferService;
-  readonly pushTimer: PushTimerService;
+export interface BackendServices {
+  readonly journal: JournalServicePort;
+  readonly analytics: AnalyticsServicePort;
+  readonly resources: ResourceServicePort;
+  readonly transfer: TransferServicePort;
+  readonly pushTimer: PushTimerServicePort;
   close(): void;
-};
+}
 
 /** 永続化層を閉じ込め、バックエンドの各ユースケースサービスを組み立てる公開ファサード。 */
 export function createBackendServices(
   options: BackendServicesOptions,
 ): BackendServices {
-  const store = new Store(options.databasePath);
-  const journal = new JournalService(store);
-  const analytics = new AnalyticsService(store);
-  const resources = new ResourceService(store);
-  const transfer = new TransferService(store);
-  const pushTimer = new PushTimerService(
+  const store: BackendStore = options.store ?? new Store(options.databasePath);
+  const journal = new JournalServiceImpl(store);
+  const analytics = new AnalyticsServiceImpl(store);
+  const resources = new ResourceServiceImpl(store);
+  const transfer = new TransferServiceImpl(store);
+  const pushTimer = new PushTimerServiceImpl(
     store,
     options.pushDispatcher,
     options.logger,

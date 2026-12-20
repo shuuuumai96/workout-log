@@ -5,7 +5,6 @@ import {
   type BackupImport,
   type ExportPeriod,
 } from '../../shared/schemas.js';
-import type { Store } from '../db/store.js';
 import { validateState } from '../domain/validateState.js';
 import { conflictError } from '../errors.js';
 import { APPLICATION_VERSION } from '../version.js';
@@ -13,6 +12,25 @@ import { createAnalysisExport } from './analysisExport.js';
 
 export const IMPORT_REVISION_CONFLICT =
   '記録が更新されています。最新の記録を読み込んでから、もう一度ファイルを確認してください。';
+
+/** バックアップと期間エクスポートのためのリポジトリ境界。 */
+export interface TransferRepository {
+  revision(): number;
+  readBackupState(): AppState;
+  periodSlice(start?: string, end?: string): AppState;
+  replaceBackupState(state: AppState, expectedRevision: number): number;
+}
+
+export interface TransferServicePort {
+  exportBackup(): typeof Backup.static;
+  exportAnalysis(
+    period: typeof ExportPeriod.static,
+  ): ReturnType<typeof createAnalysisExport>;
+  restoreBackup(input: typeof BackupImport.static): {
+    counts: Record<string, number>;
+    revision: number;
+  };
+}
 
 export function createBackup(
   data: AppState,
@@ -27,16 +45,16 @@ export function createBackup(
 }
 
 /** バックアップ生成・復元と分析用JSON出力を扱うサービス。 */
-export class TransferService {
-  constructor(private readonly store: Store) {}
+export class TransferService implements TransferServicePort {
+  constructor(private readonly repository: TransferRepository) {}
 
   exportBackup() {
-    return createBackup(this.store.readBackupState(), APPLICATION_VERSION);
+    return createBackup(this.repository.readBackupState(), APPLICATION_VERSION);
   }
 
   exportAnalysis(period: typeof ExportPeriod.static) {
     return createAnalysisExport(
-      this.store.periodSlice(period.start, period.end),
+      this.repository.periodSlice(period.start, period.end),
       period,
     );
   }
@@ -45,7 +63,7 @@ export class TransferService {
     const { data } = input.backup;
 
     validateState(data);
-    if (this.store.revision() !== input.revision) {
+    if (this.repository.revision() !== input.revision) {
       throw conflictError(IMPORT_REVISION_CONFLICT);
     }
 
@@ -57,7 +75,7 @@ export class TransferService {
         ]),
       ),
       revision: input.confirm
-        ? this.store.replaceBackupState(data, input.revision)
+        ? this.repository.replaceBackupState(data, input.revision)
         : input.revision,
     };
   }
