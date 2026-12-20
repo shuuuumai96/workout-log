@@ -7,49 +7,54 @@ export type SupersetPair = readonly [string, string];
 export const supersetSettingKey = (sessionId: string) =>
   `${SUPERSET_KEY_PREFIX}${sessionId}`;
 
+function isPairTuple(entry: unknown): entry is [string, string] {
+  return (
+    Array.isArray(entry) &&
+    entry.length === 2 &&
+    typeof entry[0] === 'string' &&
+    typeof entry[1] === 'string' &&
+    entry[0] !== entry[1]
+  );
+}
+
 /** セッションに保存されたスーパーセットのペア一覧を安全に読み取る。 */
 export function readSupersetPairs(
   settings: AppState['settings'],
   sessionId: string,
 ): SupersetPair[] {
-  const raw = Object.hasOwn(settings, supersetSettingKey(sessionId))
-    ? settings[supersetSettingKey(sessionId)]
-    : undefined;
+  const key = supersetSettingKey(sessionId);
+  const raw = Object.hasOwn(settings, key) ? settings[key] : undefined;
 
   if (!raw) {
     return [];
   }
 
+  let parsed: unknown;
+
   try {
-    const parsed: unknown = JSON.parse(raw);
-
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-
-    const seen = new Set<string>();
-    const pairs: SupersetPair[] = [];
-
-    for (const entry of parsed) {
-      if (
-        Array.isArray(entry) &&
-        entry.length === 2 &&
-        typeof entry[0] === 'string' &&
-        typeof entry[1] === 'string' &&
-        entry[0] !== entry[1] &&
-        !seen.has(entry[0]) &&
-        !seen.has(entry[1])
-      ) {
-        seen.add(entry[0]);
-        seen.add(entry[1]);
-        pairs.push([entry[0], entry[1]]);
-      }
-    }
-
-    return pairs;
+    parsed = JSON.parse(raw);
   } catch {
     return [];
   }
+
+  if (!Array.isArray(parsed)) {
+    return [];
+  }
+
+  const seen = new Set<string>();
+  const pairs: SupersetPair[] = [];
+
+  for (const entry of parsed) {
+    if (!isPairTuple(entry) || seen.has(entry[0]) || seen.has(entry[1])) {
+      continue;
+    }
+
+    seen.add(entry[0]);
+    seen.add(entry[1]);
+    pairs.push([entry[0], entry[1]]);
+  }
+
+  return pairs;
 }
 
 export function writeSupersetPairs(
@@ -72,17 +77,15 @@ export function findSupersetPartner(
   pairs: readonly SupersetPair[],
   linkId: string,
 ): string | undefined {
-  for (const [first, second] of pairs) {
-    if (first === linkId) {
-      return second;
-    }
+  const match = pairs.find(
+    ([first, second]) => first === linkId || second === linkId,
+  );
 
-    if (second === linkId) {
-      return first;
-    }
+  if (!match) {
+    return undefined;
   }
 
-  return undefined;
+  return match[0] === linkId ? match[1] : match[0];
 }
 
 /** 2種目のスーパーセット設定を切り替え、既存の重複ペアを解消する。 */
@@ -97,23 +100,22 @@ export function toggleSupersetPair(
   }
 
   const current = readSupersetPairs(settings, sessionId);
+  const involvesEither = ([a, b]: SupersetPair) =>
+    a === firstLinkId ||
+    b === firstLinkId ||
+    a === secondLinkId ||
+    b === secondLinkId;
   const alreadyPaired = current.some(
     ([a, b]) =>
       (a === firstLinkId && b === secondLinkId) ||
       (a === secondLinkId && b === firstLinkId),
   );
-  const filtered = current.filter(
-    ([a, b]) =>
-      a !== firstLinkId &&
-      b !== firstLinkId &&
-      a !== secondLinkId &&
-      b !== secondLinkId,
-  );
+  const remaining = current.filter((pair) => !involvesEither(pair));
 
   writeSupersetPairs(
     settings,
     sessionId,
-    alreadyPaired ? filtered : [...filtered, [firstLinkId, secondLinkId]],
+    alreadyPaired ? remaining : [...remaining, [firstLinkId, secondLinkId]],
   );
 }
 
@@ -126,9 +128,11 @@ export function removeLinkFromSupersets(
   const current = readSupersetPairs(settings, sessionId);
   const next = current.filter(([a, b]) => a !== linkId && b !== linkId);
 
-  if (next.length !== current.length) {
-    writeSupersetPairs(settings, sessionId, next);
+  if (next.length === current.length) {
+    return;
   }
+
+  writeSupersetPairs(settings, sessionId, next);
 }
 
 export function clearSessionSupersets(

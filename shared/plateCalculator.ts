@@ -42,9 +42,48 @@ const SIDES_PER_BAR = 2;
 
 const toUnits = (value: number) => Math.round(value * PRECISION_SCALE);
 const fromUnits = (units: number) => units / PRECISION_SCALE;
+const safePositive = (value: number) =>
+  Number.isFinite(value) ? Math.max(0, value) : 0;
 
 export function totalPlatesPerSide(perSide: readonly PlateCount[]): number {
   return perSide.reduce((sum, item) => sum + item.count, 0);
+}
+
+type PlateLoadState = {
+  remainingPerSide: number;
+  loadedPerSide: number;
+  loadedCount: number;
+  perSide: PlateCount[];
+  capped: boolean;
+};
+
+function loadPlateWeight(
+  state: PlateLoadState,
+  plate: number,
+  maxPlatesPerSide: number,
+): void {
+  const plateUnits = toUnits(plate);
+
+  if (plateUnits <= 0 || state.remainingPerSide < plateUnits) {
+    return;
+  }
+
+  const slotsLeft = maxPlatesPerSide - state.loadedCount;
+
+  if (slotsLeft <= 0) {
+    state.capped = true;
+
+    return;
+  }
+
+  const needed = Math.floor(state.remainingPerSide / plateUnits);
+  const count = Math.min(needed, slotsLeft);
+
+  state.capped ||= count < needed;
+  state.perSide.push({ weight: plate, count });
+  state.loadedPerSide += plateUnits * count;
+  state.loadedCount += count;
+  state.remainingPerSide -= plateUnits * count;
 }
 
 /**
@@ -57,8 +96,8 @@ export function calculatePlates(
   plates: readonly number[],
   maxPlatesPerSide = MAX_PLATES_PER_SIDE,
 ): PlateBreakdown {
-  const safeTotal = Number.isFinite(totalWeight) ? Math.max(0, totalWeight) : 0;
-  const safeBar = Number.isFinite(barWeight) ? Math.max(0, barWeight) : 0;
+  const safeTotal = safePositive(totalWeight);
+  const safeBar = safePositive(barWeight);
   const safeMaxPlates = Math.max(0, Math.floor(maxPlatesPerSide));
   const totalUnits = toUnits(safeTotal);
   const barUnits = toUnits(safeBar);
@@ -74,50 +113,25 @@ export function calculatePlates(
     };
   }
 
-  let remainingPerSide = Math.floor((totalUnits - barUnits) / SIDES_PER_BAR);
-  const perSide: PlateCount[] = [];
-  let loadedPerSide = 0;
-  let loadedCount = 0;
-  let capped = false;
+  const state: PlateLoadState = {
+    remainingPerSide: Math.floor((totalUnits - barUnits) / SIDES_PER_BAR),
+    loadedPerSide: 0,
+    loadedCount: 0,
+    perSide: [],
+    capped: false,
+  };
 
   for (const plate of plates) {
-    const plateUnits = toUnits(plate);
-
-    if (plateUnits <= 0 || remainingPerSide < plateUnits) {
-      continue;
-    }
-
-    const slotsLeft = safeMaxPlates - loadedCount;
-
-    if (slotsLeft <= 0) {
-      capped = true;
-      break;
-    }
-
-    const needed = Math.floor(remainingPerSide / plateUnits);
-    const count = Math.min(needed, slotsLeft);
-
-    if (count < needed) {
-      capped = true;
-    }
-
-    if (count > 0) {
-      perSide.push({ weight: plate, count });
-      loadedPerSide += plateUnits * count;
-      loadedCount += count;
-      remainingPerSide -= plateUnits * count;
-    }
+    loadPlateWeight(state, plate, safeMaxPlates);
   }
-
-  const achievableUnits = barUnits + loadedPerSide * SIDES_PER_BAR;
 
   return {
     barWeight: safeBar,
-    perSide,
-    achievableTotal: fromUnits(achievableUnits),
-    remainderPerSide: fromUnits(remainingPerSide),
+    perSide: state.perSide,
+    achievableTotal: fromUnits(barUnits + state.loadedPerSide * SIDES_PER_BAR),
+    remainderPerSide: fromUnits(state.remainingPerSide),
     underBar: false,
-    capped,
+    capped: state.capped,
   };
 }
 

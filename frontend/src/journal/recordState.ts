@@ -157,42 +157,58 @@ export type TemplateExerciseDraft = {
   notes: string;
 };
 
+type TemplateUpsertInput = {
+  id?: string;
+  name: string;
+  description: string;
+  exercises: readonly TemplateExerciseDraft[];
+};
+
+const TEMPLATE_UPSERT_STRATEGIES: Record<
+  'update' | 'create',
+  (
+    draft: AppState,
+    existing: AppState['workout_templates'][number] | undefined,
+    name: string,
+    description: string,
+  ) => string
+> = {
+  update: (draft, existing, name, description) => {
+    const target = existing!;
+
+    target.name = name;
+    target.description = description;
+    target.updated_at = stamp();
+    draft.template_exercises = draft.template_exercises.filter(
+      (row) => row.template_id !== target.id,
+    );
+
+    return target.id;
+  },
+  create: (draft, _existing, name, description) => {
+    const created = { ...identity(), name, description };
+
+    draft.workout_templates.push(created);
+
+    return created.id;
+  },
+};
+
 /** テンプレートを新規作成または更新する。 */
 export function saveTemplate(
   draft: AppState,
-  input: {
-    id?: string;
-    name: string;
-    description: string;
-    exercises: readonly TemplateExerciseDraft[];
-  },
+  input: TemplateUpsertInput,
 ): string {
-  const now = stamp();
-  const trimmedName = input.name.trim();
-  const trimmedDescription = input.description.trim();
   const existing = input.id
     ? draft.workout_templates.find((row) => row.id === input.id)
     : undefined;
-  let templateId: string;
-
-  if (existing) {
-    existing.name = trimmedName;
-    existing.description = trimmedDescription;
-    existing.updated_at = now;
-    templateId = existing.id;
-    draft.template_exercises = draft.template_exercises.filter(
-      (row) => row.template_id !== templateId,
-    );
-  } else {
-    const created = {
-      ...identity(),
-      name: trimmedName,
-      description: trimmedDescription,
-    };
-
-    draft.workout_templates.push(created);
-    templateId = created.id;
-  }
+  const strategy = TEMPLATE_UPSERT_STRATEGIES[existing ? 'update' : 'create'];
+  const templateId = strategy(
+    draft,
+    existing,
+    input.name.trim(),
+    input.description.trim(),
+  );
 
   input.exercises.forEach((item, index) => {
     draft.template_exercises.push({

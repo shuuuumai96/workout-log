@@ -944,76 +944,85 @@ export function exportDemoJson(
   );
 }
 
+type DemoRouteContext = {
+  snapshot: ReturnType<typeof loadDemoSnapshot>;
+  query: URLSearchParams;
+  body?: unknown;
+};
+
+type DemoRouteHandler = (context: DemoRouteContext) => unknown;
+
+function rejectUnsupportedDemoPush(): never {
+  throw new ApiError(
+    'デモ版ではサーバー通知は利用できません。',
+    HTTP_STATUS.NOT_FOUND,
+  );
+}
+
+const DEMO_ROUTE_HANDLERS: Record<string, DemoRouteHandler> = {
+  [API_PATHS.bootstrap]: ({ snapshot }) => buildBootstrap(snapshot),
+  [API_PATHS.home]: ({ snapshot, query }) => {
+    const today = query.get('today') || localDate();
+    const month = query.get('month') || today.slice(0, 7);
+
+    return buildHomeOverview(snapshot, today, month);
+  },
+  [API_PATHS.recordDay]: ({ snapshot, query }) =>
+    buildRecordDay(snapshot, query.get('date') || localDate()),
+  [API_PATHS.exerciseContext]: ({ snapshot, query }) =>
+    buildExerciseContext(
+      snapshot.state,
+      query.get('date') || localDate(),
+      query.get('exercise_id') || '',
+    ),
+  [API_PATHS.workoutCalendar]: ({ snapshot, query }) =>
+    buildWorkoutCalendar(
+      snapshot.state,
+      query.get('month') || localDate().slice(0, 7),
+    ),
+  [API_PATHS.history]: ({ snapshot, query }) =>
+    buildHistoryPage(snapshot, query),
+  [API_PATHS.analyticsSummary]: ({ snapshot, query }) =>
+    buildAnalyticsSummary(snapshot.state, query),
+  [API_PATHS.analyticsOverview]: ({ snapshot, query }) =>
+    buildAnalyticsOverview(snapshot.state, snapshot.revision, {
+      start: query.get('start') || undefined,
+      end: query.get('end') || undefined,
+      muscle: query.get('muscle') || undefined,
+    }),
+  [API_PATHS.analyticsExerciseDetail]: ({ snapshot, query }) =>
+    buildExerciseAnalyticsDetail(
+      snapshot.state,
+      snapshot.revision,
+      query.get('exercise_id') || '',
+    ),
+  [API_PATHS.mutations]: ({ body }) =>
+    applyDemoMutation(body as MutationPayload),
+  [API_PATHS.mutationsInspect]: ({ snapshot, body }) =>
+    buildConflictSnapshot(snapshot, body as MutationInspectPayload),
+  [API_PATHS.importBackup]: ({ body }) =>
+    importDemoBackup(
+      body as { backup: unknown; confirm: boolean; revision: number },
+    ),
+  [API_PATHS.pushVapidPublicKey]: rejectUnsupportedDemoPush,
+  [API_PATHS.pushTimer]: rejectUnsupportedDemoPush,
+  [API_PATHS.pushTimerCancel]: rejectUnsupportedDemoPush,
+};
+
 function dispatchDemoRequest(rawPath: string, body?: unknown): unknown {
   const { pathname, query } = parsePath(rawPath);
-  const snapshot = loadDemoSnapshot();
+  const handler = Object.hasOwn(DEMO_ROUTE_HANDLERS, pathname)
+    ? DEMO_ROUTE_HANDLERS[pathname]
+    : undefined;
 
-  switch (pathname) {
-    case API_PATHS.bootstrap:
-      return buildBootstrap(snapshot);
-    case API_PATHS.home: {
-      const today = query.get('today') || localDate();
-      const month = query.get('month') || today.slice(0, 7);
-
-      return buildHomeOverview(snapshot, today, month);
-    }
-
-    case API_PATHS.recordDay: {
-      const date = query.get('date') || localDate();
-
-      return buildRecordDay(snapshot, date);
-    }
-
-    case API_PATHS.exerciseContext: {
-      const date = query.get('date') || localDate();
-      const exerciseId = query.get('exercise_id') || '';
-
-      return buildExerciseContext(snapshot.state, date, exerciseId);
-    }
-
-    case API_PATHS.workoutCalendar: {
-      const month = query.get('month') || localDate().slice(0, 7);
-
-      return buildWorkoutCalendar(snapshot.state, month);
-    }
-
-    case API_PATHS.history:
-      return buildHistoryPage(snapshot, query);
-    case API_PATHS.analyticsSummary:
-      return buildAnalyticsSummary(snapshot.state, query);
-    case API_PATHS.analyticsOverview:
-      return buildAnalyticsOverview(snapshot.state, snapshot.revision, {
-        start: query.get('start') || undefined,
-        end: query.get('end') || undefined,
-        muscle: query.get('muscle') || undefined,
-      });
-    case API_PATHS.analyticsExerciseDetail:
-      return buildExerciseAnalyticsDetail(
-        snapshot.state,
-        snapshot.revision,
-        query.get('exercise_id') || '',
-      );
-    case API_PATHS.mutations:
-      return applyDemoMutation(body as MutationPayload);
-    case API_PATHS.mutationsInspect:
-      return buildConflictSnapshot(snapshot, body as MutationInspectPayload);
-    case API_PATHS.importBackup:
-      return importDemoBackup(
-        body as { backup: unknown; confirm: boolean; revision: number },
-      );
-    case API_PATHS.pushVapidPublicKey:
-    case API_PATHS.pushTimer:
-    case API_PATHS.pushTimerCancel:
-      throw new ApiError(
-        'デモ版ではサーバー通知は利用できません。',
-        HTTP_STATUS.NOT_FOUND,
-      );
-    default:
-      throw new ApiError(
-        `未対応のデモエンドポイントです: ${pathname}`,
-        HTTP_STATUS.NOT_FOUND,
-      );
+  if (!handler) {
+    throw new ApiError(
+      `未対応のデモエンドポイントです: ${pathname}`,
+      HTTP_STATUS.NOT_FOUND,
+    );
   }
+
+  return handler({ snapshot: loadDemoSnapshot(), query, body });
 }
 
 export function resetDemoData() {

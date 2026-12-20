@@ -1,6 +1,6 @@
 import { Button } from 'konsta/react';
 import { atom, useAtomValue, useSetAtom } from 'jotai';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import {
   readProgramNote,
   writeProgramNote,
@@ -61,9 +61,6 @@ export function MenuBoard({
       .filter((item) => item.template_id === activeTemplate.id)
       .sort((a, b) => a.order_index - b.order_index);
   }, [activeTemplate, templateExercises]);
-
-  const hasProgramNote =
-    Boolean(programNote.title.trim()) || Boolean(programNote.body.trim());
 
   function openNoteEditor() {
     setDraftTitle(programNote.title);
@@ -202,85 +199,17 @@ export function MenuBoard({
         </div>
       )}
 
-      <div className="border-t border-app-ink/[0.08] pt-4">
-        {editingNote ? (
-          <form
-            className="space-y-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              saveNote();
-            }}
-          >
-            <label>
-              見出し（任意）
-              <input
-                type="text"
-                value={draftTitle}
-                placeholder="見出しを入力"
-                onChange={(event) => setDraftTitle(event.target.value)}
-              />
-            </label>
-            <label>
-              全体メモ・スケジュール
-              <textarea
-                value={draftBody}
-                placeholder="スケジュールや方針などを自由にメモ"
-                onChange={(event) => setDraftBody(event.target.value)}
-              />
-            </label>
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <Button
-                type="button"
-                rounded
-                large
-                inline
-                clear
-                className="px-4!"
-                onClick={() => setEditingNote(false)}
-              >
-                キャンセル
-              </Button>
-              <Button
-                type="submit"
-                rounded
-                large
-                inline
-                className="primary min-w-28 px-6!"
-              >
-                保存する
-              </Button>
-            </div>
-          </form>
-        ) : hasProgramNote ? (
-          <div className="space-y-1.5">
-            <div className="flex items-baseline justify-between gap-2">
-              <h3 className="m-0 text-sm font-semibold text-app-action">
-                {programNote.title.trim() || 'スケジュール・方針メモ'}
-              </h3>
-              <button
-                type="button"
-                className="cursor-pointer text-xs font-medium text-app-ink/50 hover:text-app-ink"
-                onClick={openNoteEditor}
-              >
-                メモを編集
-              </button>
-            </div>
-            {programNote.body.trim() && (
-              <p className="m-0 text-xs leading-relaxed whitespace-pre-wrap text-app-ink/75 [overflow-wrap:anywhere]">
-                {programNote.body}
-              </p>
-            )}
-          </div>
-        ) : (
-          <button
-            type="button"
-            className="cursor-pointer text-xs font-medium text-app-ink/55 hover:text-app-ink"
-            onClick={openNoteEditor}
-          >
-            ＋ スケジュール・方針メモを追加
-          </button>
-        )}
-      </div>
+      <ProgramNoteSection
+        note={programNote}
+        editing={editingNote}
+        draftTitle={draftTitle}
+        draftBody={draftBody}
+        onChangeTitle={setDraftTitle}
+        onChangeBody={setDraftBody}
+        onStartEdit={openNoteEditor}
+        onCancelEdit={() => setEditingNote(false)}
+        onSave={saveNote}
+      />
 
       {variant === 'sheet' && onManageTemplates && (
         <div className="border-t border-app-ink/[0.08] pt-3 text-right">
@@ -307,5 +236,124 @@ export function MenuBoard({
     >
       {content}
     </section>
+  );
+}
+
+type ProgramNoteMode = 'editing' | 'filled' | 'empty';
+
+function ProgramNoteSection({
+  note,
+  editing,
+  draftTitle,
+  draftBody,
+  onChangeTitle,
+  onChangeBody,
+  onStartEdit,
+  onCancelEdit,
+  onSave,
+}: {
+  note: { title: string; body: string };
+  editing: boolean;
+  draftTitle: string;
+  draftBody: string;
+  onChangeTitle: (value: string) => void;
+  onChangeBody: (value: string) => void;
+  onStartEdit: () => void;
+  onCancelEdit: () => void;
+  onSave: () => void;
+}) {
+  const hasContent = Boolean(note.title.trim()) || Boolean(note.body.trim());
+  const mode: ProgramNoteMode = editing
+    ? 'editing'
+    : hasContent
+      ? 'filled'
+      : 'empty';
+
+  const renderByMode: Record<ProgramNoteMode, () => ReactNode> = {
+    editing: () => (
+      <form
+        className="space-y-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSave();
+        }}
+      >
+        <label>
+          見出し（任意）
+          <input
+            type="text"
+            value={draftTitle}
+            placeholder="見出しを入力"
+            onChange={(event) => onChangeTitle(event.target.value)}
+          />
+        </label>
+        <label>
+          全体メモ・スケジュール
+          <textarea
+            value={draftBody}
+            placeholder="スケジュールや方針などを自由にメモ"
+            onChange={(event) => onChangeBody(event.target.value)}
+          />
+        </label>
+        <div className="flex items-center justify-end gap-2 pt-1">
+          <Button
+            type="button"
+            rounded
+            large
+            inline
+            clear
+            className="px-4!"
+            onClick={onCancelEdit}
+          >
+            キャンセル
+          </Button>
+          <Button
+            type="submit"
+            rounded
+            large
+            inline
+            className="primary min-w-28 px-6!"
+          >
+            保存する
+          </Button>
+        </div>
+      </form>
+    ),
+    filled: () => (
+      <div className="space-y-1.5">
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className="m-0 text-sm font-semibold text-app-action">
+            {note.title.trim() || 'スケジュール・方針メモ'}
+          </h3>
+          <button
+            type="button"
+            className="cursor-pointer text-xs font-medium text-app-ink/50 hover:text-app-ink"
+            onClick={onStartEdit}
+          >
+            メモを編集
+          </button>
+        </div>
+        {note.body.trim() && (
+          <p className="m-0 text-xs leading-relaxed whitespace-pre-wrap text-app-ink/75 [overflow-wrap:anywhere]">
+            {note.body}
+          </p>
+        )}
+      </div>
+    ),
+    empty: () => (
+      <button
+        type="button"
+        className="cursor-pointer text-xs font-medium text-app-ink/55 hover:text-app-ink"
+        onClick={onStartEdit}
+      >
+        ＋ スケジュール・方針メモを追加
+      </button>
+    ),
+  };
+
+  return (
+    <div className="border-t border-app-ink/[0.08] pt-4">
+      {renderByMode[mode]()}
+    </div>
   );
 }

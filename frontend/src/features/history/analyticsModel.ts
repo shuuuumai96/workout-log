@@ -620,128 +620,131 @@ export type ExerciseChartPoint = {
   session: AnalyticsExerciseSessionData;
 };
 
+type MetricPointReading = {
+  value: number;
+  formattedValue: string;
+  unit: string;
+  detailText: string;
+};
+
+type ExerciseMetricPointStrategy = (
+  session: AnalyticsExerciseSessionData,
+  exercise: ExerciseRecord,
+) => MetricPointReading | null;
+
+const EXERCISE_METRIC_STRATEGIES: Record<
+  ExerciseMetric,
+  ExerciseMetricPointStrategy
+> = {
+  estimated_1rm: (session, exercise) => ({
+    value: session.estimated_1rm,
+    formattedValue: oneDecimalFormat.format(session.estimated_1rm),
+    unit: 'kg',
+    detailText: session.best_1rm_set
+      ? `ベスト: ${formatPerformedSetChip(session.best_1rm_set, exercise)}`
+      : `${session.sets}セット実施`,
+  }),
+  max_weight: (session, exercise) => ({
+    value: session.max_weight,
+    formattedValue: twoDecimalFormat.format(session.max_weight),
+    unit: 'kg',
+    detailText: session.best_weight_set
+      ? `ベスト: ${formatPerformedSetChip(session.best_weight_set, exercise)}`
+      : `${session.sets}セット実施`,
+  }),
+  volume: (session) => ({
+    value: session.volume,
+    formattedValue: integerFormat.format(Math.round(session.volume)),
+    unit: 'kg',
+    detailText: `${session.sets}セット · 合計${session.reps}回`,
+  }),
+  max_reps: (session) => ({
+    value: session.max_reps,
+    formattedValue: integerFormat.format(session.max_reps),
+    unit: '回',
+    detailText: `${session.sets}セット · 合計${session.reps}回`,
+  }),
+  min_assistance_kg: (session) => {
+    if (session.min_assistance_kg === null) {
+      return null;
+    }
+
+    return {
+      value: session.min_assistance_kg,
+      formattedValue: twoDecimalFormat.format(session.min_assistance_kg),
+      unit: 'kg',
+      detailText: `最大${session.max_reps}回 · ${session.sets}セット`,
+    };
+  },
+  reps: (session) => ({
+    value: session.reps,
+    formattedValue: integerFormat.format(session.reps),
+    unit: '回',
+    detailText: `${session.sets}セット実施`,
+  }),
+  sets: (session) => ({
+    value: session.sets,
+    formattedValue: integerFormat.format(session.sets),
+    unit: 'セット',
+    detailText: `合計${session.reps}回`,
+  }),
+  duration_minutes: (session) => {
+    const minutes = session.duration_seconds / SECONDS_PER_MINUTE;
+
+    return {
+      value: minutes,
+      formattedValue: oneDecimalFormat.format(minutes),
+      unit: '分',
+      detailText:
+        session.distance_km > 0
+          ? `${twoDecimalFormat.format(session.distance_km)} km · ${formatDurationClock(session.duration_seconds)}`
+          : formatDurationClock(session.duration_seconds),
+    };
+  },
+  distance_km: (session) => {
+    if (session.distance_km <= 0) {
+      return null;
+    }
+
+    const sessionPace = pace(session.distance_km, session.duration_seconds);
+
+    return {
+      value: session.distance_km,
+      formattedValue: twoDecimalFormat.format(session.distance_km),
+      unit: 'km',
+      detailText:
+        sessionPace === null
+          ? formatDurationClock(session.duration_seconds)
+          : `${formatDurationClock(session.duration_seconds)} · ${formatPace(sessionPace)}`,
+    };
+  },
+  pace: (session) => {
+    const sessionPace = pace(session.distance_km, session.duration_seconds);
+
+    if (sessionPace === null) {
+      return null;
+    }
+
+    return {
+      value: sessionPace,
+      formattedValue: formatPace(sessionPace).replace('/km', ''),
+      unit: '/km',
+      detailText: `${twoDecimalFormat.format(session.distance_km)} km · ${formatDurationClock(session.duration_seconds)}`,
+    };
+  },
+};
+
 export function buildExerciseChartPoints(
   exercise: ExerciseRecord,
   sessions: readonly AnalyticsExerciseSessionData[],
   metric: ExerciseMetric,
 ): ExerciseChartPoint[] {
+  const strategy = EXERCISE_METRIC_STRATEGIES[metric];
+
   return sessions.flatMap((session) => {
-    let value: number | null = null;
-    let formattedValue = '';
-    let unit = '';
-    let detailText = `${session.sets}セット実施`;
+    const reading = strategy(session, exercise);
 
-    switch (metric) {
-      case 'estimated_1rm': {
-        value = session.estimated_1rm;
-        formattedValue = oneDecimalFormat.format(value);
-        unit = 'kg';
-        if (session.best_1rm_set) {
-          detailText = `ベスト: ${formatPerformedSetChip(session.best_1rm_set, exercise)}`;
-        }
-
-        break;
-      }
-
-      case 'max_weight': {
-        value = session.max_weight;
-        formattedValue = twoDecimalFormat.format(value);
-        unit = 'kg';
-        if (session.best_weight_set) {
-          detailText = `ベスト: ${formatPerformedSetChip(session.best_weight_set, exercise)}`;
-        }
-
-        break;
-      }
-
-      case 'volume': {
-        value = session.volume;
-        formattedValue = integerFormat.format(Math.round(value));
-        unit = 'kg';
-        detailText = `${session.sets}セット · 合計${session.reps}回`;
-        break;
-      }
-
-      case 'max_reps': {
-        value = session.max_reps;
-        formattedValue = integerFormat.format(value);
-        unit = '回';
-        detailText = `${session.sets}セット · 合計${session.reps}回`;
-        break;
-      }
-
-      case 'min_assistance_kg': {
-        if (session.min_assistance_kg === null) {
-          return [];
-        }
-
-        value = session.min_assistance_kg;
-        formattedValue = twoDecimalFormat.format(value);
-        unit = 'kg';
-        detailText = `最大${session.max_reps}回 · ${session.sets}セット`;
-        break;
-      }
-
-      case 'reps': {
-        value = session.reps;
-        formattedValue = integerFormat.format(value);
-        unit = '回';
-        detailText = `${session.sets}セット実施`;
-        break;
-      }
-
-      case 'sets': {
-        value = session.sets;
-        formattedValue = integerFormat.format(value);
-        unit = 'セット';
-        detailText = `合計${session.reps}回`;
-        break;
-      }
-
-      case 'duration_minutes': {
-        value = session.duration_seconds / SECONDS_PER_MINUTE;
-        formattedValue = oneDecimalFormat.format(value);
-        unit = '分';
-        detailText =
-          session.distance_km > 0
-            ? `${twoDecimalFormat.format(session.distance_km)} km · ${formatDurationClock(session.duration_seconds)}`
-            : formatDurationClock(session.duration_seconds);
-        break;
-      }
-
-      case 'distance_km': {
-        if (session.distance_km <= 0) {
-          return [];
-        }
-
-        value = session.distance_km;
-        formattedValue = twoDecimalFormat.format(value);
-        unit = 'km';
-        const sessionPace = pace(session.distance_km, session.duration_seconds);
-
-        detailText =
-          sessionPace === null
-            ? formatDurationClock(session.duration_seconds)
-            : `${formatDurationClock(session.duration_seconds)} · ${formatPace(sessionPace)}`;
-        break;
-      }
-
-      case 'pace': {
-        const sessionPace = pace(session.distance_km, session.duration_seconds);
-
-        if (sessionPace === null) {
-          return [];
-        }
-
-        value = sessionPace;
-        formattedValue = formatPace(sessionPace).replace('/km', '');
-        unit = '/km';
-        detailText = `${twoDecimalFormat.format(session.distance_km)} km · ${formatDurationClock(session.duration_seconds)}`;
-        break;
-      }
-    }
-
-    if (value === null) {
+    if (!reading) {
       return [];
     }
 
@@ -751,10 +754,7 @@ export function buildExerciseChartPoints(
         date: session.date,
         axisLabel: shortMonthDay(session.date),
         titleLabel: dateLabel(session.date),
-        value,
-        formattedValue,
-        unit,
-        detailText,
+        ...reading,
         session,
       },
     ];

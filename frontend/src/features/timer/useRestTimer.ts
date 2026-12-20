@@ -549,32 +549,41 @@ export function useRestTimer(options?: {
     return () => clearTimeout(handle);
   }, [finishedAt]);
 
-  function toggle() {
-    if (timer.phase === 'running') {
-      const pausedRemaining = secondsUntil(timer.end);
-
-      pushArmedEndRef.current = null;
-      void cancelServerTimerPush();
-      setTimer(idle(pausedRemaining || duration));
-
-      return;
-    }
-
+  function startFrom(remainingSeconds: number) {
     clearFallbackTimeout();
     unlockTimerAudio();
     void dismissTimerNotifications();
-    const remaining = timer.remaining || duration;
     const now = Date.now();
-    const targetEnd = now + remaining * MS_PER_SECOND;
+    const targetEnd = now + remainingSeconds * MS_PER_SECOND;
     const startedAt = targetEnd - duration * MS_PER_SECOND;
 
     setTimer({
       phase: 'running',
-      remaining,
+      remaining: remainingSeconds,
       startedAt,
       end: targetEnd,
     });
     syncPushForRunningTimer(targetEnd);
+  }
+
+  function toggle() {
+    const strategies: Record<Timer['phase'], () => void> = {
+      running: () => {
+        if (timer.phase !== 'running') {
+          return;
+        }
+
+        const pausedRemaining = secondsUntil(timer.end);
+
+        pushArmedEndRef.current = null;
+        void cancelServerTimerPush();
+        setTimer(idle(pausedRemaining || duration));
+      },
+      idle: () => startFrom(timer.remaining || duration),
+      finished: () => startFrom(duration),
+    };
+
+    strategies[timer.phase]();
   }
 
   function reset() {
@@ -590,27 +599,31 @@ export function useRestTimer(options?: {
       return;
     }
 
-    if (timer.phase === 'running') {
-      const now = Date.now();
-      const baseRemaining = secondsUntil(timer.end);
-      const nextRemaining = clampDuration(baseRemaining + deltaSeconds);
-      const nextEnd = now + nextRemaining * MS_PER_SECOND;
+    const strategies: Record<Timer['phase'], () => void> = {
+      running: () => {
+        if (timer.phase !== 'running') {
+          return;
+        }
 
-      setTimer({
-        phase: 'running',
-        remaining: nextRemaining,
-        startedAt: timer.startedAt,
-        end: nextEnd,
-      });
-      syncPushForRunningTimer(nextEnd);
+        const now = Date.now();
+        const nextRemaining = clampDuration(
+          secondsUntil(timer.end) + deltaSeconds,
+        );
+        const nextEnd = now + nextRemaining * MS_PER_SECOND;
 
-      return;
-    }
+        setTimer({
+          phase: 'running',
+          remaining: nextRemaining,
+          startedAt: timer.startedAt,
+          end: nextEnd,
+        });
+        syncPushForRunningTimer(nextEnd);
+      },
+      idle: () => setTimer(idle(clampDuration(timer.remaining + deltaSeconds))),
+      finished: () => setTimer(idle(clampDuration(duration + deltaSeconds))),
+    };
 
-    const base = timer.phase === 'idle' ? timer.remaining : duration;
-    const next = clampDuration(base + deltaSeconds);
-
-    setTimer(idle(next));
+    strategies[timer.phase]();
   }
 
   function changeDuration(value: number) {
