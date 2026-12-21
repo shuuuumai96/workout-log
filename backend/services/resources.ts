@@ -1,4 +1,4 @@
-import type { AppState, SetData } from '../../shared/schemas.js';
+import type { AppState } from '../../shared/schemas.js';
 import { emptyState } from '../../shared/state.js';
 import type {
   ResourceKey,
@@ -9,24 +9,6 @@ import { notFoundError, validationError } from '../errors.js';
 const RESOURCE_NOT_FOUND = '記録がありません';
 const DUPLICATE_ID = 'IDが重複しています';
 const CONFLICT_MESSAGE = '記録が更新されています';
-
-export interface ResourceServicePort {
-  list<K extends ResourceKey>(
-    key: K,
-    workoutExerciseId?: string,
-  ): AppState[K] | SetData[];
-  find<K extends ResourceKey>(key: K, id: string): AppState[K][number];
-  create(
-    key: ResourceKey,
-    body: Record<string, unknown>,
-  ): AppState[ResourceKey][number] | Record<string, unknown>;
-  update(
-    key: ResourceKey,
-    id: string,
-    body: Record<string, unknown>,
-  ): AppState[ResourceKey][number];
-  delete(key: ResourceKey, id: string): { ok: boolean };
-}
 
 const stamped = () => ({ updated_at: new Date().toISOString() });
 const unstamped = () => ({});
@@ -41,19 +23,29 @@ const UPDATE_TIMESTAMP = {
   sets: stamped,
 } satisfies Record<ResourceKey, () => object>;
 
+function singletonState<K extends ResourceKey>(
+  key: K,
+  item: AppState[K][number],
+): AppState {
+  return {
+    ...emptyState(),
+    [key]: [item],
+  };
+}
+
 /** 種目・記録・テンプレート・セットの個別CRUDを扱うサービス。 */
-export class ResourceService implements ResourceServicePort {
+export class ResourceService {
   constructor(private readonly repository: ResourceRepository) {}
 
-  list<K extends ResourceKey>(key: K, workoutExerciseId?: string) {
+  list<K extends ResourceKey>(key: K, workoutExerciseId?: string): AppState[K] {
     if (key === 'sets' && workoutExerciseId) {
-      return this.repository.readSetsByLink(workoutExerciseId);
+      return this.repository.readSetsByLink(workoutExerciseId) as AppState[K];
     }
 
     return this.repository.readCollection(key);
   }
 
-  find<K extends ResourceKey>(key: K, id: string) {
+  find<K extends ResourceKey>(key: K, id: string): AppState[K][number] {
     const row = this.repository.readById(key, id);
 
     if (!row) {
@@ -63,8 +55,11 @@ export class ResourceService implements ResourceServicePort {
     return row;
   }
 
-  create(key: ResourceKey, body: Record<string, unknown>) {
-    if (this.repository.readById(key, String(body.id))) {
+  create<K extends ResourceKey>(
+    key: K,
+    body: AppState[K][number],
+  ): AppState[K][number] {
+    if (this.repository.readById(key, body.id)) {
       throw validationError(DUPLICATE_ID);
     }
 
@@ -72,30 +67,31 @@ export class ResourceService implements ResourceServicePort {
       {
         mutation_id: crypto.randomUUID(),
         before: emptyState(),
-        after: {
-          ...emptyState(),
-          [key]: [body as AppState[ResourceKey][number]],
-        },
+        after: singletonState(key, body),
       },
       CONFLICT_MESSAGE,
     );
 
-    return this.repository.readById(key, String(body.id)) ?? body;
+    return this.repository.readById(key, body.id) ?? body;
   }
 
-  update(key: ResourceKey, id: string, body: Record<string, unknown>) {
+  update<K extends ResourceKey>(
+    key: K,
+    id: string,
+    body: Partial<AppState[K][number]>,
+  ): AppState[K][number] {
     const current = this.find(key, id);
-    const updated = {
+    const updated: AppState[K][number] = {
       ...current,
       ...body,
       ...UPDATE_TIMESTAMP[key](),
-    } as AppState[ResourceKey][number];
+    };
 
     this.repository.applyMutations(
       {
         mutation_id: crypto.randomUUID(),
-        before: { ...emptyState(), [key]: [current] },
-        after: { ...emptyState(), [key]: [updated] },
+        before: singletonState(key, current),
+        after: singletonState(key, updated),
       },
       CONFLICT_MESSAGE,
     );
@@ -103,7 +99,7 @@ export class ResourceService implements ResourceServicePort {
     return this.repository.readById(key, id) ?? updated;
   }
 
-  delete(key: ResourceKey, id: string) {
+  delete(key: ResourceKey, id: string): { ok: boolean } {
     return this.repository.deleteResource(key, id);
   }
 }

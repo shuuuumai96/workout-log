@@ -20,7 +20,7 @@ const DOCUMENT_POLICY = [
   "object-src 'none'",
 ].join('; ');
 
-function normalizedRequestPath(url: string) {
+export function normalizedRequestPath(url: string) {
   const queryIndex = url.indexOf('?');
   const rawPath = queryIndex === -1 ? url : url.slice(0, queryIndex);
 

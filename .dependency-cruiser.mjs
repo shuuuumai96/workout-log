@@ -314,9 +314,9 @@ export default {
       name: 'no-backend-service-to-service',
       severity: 'error',
       comment:
-        '独立したサービスモジュール間の横方向依存を禁止する（集約はindex.ts、分析変換はtransfer.ts→analysisExport.tsのみ）',
+        '独立したサービスモジュール間の横方向依存を禁止する（集約はindex.ts、純粋補助はtransfer.ts→analysisExport.ts、pushTimer.ts→pushProtocol.tsのみ）',
       from: {
-        path: '^backend/services/(?!(index|transfer)\\.ts$)[^/]+\\.ts$',
+        path: '^backend/services/(?!(index|transfer|pushTimer)\\.ts$)[^/]+\\.ts$',
       },
       to: {
         path: '^backend/services/',
@@ -331,11 +331,19 @@ export default {
       to: { path: '^backend/services/(?!analysisExport\\.ts$)' },
     },
     {
-      name: 'no-backend-pure-export-to-db-or-domain',
+      name: 'no-backend-push-timer-to-other-services',
       severity: 'error',
       comment:
-        '純粋変換モジュール（analysisExport.ts）からdb/・domain/への依存を禁止する',
-      from: { path: '^backend/services/analysisExport\\.ts$' },
+        'pushTimer.tsからpushProtocol.ts以外のサービスモジュールへの横方向依存を禁止する',
+      from: { path: '^backend/services/pushTimer\\.ts$' },
+      to: { path: '^backend/services/(?!pushProtocol\\.ts$)' },
+    },
+    {
+      name: 'no-backend-pure-service-helpers-to-db-or-domain',
+      severity: 'error',
+      comment:
+        '純粋補助モジュール（analysisExport.ts/pushProtocol.ts）からdb/・domain/への依存を禁止する',
+      from: { path: '^backend/services/(analysisExport|pushProtocol)\\.ts$' },
       to: { path: '^backend/(db|domain)/' },
     },
 
@@ -354,10 +362,10 @@ export default {
       name: 'no-backend-db-to-http-or-typebox',
       severity: 'error',
       comment:
-        'DB層からHTTPフレームワーク・HTTPステータス・TypeBoxへの直接依存を禁止する',
+        'DB層からHTTPフレームワーク・HTTPステータス・TypeBox・共有分析ロジックへの直接依存を禁止する',
       from: { path: '^backend/db/' },
       to: {
-        path: '(^shared/httpStatus\\.ts$|^node_modules/(fastify|@fastify/|@sinclair/typebox))',
+        path: '(^shared/(httpStatus|analytics)\\.ts$|^node_modules/(fastify|@fastify/|@sinclair/typebox))',
       },
     },
 

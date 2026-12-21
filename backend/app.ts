@@ -7,7 +7,10 @@ import { resolve } from 'node:path';
 import { HTTP_STATUS } from '../shared/httpStatus.js';
 import { APPLICATION_VERSION } from './version.js';
 import { registerErrorHandler } from './errorHandler.js';
-import { registerRequestSecurity } from './requestSecurity.js';
+import {
+  normalizedRequestPath,
+  registerRequestSecurity,
+} from './requestSecurity.js';
 import { registerRoutes } from './routes/index.js';
 import {
   deduplicateOpenApiObject,
@@ -39,17 +42,6 @@ const STATIC_CACHE_CONTROL = {
 } as const;
 
 type StaticCachePolicy = keyof typeof STATIC_CACHE_CONTROL;
-
-function normalizedRequestPath(url: string): string {
-  const queryIndex = url.indexOf('?');
-  const rawPath = queryIndex === -1 ? url : url.slice(0, queryIndex);
-
-  try {
-    return decodeURIComponent(rawPath);
-  } catch {
-    return rawPath;
-  }
-}
 
 function resolveStaticCachePolicy(filePath: string): StaticCachePolicy {
   const normalized = filePath.replaceAll('\\', '/');

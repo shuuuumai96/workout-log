@@ -177,7 +177,7 @@ test('バックエンドの禁止依存（entry/routes→db、内部直参照、
     ],
     [
       'backend/services/journal.ts',
-      'backend/db/queries.ts',
+      'backend/db/viewQueries.ts',
       'no-backend-external-to-db-internals',
     ],
     [
@@ -216,18 +216,33 @@ test('バックエンドの禁止依存（entry/routes→db、内部直参照、
       'no-backend-transfer-to-other-services',
     ],
     [
-      'backend/services/analysisExport.ts',
-      'backend/db/store.ts',
-      'no-backend-pure-export-to-db-or-domain',
+      'backend/services/pushTimer.ts',
+      'backend/services/journal.ts',
+      'no-backend-push-timer-to-other-services',
     ],
     [
-      'backend/db/queries.ts',
+      'backend/services/analysisExport.ts',
+      'backend/db/store.ts',
+      'no-backend-pure-service-helpers-to-db-or-domain',
+    ],
+    [
+      'backend/services/pushProtocol.ts',
+      'backend/db/store.ts',
+      'no-backend-pure-service-helpers-to-db-or-domain',
+    ],
+    [
+      'backend/db/viewQueries.ts',
       'backend/services/index.ts',
       'no-backend-db-to-upper-layers',
     ],
     [
-      'backend/db/queries.ts',
+      'backend/db/analyticsQueries.ts',
       'shared/httpStatus.ts',
+      'no-backend-db-to-http-or-typebox',
+    ],
+    [
+      'backend/db/analyticsQueries.ts',
+      'shared/analytics.ts',
       'no-backend-db-to-http-or-typebox',
     ],
     [
@@ -280,8 +295,9 @@ test('バックエンドの正規のファサード経由エッジは許可さ�
     ['backend/services/index.ts', 'backend/db/store.ts'],
     ['backend/services/transfer.ts', 'backend/services/analysisExport.ts'],
     ['backend/services/transfer.ts', 'backend/domain/validateState.ts'],
-    ['backend/db/mutations.ts', 'backend/domain/validateState.ts'],
-    ['backend/db/mutations.ts', 'backend/errors.ts'],
+    ['backend/services/pushTimer.ts', 'backend/services/pushProtocol.ts'],
+    ['backend/db/patchMutation.ts', 'backend/domain/validateState.ts'],
+    ['backend/db/patchMutation.ts', 'backend/errors.ts'],
     ['backend/domain/validateState.ts', 'backend/errors.ts'],
     ['backend/errors.ts', 'shared/schemas.ts'],
   ];

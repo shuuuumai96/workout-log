@@ -1,7 +1,6 @@
 import { Type as T } from '@sinclair/typebox';
 import type { FastifyInstance } from 'fastify';
 import { API_PATHS, apiPath } from '../../shared/apiPaths.js';
-import { localDate } from '../../shared/domain.js';
 import { HTTP_STATUS } from '../../shared/httpStatus.js';
 import {
   BootstrapResponse,
@@ -16,15 +15,14 @@ import {
   WorkoutCalendarResponse,
 } from '../../shared/schemas.js';
 import type { JournalService } from '../services/index.js';
-import { createRevisionViewCache } from './httpCache.js';
+import type { SendCachedView } from './httpCache.js';
 import { conflictErrorResponses, errorResponses } from './responses.js';
 
 export function registerViewRoutes(
   app: FastifyInstance,
   journal: JournalService,
+  sendCachedView: SendCachedView,
 ) {
-  const sendCachedView = createRevisionViewCache(() => journal.revision());
-
   app.get(apiPath(API_PATHS.health), async () => journal.health());
 
   app.get(
@@ -59,8 +57,10 @@ export function registerViewRoutes(
       },
     },
     (req, reply) => {
-      const today = req.query.today || localDate();
-      const month = req.query.month || today.slice(0, 7);
+      const { today, month } = journal.resolveHomeRange(
+        req.query.today,
+        req.query.month,
+      );
 
       return sendCachedView(req, reply, `home:${today}:${month}`, () =>
         journal.homeOverview(today, month),

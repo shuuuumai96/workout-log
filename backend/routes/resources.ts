@@ -1,4 +1,4 @@
-import { Type as T } from '@sinclair/typebox';
+import { Type as T, type TObject } from '@sinclair/typebox';
 import type { FastifyInstance } from 'fastify';
 import { apiPath } from '../../shared/apiPaths.js';
 import { HTTP_STATUS } from '../../shared/httpStatus.js';
@@ -12,97 +12,113 @@ import {
   Workout,
   WorkoutExercise,
   type AppState,
+  type RecordCollection,
 } from '../../shared/schemas.js';
 import type { ResourceService } from '../services/index.js';
 import { errorResponses } from './responses.js';
+
+function registerCrudRoutes<K extends RecordCollection>(
+  app: FastifyInstance,
+  resourceService: ResourceService,
+  path: string,
+  key: K,
+  schema: TObject,
+) {
+  type Item = AppState[K][number];
+
+  const collectionPath = apiPath(path);
+  const itemPath = `${collectionPath}/:id`;
+
+  app.get<{ Querystring: { workout_exercise_id?: string } }>(
+    collectionPath,
+    {
+      schema: {
+        ...(key === 'sets'
+          ? { querystring: T.Object({ workout_exercise_id: T.Optional(Id) }) }
+          : {}),
+        response: {
+          [HTTP_STATUS.OK]: T.Array(schema),
+          ...errorResponses,
+        },
+      },
+    },
+    async (req) => resourceService.list(key, req.query.workout_exercise_id),
+  );
+  app.get<{ Params: { id: string } }>(
+    itemPath,
+    {
+      schema: {
+        params: Params,
+        response: { [HTTP_STATUS.OK]: schema, ...errorResponses },
+      },
+    },
+    async (req) => resourceService.find(key, req.params.id),
+  );
+  app.post<{ Body: Item }>(
+    collectionPath,
+    {
+      schema: {
+        body: schema,
+        response: { [HTTP_STATUS.OK]: schema, ...errorResponses },
+      },
+    },
+    async (req) => resourceService.create(key, req.body as Item),
+  );
+  app.patch<{ Params: { id: string }; Body: Partial<Item> }>(
+    itemPath,
+    {
+      schema: {
+        params: Params,
+        response: { [HTTP_STATUS.OK]: schema, ...errorResponses },
+        body: T.Partial(T.Omit(schema, ['id', 'created_at'])),
+      },
+    },
+    async (req) =>
+      resourceService.update(key, req.params.id, req.body as Partial<Item>),
+  );
+  app.delete<{ Params: { id: string } }>(
+    itemPath,
+    {
+      schema: {
+        params: Params,
+        response: {
+          [HTTP_STATUS.OK]: T.Object({ ok: T.Boolean() }),
+          ...errorResponses,
+        },
+      },
+    },
+    async (req) => resourceService.delete(key, req.params.id),
+  );
+}
 
 export function registerResourceRoutes(
   app: FastifyInstance,
   resourceService: ResourceService,
 ) {
-  const resources = [
-    { path: 'exercises', key: 'exercises', schema: Exercise },
-    { path: 'workouts', key: 'workouts', schema: Workout },
-    {
-      path: 'workout-exercises',
-      key: 'workout_exercises',
-      schema: WorkoutExercise,
-    },
-    { path: 'workout-templates', key: 'workout_templates', schema: Template },
-    {
-      path: 'template-exercises',
-      key: 'template_exercises',
-      schema: TemplateExercise,
-    },
-    { path: 'sets', key: 'sets', schema: SetRecord },
-  ] as const;
-
-  for (const resource of resources) {
-    const collectionPath = apiPath(resource.path);
-    const itemPath = `${collectionPath}/:id`;
-
-    app.get<{ Querystring: { workout_exercise_id?: string } }>(
-      collectionPath,
-      {
-        schema: {
-          ...(resource.key === 'sets'
-            ? { querystring: T.Object({ workout_exercise_id: T.Optional(Id) }) }
-            : {}),
-          response: {
-            [HTTP_STATUS.OK]: T.Array(resource.schema),
-            ...errorResponses,
-          },
-        },
-      },
-      async (req) =>
-        resourceService.list(resource.key, req.query.workout_exercise_id),
-    );
-    app.get<{ Params: { id: string } }>(
-      itemPath,
-      {
-        schema: {
-          params: Params,
-          response: { [HTTP_STATUS.OK]: resource.schema, ...errorResponses },
-        },
-      },
-      async (req) => resourceService.find(resource.key, req.params.id),
-    );
-    app.post<{ Body: Record<string, unknown> }>(
-      collectionPath,
-      {
-        schema: {
-          body: resource.schema,
-          response: { [HTTP_STATUS.OK]: resource.schema, ...errorResponses },
-        },
-      },
-      async (req) => resourceService.create(resource.key, req.body),
-    );
-    app.patch<{ Params: { id: string }; Body: Record<string, unknown> }>(
-      itemPath,
-      {
-        schema: {
-          params: Params,
-          response: { [HTTP_STATUS.OK]: resource.schema, ...errorResponses },
-          body: T.Partial(T.Omit(resource.schema, ['id', 'created_at'])),
-        },
-      },
-      async (req) =>
-        resourceService.update(resource.key, req.params.id, req.body),
-    );
-    app.delete<{ Params: { id: string } }>(
-      itemPath,
-      {
-        schema: {
-          params: Params,
-          response: {
-            [HTTP_STATUS.OK]: T.Object({ ok: T.Boolean() }),
-            ...errorResponses,
-          },
-        },
-      },
-      async (req) => resourceService.delete(resource.key, req.params.id),
-    );
-  }
+  registerCrudRoutes(app, resourceService, 'exercises', 'exercises', Exercise);
+  registerCrudRoutes(app, resourceService, 'workouts', 'workouts', Workout);
+  registerCrudRoutes(
+    app,
+    resourceService,
+    'workout-exercises',
+    'workout_exercises',
+    WorkoutExercise,
+  );
+  registerCrudRoutes(
+    app,
+    resourceService,
+    'workout-templates',
+    'workout_templates',
+    Template,
+  );
+  registerCrudRoutes(
+    app,
+    resourceService,
+    'template-exercises',
+    'template_exercises',
+    TemplateExercise,
+  );
+  registerCrudRoutes(app, resourceService, 'sets', 'sets', SetRecord);
 
   app.post<{
     Params: { id: string };

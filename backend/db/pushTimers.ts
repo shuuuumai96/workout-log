@@ -1,5 +1,5 @@
 import { asc, eq, inArray } from 'drizzle-orm';
-import type { OrmDatabase } from './mutations.js';
+import type { OrmDatabase } from './shared.js';
 import { meta, pushTimers } from './schema.js';
 
 export type StoredPushTimer = {

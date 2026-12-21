@@ -1,10 +1,10 @@
 import type {
-  AnalyticsExerciseDetailData,
   AnalyticsOverviewData,
   AnalyticsSummaryRow,
   AppState,
   BootstrapData,
   ExercisePreviousData,
+  ExerciseRecord,
   HistoryPageData,
   HomeOverviewData,
   MutationInspectPayload,
@@ -47,6 +47,18 @@ export interface AnalyticsOverviewQueryOptions {
   muscle?: string;
 }
 
+export interface ExerciseAnalyticsLinkSource {
+  date: string;
+  order_index: number;
+  sets: SetData[];
+}
+
+export interface ExerciseAnalyticsSource {
+  revision: number;
+  exercise: ExerciseRecord | null;
+  links: ExerciseAnalyticsLinkSource[];
+}
+
 export interface PushTimerRecord {
   endpoint: string;
   fire_at_ms: number;
@@ -59,7 +71,10 @@ export interface JournalRepository {
   bootstrap(): BootstrapData;
   homeOverview(today: string, month: string): HomeOverviewData;
   recordDay(date: string): RecordDayData;
-  exerciseContext(date: string, exerciseId: string): ExercisePreviousData;
+  exerciseContext(
+    date: string,
+    exerciseId: string,
+  ): ExercisePreviousData | null;
   workoutCalendar(month: string): WorkoutCalendarData;
   historyPage(options: HistoryQueryOptions): HistoryPageData;
   applyMutations(batch: MutationPayload, conflictMessage: string): number;
@@ -68,12 +83,11 @@ export interface JournalRepository {
 
 /** 分析集計データの読み取りリポジトリ契約。 */
 export interface AnalyticsRepository {
-  revision(): number;
   analyticsSummary(options: AnalyticsQueryOptions): AnalyticsSummaryRow[];
   analyticsOverview(
     options: AnalyticsOverviewQueryOptions,
   ): AnalyticsOverviewData;
-  analyticsExerciseDetail(exerciseId: string): AnalyticsExerciseDetailData;
+  exerciseAnalyticsSource(exerciseId: string): ExerciseAnalyticsSource;
 }
 
 /** 個別リソースCRUDのための永続化リポジトリ契約。 */

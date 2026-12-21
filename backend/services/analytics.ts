@@ -1,3 +1,4 @@
+import { buildExerciseAnalyticsSessions } from '../../shared/analytics.js';
 import type {
   AnalyticsExerciseDetailData,
   AnalyticsOverviewData,
@@ -9,35 +10,38 @@ import type {
   AnalyticsRepository,
 } from '../domain/repositories.js';
 
-export interface AnalyticsServicePort {
-  revision(): number;
-  summary(options: AnalyticsQueryOptions): AnalyticsSummaryRow[];
-  overview(options: AnalyticsOverviewQueryOptions): AnalyticsOverviewData;
-  exerciseDetail(exerciseId: string): AnalyticsExerciseDetailData;
-  exerciseSummary(exerciseId: string): AnalyticsSummaryRow[];
-}
-
-/** トレーニング実績のSQL集計を提供するサービス。 */
-export class AnalyticsService implements AnalyticsServicePort {
+/** トレーニング実績のSQL集計と種目別詳細セッションの組み立てを提供するサービス。 */
+export class AnalyticsService {
   constructor(private readonly repository: AnalyticsRepository) {}
 
-  revision() {
-    return this.repository.revision();
-  }
-
-  summary(options: AnalyticsQueryOptions) {
+  summary(options: AnalyticsQueryOptions): AnalyticsSummaryRow[] {
     return this.repository.analyticsSummary(options);
   }
 
-  overview(options: AnalyticsOverviewQueryOptions) {
+  overview(options: AnalyticsOverviewQueryOptions): AnalyticsOverviewData {
     return this.repository.analyticsOverview(options);
   }
 
-  exerciseDetail(exerciseId: string) {
-    return this.repository.analyticsExerciseDetail(exerciseId);
+  exerciseDetail(exerciseId: string): AnalyticsExerciseDetailData {
+    const { revision, exercise, links } =
+      this.repository.exerciseAnalyticsSource(exerciseId);
+
+    if (!exercise || links.length === 0) {
+      return {
+        revision,
+        exercise_id: exerciseId,
+        sessions: [],
+      };
+    }
+
+    return {
+      revision,
+      exercise_id: exerciseId,
+      sessions: buildExerciseAnalyticsSessions(exercise, links),
+    };
   }
 
-  exerciseSummary(exerciseId: string) {
+  exerciseSummary(exerciseId: string): AnalyticsSummaryRow[] {
     return this.repository.analyticsSummary({ exercise_id: exerciseId });
   }
 }

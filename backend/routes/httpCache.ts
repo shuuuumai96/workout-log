@@ -112,7 +112,16 @@ export async function sendMaybeCompressed(
   }
 }
 
-export function createRevisionViewCache(readRevision: () => number) {
+export type SendCachedView = (
+  req: FastifyRequest,
+  reply: FastifyReply,
+  cacheKey: string,
+  compute: () => unknown,
+) => Promise<FastifyReply>;
+
+export function createRevisionViewCache(
+  readRevision: () => number,
+): SendCachedView {
   let cachedRevision = -1;
   const entries = new Map<string, CachedJsonEntry>();
 

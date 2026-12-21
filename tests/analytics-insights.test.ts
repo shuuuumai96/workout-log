@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { Store } from '../backend/db/store.js';
+import { AnalyticsService } from '../backend/services/analytics.js';
 import {
   buildAnalyticsOverview,
   buildExerciseAnalyticsDetail,
@@ -218,6 +219,7 @@ function createMixedTrainingState() {
 test('SQLiteと共有集計ロジックで全体概況・部位バランス・種目詳細が完全一致する', () => {
   const folder = mkdtempSync(join(tmpdir(), 'workout-analytics-'));
   const store = new Store(join(folder, 'analytics.db'));
+  const analytics = new AnalyticsService(store);
 
   try {
     const { state, bench, pullup, assistedDip, run } =
@@ -254,13 +256,13 @@ test('SQLiteと共有集計ロジックで全体概況・部位バランス・�
 
     // 種目別詳細（最大重量セットと最高1RMセットが異なるケースを含む）
     for (const target of [bench, pullup, assistedDip, run]) {
-      const fromStore = store.analyticsExerciseDetail(target.id);
+      const fromService = analytics.exerciseDetail(target.id);
       const fromPure = buildExerciseAnalyticsDetail(state, revision, target.id);
 
-      assert.deepEqual(fromStore, fromPure);
+      assert.deepEqual(fromService, fromPure);
     }
 
-    const benchDetail = store.analyticsExerciseDetail(bench.id);
+    const benchDetail = analytics.exerciseDetail(bench.id);
 
     assert.equal(benchDetail.sessions.length, 2);
     assert.equal(benchDetail.sessions[1]?.max_weight, 60);

@@ -14,7 +14,15 @@ import type {
   BackendStore,
   HistoryQueryOptions,
 } from '../domain/repositories.js';
+import {
+  readAnalyticsOverview,
+  readAnalyticsSummary,
+  readExerciseAnalyticsSource,
+} from './analyticsQueries.js';
+import { readFullBackupState, replaceFullBackupState } from './backupStore.js';
+import { readHistoryPage } from './historyQueries.js';
 import { CURRENT_SCHEMA_VERSION, initializeDatabase } from './migrations.js';
+import { applyMutationBatch } from './patchMutation.js';
 import {
   deletePushTimer,
   deletePushTimers,
@@ -24,30 +32,21 @@ import {
   upsertPushTimer,
 } from './pushTimers.js';
 import {
-  applyMutationBatch,
   deleteResourceById,
-  readFullBackupState,
   readResourceById,
   readResourceCollection,
-  replaceFullBackupState,
-  type OrmDatabase,
-} from './mutations.js';
+} from './resourceStore.js';
+import * as schema from './schema.js';
+import { readRevision, readSetsByLinkIds, type OrmDatabase } from './shared.js';
 import {
   inspectMutationScope,
-  readAnalyticsExerciseDetail,
-  readAnalyticsOverview,
-  readAnalyticsSummary,
   readBootstrap,
   readExercisesPreviousContext,
-  readHistoryPage,
   readHomeOverview,
   readPeriodSlice,
   readRecordDay,
-  readRevision,
-  readSetsByLinkIds,
   readWorkoutCalendar,
-} from './queries.js';
-import * as schema from './schema.js';
+} from './viewQueries.js';
 
 export type {
   AnalyticsOverviewQueryOptions,
@@ -85,18 +84,12 @@ export class Store implements BackendStore {
   }
 
   recordDay(date: string) {
-    return readRecordDay(this.orm, this.db, date);
+    return readRecordDay(this.orm, date);
   }
 
   exerciseContext(date: string, exerciseId: string) {
     return (
-      readExercisesPreviousContext(this.orm, date, [exerciseId])[0] ?? {
-        exercise_id: exerciseId,
-        previousDate: null,
-        links: [],
-        sets: [],
-        previousMaximum: null,
-      }
+      readExercisesPreviousContext(this.orm, date, [exerciseId])[0] ?? null
     );
   }
 
@@ -105,7 +98,7 @@ export class Store implements BackendStore {
   }
 
   historyPage(options: HistoryQueryOptions) {
-    return readHistoryPage(this.orm, this.db, options);
+    return readHistoryPage(this.orm, options);
   }
 
   analyticsSummary(options: AnalyticsQueryOptions) {
@@ -116,8 +109,8 @@ export class Store implements BackendStore {
     return readAnalyticsOverview(this.orm, options);
   }
 
-  analyticsExerciseDetail(exerciseId: string) {
-    return readAnalyticsExerciseDetail(this.orm, exerciseId);
+  exerciseAnalyticsSource(exerciseId: string) {
+    return readExerciseAnalyticsSource(this.orm, exerciseId);
   }
 
   periodSlice(start?: string, end?: string) {
@@ -129,7 +122,7 @@ export class Store implements BackendStore {
   }
 
   applyMutations(batch: MutationPayload, conflictMessage: string) {
-    return applyMutationBatch(this.db, this.orm, batch, conflictMessage);
+    return applyMutationBatch(this.orm, batch, conflictMessage);
   }
 
   readCollection<K extends RecordCollection>(key: K): AppState[K] {
@@ -145,7 +138,7 @@ export class Store implements BackendStore {
   }
 
   deleteResource(key: RecordCollection, id: string) {
-    return deleteResourceById(this.db, this.orm, key, id);
+    return deleteResourceById(this.orm, key, id);
   }
 
   readBackupState() {
@@ -153,7 +146,7 @@ export class Store implements BackendStore {
   }
 
   replaceBackupState(state: AppState, expectedRevision: number) {
-    return replaceFullBackupState(this.db, this.orm, state, expectedRevision);
+    return replaceFullBackupState(this.orm, state, expectedRevision);
   }
 
   readMeta(key: string) {

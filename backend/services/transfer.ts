@@ -14,17 +14,6 @@ import { createAnalysisExport } from './analysisExport.js';
 export const IMPORT_REVISION_CONFLICT =
   '記録が更新されています。最新の記録を読み込んでから、もう一度ファイルを確認してください。';
 
-export interface TransferServicePort {
-  exportBackup(): typeof Backup.static;
-  exportAnalysis(
-    period: typeof ExportPeriod.static,
-  ): ReturnType<typeof createAnalysisExport>;
-  restoreBackup(input: typeof BackupImport.static): {
-    counts: Record<string, number>;
-    revision: number;
-  };
-}
-
 export function createBackup(
   data: AppState,
   applicationVersion: string,
@@ -38,21 +27,26 @@ export function createBackup(
 }
 
 /** バックアップ生成・復元と分析用JSON出力を扱うサービス。 */
-export class TransferService implements TransferServicePort {
+export class TransferService {
   constructor(private readonly repository: TransferRepository) {}
 
-  exportBackup() {
+  exportBackup(): typeof Backup.static {
     return createBackup(this.repository.readBackupState(), APPLICATION_VERSION);
   }
 
-  exportAnalysis(period: typeof ExportPeriod.static) {
+  exportAnalysis(
+    period: typeof ExportPeriod.static,
+  ): ReturnType<typeof createAnalysisExport> {
     return createAnalysisExport(
       this.repository.periodSlice(period.start, period.end),
       period,
     );
   }
 
-  restoreBackup(input: typeof BackupImport.static) {
+  restoreBackup(input: typeof BackupImport.static): {
+    counts: Record<string, number>;
+    revision: number;
+  } {
     const { data } = input.backup;
 
     validateState(data);

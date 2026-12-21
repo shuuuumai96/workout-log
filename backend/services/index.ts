@@ -13,49 +13,36 @@ import type {
   ResourceRepository,
   TransferRepository,
 } from '../domain/repositories.js';
+import { AnalyticsService } from './analytics.js';
+import { JournalService } from './journal.js';
 import {
-  AnalyticsService as AnalyticsServiceImpl,
-  type AnalyticsServicePort,
-} from './analytics.js';
-import {
-  JournalService as JournalServiceImpl,
-  type JournalServicePort,
-} from './journal.js';
-import {
-  PushTimerService as PushTimerServiceImpl,
+  PushTimerService,
   type PushDispatcher,
   type PushTimerLogger,
-  type PushTimerServicePort,
 } from './pushTimer.js';
-import {
-  ResourceService as ResourceServiceImpl,
-  type ResourceServicePort,
-} from './resources.js';
-import {
-  TransferService as TransferServiceImpl,
-  type TransferServicePort,
-} from './transfer.js';
+import { ResourceService } from './resources.js';
+import { TransferService } from './transfer.js';
 
 export type {
   AnalyticsOverviewQueryOptions,
   AnalyticsQueryOptions,
   AnalyticsRepository,
-  AnalyticsServicePort as AnalyticsService,
+  AnalyticsService,
   BackendStore,
   HistoryQueryOptions,
   JournalRepository,
-  JournalServicePort as JournalService,
+  JournalService,
   MutationInspectResult,
   PushDispatcher,
   PushTimerLogger,
   PushTimerRecord,
   PushTimerRepository,
-  PushTimerServicePort as PushTimerService,
+  PushTimerService,
   ResourceKey,
   ResourceRepository,
-  ResourceServicePort as ResourceService,
+  ResourceService,
   TransferRepository,
-  TransferServicePort as TransferService,
+  TransferService,
 };
 
 export interface BackendServicesOptions {
@@ -66,11 +53,11 @@ export interface BackendServicesOptions {
 }
 
 export interface BackendServices {
-  readonly journal: JournalServicePort;
-  readonly analytics: AnalyticsServicePort;
-  readonly resources: ResourceServicePort;
-  readonly transfer: TransferServicePort;
-  readonly pushTimer: PushTimerServicePort;
+  readonly journal: JournalService;
+  readonly analytics: AnalyticsService;
+  readonly resources: ResourceService;
+  readonly transfer: TransferService;
+  readonly pushTimer: PushTimerService;
   close(): void;
 }
 
@@ -79,11 +66,11 @@ export function createBackendServices(
   options: BackendServicesOptions,
 ): BackendServices {
   const store: BackendStore = options.store ?? new Store(options.databasePath);
-  const journal = new JournalServiceImpl(store);
-  const analytics = new AnalyticsServiceImpl(store);
-  const resources = new ResourceServiceImpl(store);
-  const transfer = new TransferServiceImpl(store);
-  const pushTimer = new PushTimerServiceImpl(
+  const journal = new JournalService(store);
+  const analytics = new AnalyticsService(store);
+  const resources = new ResourceService(store);
+  const transfer = new TransferService(store);
+  const pushTimer = new PushTimerService(
     store,
     options.pushDispatcher,
     options.logger,

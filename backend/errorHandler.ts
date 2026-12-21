@@ -12,6 +12,12 @@ const DOMAIN_ERROR_HTTP_STATUS: Record<DomainErrorCode, number> = {
   CONFLICT: HTTP_STATUS.CONFLICT,
 };
 
+const HTTP_STATUS_ERROR_CODE: Record<number, DomainErrorCode> = {
+  [HTTP_STATUS.FORBIDDEN]: 'FORBIDDEN',
+  [HTTP_STATUS.NOT_FOUND]: 'NOT_FOUND',
+  [HTTP_STATUS.CONFLICT]: 'CONFLICT',
+};
+
 export function registerErrorHandler(app: FastifyInstance) {
   app.setErrorHandler((error, request, reply) => {
     const e = error as Error & { statusCode?: number; validation?: unknown };
@@ -21,12 +27,10 @@ export function registerErrorHandler(app: FastifyInstance) {
         : e.statusCode || INTERNAL_ERROR;
 
     const internal = status >= INTERNAL_ERROR;
-    const clientCode =
-      status === HTTP_STATUS.FORBIDDEN
-        ? 'FORBIDDEN'
-        : status === HTTP_STATUS.CONFLICT
-          ? 'CONFLICT'
-          : 'VALIDATION_ERROR';
+    const clientCode: DomainErrorCode =
+      error instanceof DomainError
+        ? error.code
+        : (HTTP_STATUS_ERROR_CODE[status] ?? 'VALIDATION_ERROR');
 
     if (internal) {
       request.log.error(error);

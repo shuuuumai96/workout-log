@@ -8,7 +8,17 @@ import {
 } from 'drizzle-orm/sqlite-core';
 import type { TrackingType } from '../../shared/exerciseRules.js';
 import type { ExerciseRecord, SetData } from '../../shared/schemas.js';
-import { HAS_NOTES_SQL } from './migrations.js';
+
+export const CURRENT_SCHEMA_VERSION = 2;
+
+export const CURRENT_LINK_METRICS_VERSION = 1;
+
+export const LINK_METRICS_VERSION_META_KEY = 'link_metrics_version';
+
+export const SET_HAS_INPUT_SQL =
+  "(weight_g IS NOT NULL OR reps IS NOT NULL OR assistance_g IS NOT NULL OR rir IS NOT NULL OR duration_seconds IS NOT NULL OR distance_m IS NOT NULL OR incline_value IS NOT NULL OR TRIM(notes) != '')";
+
+export const HAS_NOTES_SQL = "(TRIM(notes) != '')";
 
 export const migrations = sqliteTable('migrations', {
   version: integer('version').primaryKey(),

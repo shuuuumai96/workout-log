@@ -1,19 +1,22 @@
 import type { Database } from 'bun:sqlite';
+import { rebuildLinkMetrics } from './linkMetrics.js';
+import {
+  CURRENT_LINK_METRICS_VERSION,
+  CURRENT_SCHEMA_VERSION,
+  HAS_NOTES_SQL,
+  LINK_METRICS_VERSION_META_KEY,
+} from './schema.js';
 
 const SQLITE_BUSY_TIMEOUT_MS = 5000;
 const SQLITE_CACHE_SIZE_KIB = -16_000;
 const SQLITE_MMAP_SIZE_BYTES = 64 * 1024 * 1024;
 
-export const CURRENT_SCHEMA_VERSION = 2;
-
-export const CURRENT_LINK_METRICS_VERSION = 1;
-
-export const LINK_METRICS_VERSION_META_KEY = 'link_metrics_version';
-
-export const SET_HAS_INPUT_SQL =
-  "(weight_g IS NOT NULL OR reps IS NOT NULL OR assistance_g IS NOT NULL OR rir IS NOT NULL OR duration_seconds IS NOT NULL OR distance_m IS NOT NULL OR incline_value IS NOT NULL OR TRIM(notes) != '')";
-
-export const HAS_NOTES_SQL = "(TRIM(notes) != '')";
+export {
+  CURRENT_LINK_METRICS_VERSION,
+  CURRENT_SCHEMA_VERSION,
+  LINK_METRICS_VERSION_META_KEY,
+  rebuildLinkMetrics,
+};
 
 const NORMALIZED_SCHEMA_DDL = `
   CREATE TABLE IF NOT EXISTS migrations(
@@ -184,117 +187,6 @@ const NORMALIZED_SCHEMA_DDL = `
   );
   CREATE INDEX IF NOT EXISTS push_timers_fire_at ON push_timers(fire_at_ms);
 `;
-
-const REBUILD_LINK_METRICS_SQL = `
-  DELETE FROM link_metrics;
-  INSERT INTO link_metrics (
-    local_date,
-    order_index,
-    workout_exercise_id,
-    session_id,
-    exercise_id,
-    has_notes,
-    total_sets,
-    input_sets,
-    completed_sets,
-    incomplete_input_sets,
-    non_warmup_completed_sets,
-    non_warmup_completed_volume_g,
-    non_warmup_completed_max_g,
-    non_warmup_completed_1rm_x40g,
-    non_warmup_completed_reps,
-    non_warmup_completed_distance_m,
-    non_warmup_completed_duration_s
-  )
-  WITH s_agg AS (
-    SELECT
-      workout_exercise_id,
-      COUNT(*) AS total_sets,
-      COALESCE(SUM(CASE WHEN ${SET_HAS_INPUT_SQL} THEN 1 ELSE 0 END), 0) AS input_sets,
-      COALESCE(SUM(CASE WHEN is_completed = 1 AND ${SET_HAS_INPUT_SQL} THEN 1 ELSE 0 END), 0) AS completed_sets,
-      COALESCE(SUM(CASE WHEN is_completed = 0 AND ${SET_HAS_INPUT_SQL} THEN 1 ELSE 0 END), 0) AS incomplete_input_sets,
-      COALESCE(SUM(CASE WHEN is_completed = 1 AND set_type != 'warmup' THEN 1 ELSE 0 END), 0) AS nw_sets,
-      COALESCE(SUM(CASE WHEN is_completed = 1 AND set_type != 'warmup' THEN COALESCE(weight_g, 0) * COALESCE(reps, 0) ELSE 0 END), 0) AS nw_volume_g,
-      MAX(CASE WHEN is_completed = 1 AND set_type != 'warmup' THEN weight_g ELSE NULL END) AS nw_max_g,
-      COALESCE(MAX(CASE WHEN is_completed = 1 AND set_type != 'warmup' THEN COALESCE(weight_g, 0) * (40 + COALESCE(reps, 0)) ELSE 0 END), 0) AS nw_1rm_x40g,
-      COALESCE(SUM(CASE WHEN is_completed = 1 AND set_type != 'warmup' THEN COALESCE(reps, 0) ELSE 0 END), 0) AS nw_reps
-    FROM strength_sets
-    GROUP BY workout_exercise_id
-  ),
-  c_agg AS (
-    SELECT
-      workout_exercise_id,
-      COUNT(*) AS total_sets,
-      COALESCE(SUM(CASE WHEN ${SET_HAS_INPUT_SQL} THEN 1 ELSE 0 END), 0) AS input_sets,
-      COALESCE(SUM(CASE WHEN is_completed = 1 AND ${SET_HAS_INPUT_SQL} THEN 1 ELSE 0 END), 0) AS completed_sets,
-      COALESCE(SUM(CASE WHEN is_completed = 0 AND ${SET_HAS_INPUT_SQL} THEN 1 ELSE 0 END), 0) AS incomplete_input_sets,
-      COALESCE(SUM(CASE WHEN is_completed = 1 AND set_type != 'warmup' THEN 1 ELSE 0 END), 0) AS nw_sets,
-      COALESCE(SUM(CASE WHEN is_completed = 1 AND set_type != 'warmup' THEN COALESCE(distance_m, 0) ELSE 0 END), 0) AS nw_distance_m,
-      COALESCE(SUM(CASE WHEN is_completed = 1 AND set_type != 'warmup' THEN COALESCE(duration_seconds, 0) ELSE 0 END), 0) AS nw_duration_s
-    FROM cardio_sets
-    GROUP BY workout_exercise_id
-  )
-  SELECT
-    ws.local_date,
-    we.order_index,
-    we.id,
-    we.session_id,
-    we.exercise_id,
-    CASE WHEN TRIM(we.notes) != '' THEN 1 ELSE 0 END,
-    COALESCE(sa.total_sets, 0) + COALESCE(ca.total_sets, 0),
-    COALESCE(sa.input_sets, 0) + COALESCE(ca.input_sets, 0),
-    COALESCE(sa.completed_sets, 0) + COALESCE(ca.completed_sets, 0),
-    COALESCE(sa.incomplete_input_sets, 0) + COALESCE(ca.incomplete_input_sets, 0),
-    COALESCE(sa.nw_sets, 0) + COALESCE(ca.nw_sets, 0),
-    CASE
-      WHEN e.tracking_type != 'cardio'
-        AND e.equipment NOT IN ('bodyweight', 'assisted', 'cardio')
-        AND e.uses_assistance = 0
-      THEN COALESCE(sa.nw_volume_g, 0)
-      ELSE 0
-    END,
-    CASE
-      WHEN e.tracking_type != 'cardio'
-        AND e.equipment NOT IN ('bodyweight', 'assisted', 'cardio')
-        AND e.uses_assistance = 0
-      THEN sa.nw_max_g
-      ELSE NULL
-    END,
-    CASE
-      WHEN e.tracking_type != 'cardio'
-        AND e.equipment NOT IN ('bodyweight', 'assisted', 'cardio')
-        AND e.uses_assistance = 0
-      THEN COALESCE(sa.nw_1rm_x40g, 0)
-      ELSE 0
-    END,
-    CASE
-      WHEN e.tracking_type != 'cardio' AND e.equipment != 'cardio'
-      THEN COALESCE(sa.nw_reps, 0)
-      ELSE 0
-    END,
-    CASE
-      WHEN e.tracking_type = 'cardio' OR e.equipment = 'cardio'
-      THEN COALESCE(ca.nw_distance_m, 0)
-      ELSE 0
-    END,
-    CASE
-      WHEN e.tracking_type = 'cardio' OR e.equipment = 'cardio'
-      THEN COALESCE(ca.nw_duration_s, 0)
-      ELSE 0
-    END
-  FROM workout_exercises we
-  INNER JOIN workout_sessions ws ON ws.id = we.session_id
-  INNER JOIN exercises e ON e.id = we.exercise_id
-  LEFT JOIN s_agg sa ON sa.workout_exercise_id = we.id
-  LEFT JOIN c_agg ca ON ca.workout_exercise_id = we.id;
-  INSERT INTO meta(key, value)
-  VALUES('${LINK_METRICS_VERSION_META_KEY}', '${CURRENT_LINK_METRICS_VERSION}')
-  ON CONFLICT(key) DO UPDATE SET value = excluded.value;
-`;
-
-export function rebuildLinkMetrics(db: Database) {
-  db.run(REBUILD_LINK_METRICS_SQL);
-}
 
 export function initializeDatabase(db: Database) {
   db.run(`

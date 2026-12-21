@@ -10,14 +10,14 @@ import {
   Params,
 } from '../../shared/schemas.js';
 import type { AnalyticsService } from '../services/index.js';
-import { createRevisionViewCache } from './httpCache.js';
+import type { SendCachedView } from './httpCache.js';
 import { errorResponses } from './responses.js';
 
 export function registerAnalyticsRoutes(
   app: FastifyInstance,
   analytics: AnalyticsService,
+  sendCachedView: SendCachedView,
 ) {
-  const sendCachedView = createRevisionViewCache(() => analytics.revision());
   const analyticsResponses = {
     [HTTP_STATUS.OK]: AnalyticsSummaryResponse,
     [HTTP_STATUS.NOT_MODIFIED]: T.Null(),

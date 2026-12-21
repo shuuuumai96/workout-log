@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { BackendServices } from '../services/index.js';
 import { registerAnalyticsRoutes } from './analytics.js';
+import { createRevisionViewCache } from './httpCache.js';
 import { registerPushRoutes } from './push.js';
 import { registerResourceRoutes } from './resources.js';
 import { registerTransferRoutes } from './transfer.js';
@@ -13,9 +14,13 @@ export function registerRoutes(
   app: FastifyInstance,
   services: BackendServices,
 ) {
-  registerViewRoutes(app, services.journal);
+  const sendCachedView = createRevisionViewCache(() =>
+    services.journal.revision(),
+  );
+
+  registerViewRoutes(app, services.journal, sendCachedView);
   registerResourceRoutes(app, services.resources);
-  registerAnalyticsRoutes(app, services.analytics);
+  registerAnalyticsRoutes(app, services.analytics, sendCachedView);
   registerTransferRoutes(app, services.transfer);
   registerPushRoutes(app, services.pushTimer);
 }

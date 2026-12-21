@@ -1,3 +1,4 @@
+import { localDate } from '../../shared/domain.js';
 import type {
   BootstrapData,
   ExercisePreviousData,
@@ -17,59 +18,66 @@ import type {
 const MUTATION_CONFLICT_MESSAGE =
   '編集中の記録が別の端末で更新されています。下書きを保存して内容を確認してください。';
 
-export interface JournalServicePort {
-  health(): { status: 'ok'; schema_version: number };
-  revision(): number;
-  bootstrap(): BootstrapData;
-  homeOverview(today: string, month: string): HomeOverviewData;
-  recordDay(date: string): RecordDayData;
-  exerciseContext(date: string, exerciseId: string): ExercisePreviousData;
-  workoutCalendar(month: string): WorkoutCalendarData;
-  historyPage(options: HistoryQueryOptions): HistoryPageData;
-  applyMutations(batch: MutationPayload): { revision: number };
-  inspectScope(scope: MutationInspectPayload): MutationInspectResult;
-}
-
 /** 画面向けビュー取得と行単位差分保存を統括するサービス。 */
-export class JournalService implements JournalServicePort {
+export class JournalService {
   constructor(private readonly repository: JournalRepository) {}
 
-  health() {
+  health(): { status: 'ok'; schema_version: number } {
     return {
-      status: 'ok' as const,
+      status: 'ok',
       schema_version: this.repository.schemaVersion,
     };
   }
 
-  revision() {
+  revision(): number {
     return this.repository.revision();
   }
 
-  bootstrap() {
+  bootstrap(): BootstrapData {
     return this.repository.bootstrap();
   }
 
-  homeOverview(today: string, month: string) {
+  resolveHomeRange(
+    today?: string,
+    month?: string,
+  ): { today: string; month: string } {
+    const resolvedToday = today || localDate();
+
+    return {
+      today: resolvedToday,
+      month: month || resolvedToday.slice(0, 7),
+    };
+  }
+
+  homeOverview(today: string, month: string): HomeOverviewData {
     return this.repository.homeOverview(today, month);
   }
 
-  recordDay(date: string) {
+  recordDay(date: string): RecordDayData {
     return this.repository.recordDay(date);
   }
 
-  exerciseContext(date: string, exerciseId: string) {
-    return this.repository.exerciseContext(date, exerciseId);
+  exerciseContext(date: string, exerciseId: string): ExercisePreviousData {
+    return (
+      this.repository.exerciseContext(date, exerciseId) ?? {
+        exercise_id: exerciseId,
+        previousDate: null,
+        links: [],
+        sets: [],
+        previousMaximum: null,
+      }
+    );
   }
 
-  workoutCalendar(month: string) {
+  workoutCalendar(month: string): WorkoutCalendarData {
     return this.repository.workoutCalendar(month);
   }
 
-  historyPage(options: HistoryQueryOptions) {
+  historyPage(options: HistoryQueryOptions): HistoryPageData {
     return this.repository.historyPage(options);
   }
 
-  applyMutations(batch: MutationPayload) {
+  applyMutations(batch: MutationPayload): { revision: number } {
     return {
       revision: this.repository.applyMutations(
         batch,
@@ -78,7 +86,7 @@ export class JournalService implements JournalServicePort {
     };
   }
 
-  inspectScope(scope: MutationInspectPayload) {
+  inspectScope(scope: MutationInspectPayload): MutationInspectResult {
     return this.repository.inspectScope(scope);
   }
 }

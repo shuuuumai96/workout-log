@@ -477,6 +477,7 @@ test('個別APIの追加・更新・アーカイブと親記録の削除で履�
     const missing = await app.inject(`/api/v1/sets/${crypto.randomUUID()}`);
 
     assert.equal(missing.statusCode, HTTP_STATUS.NOT_FOUND);
+    assert.equal(missing.json().error.code, 'NOT_FOUND');
 
     await request('DELETE', `exercises/${exercise.id}`);
     let saved = (await app.inject('/api/v1/export/backup.json')).json().data;
