@@ -455,3 +455,55 @@ test('フロントエンドの正規のファサード経由エッジは許可�
     );
   }
 });
+
+type ArchitecturePageModule = {
+  buildArchitecturePageHtml: () => {
+    html: string;
+    files: Array<{ id: string; g: string }>;
+    groups: string[];
+    totalEdges: number;
+  };
+};
+
+test('ソース依存関係グラフの生成HTMLは全グループ定義と構文整合性を満たす', async () => {
+  const url = new URL(
+    '../tools/generate-architecture-page.mjs',
+    import.meta.url,
+  ).href;
+  const { buildArchitecturePageHtml } = (await import(
+    url
+  )) as ArchitecturePageModule;
+  const { html, files, groups, totalEdges } = buildArchitecturePageHtml();
+
+  assert.ok(files.length > 0, '解析対象ファイルが空であってはならない');
+  assert.ok(groups.length > 0, 'グループ一覧が空であってはならない');
+  assert.ok(totalEdges > 0, '依存エッジが空であってはならない');
+
+  for (const placeholder of [
+    '__FILE_COUNT__',
+    '__LINE_COUNT__',
+    '__EDGE_COUNT__',
+    '__SHARED_COUNT__',
+    '/*__GENERATED_FILES__*/',
+  ]) {
+    assert.ok(
+      !html.includes(placeholder),
+      `未置換のプレースホルダーが残っている: ${placeholder}`,
+    );
+  }
+
+  const scriptMatches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+
+  assert.equal(
+    scriptMatches.length,
+    1,
+    'インラインスクリプトが1つ存在するべき',
+  );
+
+  const scriptBody = scriptMatches[0]?.[1] ?? '';
+
+  assert.doesNotThrow(
+    () => new Function(scriptBody),
+    '生成されたインラインスクリプトに構文エラーがあってはならない',
+  );
+});

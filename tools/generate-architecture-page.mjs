@@ -105,7 +105,22 @@ function normalizeExternal(specifier) {
   return specifier.split('/')[0];
 }
 
-export function generateArchitecturePage() {
+function extractModuleKeys(template) {
+  const start = template.indexOf('const MODULES = {');
+  const end = template.indexOf('const RULES = [', start);
+
+  if (start === -1 || end === -1) {
+    throw new Error(`Could not locate MODULES block in ${TEMPLATE_PATH}`);
+  }
+
+  const block = template.slice(start, end);
+
+  return [
+    ...block.matchAll(/^\s+(?:'([^']+)'|"([^"]+)"|(shared)):\s*\{/gm),
+  ].map((match) => match[1] ?? match[2] ?? match[3]);
+}
+
+export function buildArchitecturePageHtml() {
   const rootDir = resolve('.');
   const fileIds = [];
 
@@ -166,12 +181,45 @@ export function generateArchitecturePage() {
   }
 
   const template = readFileSync(TEMPLATE_PATH, 'utf8');
+  const moduleKeys = new Set(extractModuleKeys(template));
+  const generatedGroups = [...new Set(files.map((file) => file.g))].sort();
+  const missingGroups = generatedGroups.filter(
+    (group) => !moduleKeys.has(group),
+  );
+  const unusedModules = [...moduleKeys]
+    .filter((key) => !generatedGroups.includes(key))
+    .sort();
+
+  if (missingGroups.length > 0) {
+    throw new Error(
+      `Missing module definitions in ${TEMPLATE_PATH}: ${missingGroups.join(', ')}`,
+    );
+  }
+
+  if (unusedModules.length > 0) {
+    throw new Error(
+      `Unused module definitions in ${TEMPLATE_PATH}: ${unusedModules.join(', ')}`,
+    );
+  }
+
   const html = template
     .replaceAll('__FILE_COUNT__', String(files.length))
     .replaceAll('__LINE_COUNT__', totalLines.toLocaleString('en-US'))
     .replaceAll('__EDGE_COUNT__', String(totalEdges))
     .replaceAll('__SHARED_COUNT__', String(sharedCount))
     .replace(/\/\*__GENERATED_FILES__\*\/\s*\[\]/, () => JSON.stringify(files));
+
+  return {
+    html,
+    files,
+    groups: generatedGroups,
+    totalLines,
+    totalEdges,
+  };
+}
+
+export function generateArchitecturePage() {
+  const { html, files, totalLines, totalEdges } = buildArchitecturePageHtml();
 
   mkdirSync(dirname(OUTPUT_PATH), { recursive: true });
   writeFileSync(OUTPUT_PATH, html, 'utf8');
