@@ -15,7 +15,7 @@
 flowchart TB
   subgraph Frontend["Frontend (React 19 / Vite / Jotai / Konsta UI / Recharts)"]
     App["app/\nルーティング・遷移制御・保存/下書きフィードバック"]
-    Features["features/\nhome / record / exercises / history / timer / settings"]
+    Features["features/\nhome / record / exercises / history / timer / templates / settings"]
     Components["components/\n共有プレゼンテーションUI部品"]
     Journal["journal/ (index.ts 経由で公開)\nJotai Atom・テーマ・自動保存・下書き・競合・キャッシュ"]
     Lib["lib/\nHTTP/デモクライアント・日付・共通ラベル・OS共有・ID生成・ログ"]
@@ -24,16 +24,16 @@ flowchart TB
   subgraph Shared["Shared (純粋 TypeScript / 外部I/O非依存)"]
     Schemas["schemas.ts / setFields.ts / httpStatus.ts / apiPaths.ts"]
     Domain["domain.ts / exerciseRules.ts / recordContent.ts / storagePrecision.ts"]
-    Logic["analytics.ts / workoutMerge.ts / journalChanges.ts / analysisExport.ts / personalBest.ts"]
+    Logic["analytics.ts / workoutMerge.ts / journalChanges.ts / analysisExport.ts / personalBest.ts / plateCalculator.ts / superset.ts / programNote.ts"]
   end
 
   subgraph Backend["Backend (Bun / Fastify 5 / Drizzle ORM / bun:sqlite)"]
     Server["server.ts / app.ts\n静的配信・OpenAPI・エラーハンドラ"]
     Sec["requestSecurity.ts\nHost / Origin / CSP / Cache-Control"]
     Routes["routes/ (index.ts 経由で公開)\nviews / resources / analytics / transfer / push\n(共通: responses / httpCache)"]
-    Services["services/ (index.ts 経由で公開)\njournal / analytics / resources / transfer / analysisExport / pushTimer"]
-    DB["db/\nstore / schema / migrations / queries / mutations / linkMetrics / pushTimers / codecs"]
-    BackendDomain["domain/\nvalidateState"]
+    Services["services/ (index.ts 経由で公開)\njournal / analytics / resources / transfer / analysisExport / pushTimer / pushProtocol"]
+    DB["db/\nstore / schema / migrations / viewQueries / historyQueries / analyticsQueries / patchMutation / backupStore / resourceStore / shared / linkMetrics / pushTimers / codecs"]
+    BackendDomain["domain/\nvalidateState / repositories"]
     CLI["backup.ts\nSQLite Online Backup CLI"]
   end
 
@@ -198,7 +198,7 @@ flowchart TB
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `workout_templates`  | `id TEXT PK`, `name TEXT NOT NULL`, `description TEXT NOT NULL`, `created_at TEXT NOT NULL`, `updated_at TEXT NOT NULL`                                                                 |
 | `template_exercises` | `id TEXT PK`, `template_id TEXT NOT NULL FK`, `exercise_id TEXT NOT NULL FK`, `order_index INT NOT NULL`, `target_sets INT NOT NULL`, `target_reps INT NOT NULL`, `notes TEXT NOT NULL` |
-| `settings`           | `key TEXT PK`（0〜120文字、`__proto__` 禁止）, `value TEXT NOT NULL`（0〜4,000文字）                                                                                                    |
+| `settings`           | `key TEXT PK`（0〜120文字、`__proto__` 禁止）, `value TEXT NOT NULL`（0〜4,000文字）。方針・スケジュールメモ（`program_note_title` / `program_note_body`）等を格納                      |
 | `applied_mutations`  | `id TEXT PK`（`mutation_id`）, `revision INTEGER NOT NULL`, `applied_at_ms INTEGER NOT NULL`（7日超で自動削除）                                                                         |
 | `push_timers`        | `endpoint TEXT PK`, `fire_at_ms INTEGER NOT NULL`（最大32件維持）                                                                                                                       |
 | `meta`               | `key TEXT PK`, `value TEXT NOT NULL`                                                                                                                                                    |
