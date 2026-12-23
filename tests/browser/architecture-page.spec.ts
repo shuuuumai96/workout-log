@@ -4,6 +4,7 @@ type ArchitecturePageModule = {
   buildArchitecturePageHtml: () => {
     html: string;
     groups: string[];
+    rules: Array<{ name: string }>;
   };
 };
 
@@ -17,7 +18,7 @@ test('ソース依存関係グラフページがエラーなく全モジュー�
   const { buildArchitecturePageHtml } = (await import(
     url
   )) as ArchitecturePageModule;
-  const { html, groups } = buildArchitecturePageHtml();
+  const { html, groups, rules } = buildArchitecturePageHtml();
   const pageErrors: string[] = [];
 
   page.on('pageerror', (error) => {
@@ -42,7 +43,7 @@ test('ソース依存関係グラフページがエラーなく全モジュー�
   expect(await page.locator('#file-list button').count()).toBeGreaterThan(0);
 
   await page.locator('#tab-rules').click();
-  expect(await page.locator('#rules-grid > *').count()).toBeGreaterThan(0);
+  await expect(page.locator('#rules-grid > *')).toHaveCount(rules.length);
 
   expect(pageErrors).toEqual([]);
 });

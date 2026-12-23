@@ -7,6 +7,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, extname, join, posix, resolve } from 'node:path';
+import depCruiserConfig from '../.dependency-cruiser.mjs';
 
 const SOURCE_ROOTS = ['backend', 'frontend/src', 'shared'];
 const EXTENSIONS = ['.ts', '.tsx'];
@@ -107,7 +108,7 @@ function normalizeExternal(specifier) {
 
 function extractModuleKeys(template) {
   const start = template.indexOf('const MODULES = {');
-  const end = template.indexOf('const RULES = [', start);
+  const end = template.indexOf('const RULES =', start);
 
   if (start === -1 || end === -1) {
     throw new Error(`Could not locate MODULES block in ${TEMPLATE_PATH}`);
@@ -118,6 +119,81 @@ function extractModuleKeys(template) {
   return [
     ...block.matchAll(/^\s+(?:'([^']+)'|"([^"]+)"|(shared)):\s*\{/gm),
   ].map((match) => match[1] ?? match[2] ?? match[3]);
+}
+
+function classifyRuleCategory(ruleName) {
+  if (ruleName === 'no-circular' || ruleName === 'no-orphans') {
+    return '健全性';
+  }
+
+  if (
+    ruleName === 'no-frontend-to-backend' ||
+    ruleName === 'no-backend-to-frontend' ||
+    ruleName === 'no-shared-to-app'
+  ) {
+    return '境界分離';
+  }
+
+  if (ruleName.startsWith('no-frontend-')) {
+    return 'Frontend';
+  }
+
+  return 'Backend';
+}
+
+const RULE_TARGET_MATCHERS = [
+  [/^no-(circular|orphans)$/, null],
+  [/^no-frontend-to-backend$/, 'frontend/app'],
+  [/^no-backend-to-frontend$/, 'backend/entry'],
+  [/^no-shared-/, 'shared'],
+  [/^no-frontend-main-/, 'frontend/entry'],
+  [/^no-frontend-app-/, 'frontend/app'],
+  [/^no-frontend-features-/, 'frontend/features/home'],
+  [/^no-frontend-(feature-|external-to-feature-)/, 'frontend/features/record'],
+  [/^no-frontend-components-/, 'frontend/components'],
+  [/^no-frontend-(journal-|external-to-journal-)/, 'frontend/journal'],
+  [/^no-frontend-(lib-|external-to-api-)/, 'frontend/lib'],
+  [/^no-backend-(entrypoints-|backup-|http-helpers-)/, 'backend/entry'],
+  [/^no-backend-(routes?-|external-to-route-)/, 'backend/routes'],
+  [
+    /^no-backend-(services?-|transfer-|push-timer-|pure-service-|external-to-service-)/,
+    'backend/services',
+  ],
+  [/^no-backend-(db-|non-services-to-db|external-to-db-)/, 'backend/db'],
+  [/^no-backend-(domain-|non-services-to-domain)/, 'backend/domain'],
+  [/^no-backend-errors-/, 'backend/errors'],
+];
+
+function resolveRuleTarget(ruleName) {
+  for (const [pattern, target] of RULE_TARGET_MATCHERS) {
+    if (pattern.test(ruleName)) {
+      return target;
+    }
+  }
+
+  return null;
+}
+
+function buildRulesMetadata(moduleKeys) {
+  const forbidden = depCruiserConfig.forbidden ?? [];
+
+  return forbidden.map((rule) => {
+    const name = rule.name ?? '(unnamed)';
+    const target = resolveRuleTarget(name);
+
+    if (target !== null && !moduleKeys.has(target)) {
+      throw new Error(
+        `Rule ${name} resolved to unknown module target: ${target}`,
+      );
+    }
+
+    return {
+      name,
+      cat: classifyRuleCategory(name),
+      target,
+      desc: rule.comment ?? '',
+    };
+  });
 }
 
 export function buildArchitecturePageHtml() {
@@ -202,17 +278,26 @@ export function buildArchitecturePageHtml() {
     );
   }
 
+  const rules = buildRulesMetadata(moduleKeys);
+  const featureCount = generatedGroups.filter((group) =>
+    group.startsWith('frontend/features/'),
+  ).length;
+
   const html = template
     .replaceAll('__FILE_COUNT__', String(files.length))
     .replaceAll('__LINE_COUNT__', totalLines.toLocaleString('en-US'))
     .replaceAll('__EDGE_COUNT__', String(totalEdges))
     .replaceAll('__SHARED_COUNT__', String(sharedCount))
-    .replace(/\/\*__GENERATED_FILES__\*\/\s*\[\]/, () => JSON.stringify(files));
+    .replaceAll('__RULE_COUNT__', String(rules.length))
+    .replaceAll('__FEATURE_COUNT__', String(featureCount))
+    .replace(/\/\*__GENERATED_FILES__\*\/\s*\[\]/, () => JSON.stringify(files))
+    .replace(/\/\*__GENERATED_RULES__\*\/\s*\[\]/, () => JSON.stringify(rules));
 
   return {
     html,
     files,
     groups: generatedGroups,
+    rules,
     totalLines,
     totalEdges,
   };

@@ -466,11 +466,13 @@ type ArchitecturePageModule = {
     html: string;
     files: Array<{ id: string; g: string }>;
     groups: string[];
+    rules: Array<{ name: string; cat: string; target: string | null }>;
     totalEdges: number;
   };
 };
 
-test('ソース依存関係グラフの生成HTMLは全グループ定義と構文整合性を満たす', async () => {
+test('ソース依存関係グラフの生成HTMLは全グループ定義・全制約ルール・構文整合性を満たす', async () => {
+  const forbiddenRules = await loadForbiddenRules();
   const url = new URL(
     '../tools/generate-architecture-page.mjs',
     import.meta.url,
@@ -478,18 +480,27 @@ test('ソース依存関係グラフの生成HTMLは全グループ定義と構�
   const { buildArchitecturePageHtml } = (await import(
     url
   )) as ArchitecturePageModule;
-  const { html, files, groups, totalEdges } = buildArchitecturePageHtml();
+  const { html, files, groups, rules, totalEdges } =
+    buildArchitecturePageHtml();
 
   assert.ok(files.length > 0, '解析対象ファイルが空であってはならない');
   assert.ok(groups.length > 0, 'グループ一覧が空であってはならない');
   assert.ok(totalEdges > 0, '依存エッジが空であってはならない');
+  assert.equal(
+    rules.length,
+    forbiddenRules.length,
+    '依存関係グラフの制約ルール数が .dependency-cruiser.mjs と一致するべき',
+  );
 
   for (const placeholder of [
     '__FILE_COUNT__',
     '__LINE_COUNT__',
     '__EDGE_COUNT__',
     '__SHARED_COUNT__',
+    '__RULE_COUNT__',
+    '__FEATURE_COUNT__',
     '/*__GENERATED_FILES__*/',
+    '/*__GENERATED_RULES__*/',
   ]) {
     assert.ok(
       !html.includes(placeholder),

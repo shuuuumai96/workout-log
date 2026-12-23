@@ -17,6 +17,8 @@
         --primary: #2563eb;
         --primary-foreground: #ffffff;
         --success: #16a34a;
+        --error: #dc2626;
+        --code-foreground: #1e293b;
         --chart-1: #2563eb;
         --chart-2: #0d9488;
         --chart-3: #d97706;
@@ -36,6 +38,8 @@
           --primary: #3b82f6;
           --primary-foreground: #ffffff;
           --success: #4ade80;
+          --error: #f87171;
+          --code-foreground: #e5e7eb;
           --chart-1: #60a5fa;
           --chart-2: #2dd4bf;
           --chart-3: #fbbf24;
@@ -148,7 +152,9 @@
             class="px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] flex items-center gap-2"
           >
             <span class="text-[var(--muted-foreground)]">制約ルール</span>
-            <span class="font-mono font-semibold tabular-nums">20</span>
+            <span class="font-mono font-semibold tabular-nums"
+              >__RULE_COUNT__</span
+            >
           </div>
         </div>
       </header>
@@ -181,7 +187,7 @@
             aria-selected="false"
             class="px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
           >
-            依存制約ルール (20)
+            依存制約ルール (__RULE_COUNT__)
           </button>
         </div>
 
@@ -421,7 +427,7 @@
             <span
               class="px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--background)] border border-[var(--border)] text-[var(--success)]"
             >
-              全20ルール・違反ゼロ
+              全__RULE_COUNT__ルール・違反ゼロ
             </span>
           </div>
           <div
@@ -433,7 +439,7 @@
     </div>
 
     <script>
-      // === Extracted Source Dependency Dataset (116 files, 428 internal edges) ===
+      // === Extracted Source Dependency Dataset (generated at build time) ===
       const FILES = /*__GENERATED_FILES__*/ [];
 
       // === Module Metadata & Architecture Layout ===
@@ -470,7 +476,7 @@
           h: 58,
           color: 'var(--chart-4)',
           facade: 'index.ts',
-          desc: 'ホーム画面・今日のサマリー・アクティビティスパークライン。外部へは index.ts のみ公開。',
+          desc: 'ホーム画面・カレンダー・今日のサマリー・アクティビティスパークライン。外部へは index.ts のみ公開。',
         },
         'frontend/features/record': {
           label: 'record',
@@ -577,7 +583,7 @@
           h: 58,
           color: 'var(--chart-2)',
           facade: 'api.ts',
-          desc: 'HTTP/デモ通信(api.ts)・日付表示・ロガー・スワイプHook。UIフレームワーク・Jotai・Router非依存。',
+          desc: 'HTTP/デモ通信(api.ts)・日付表示・共通ラベル・ID生成・ロガー・スワイプHook。UIフレームワーク・Jotai・Router非依存。',
         },
 
         'backend/entry': {
@@ -589,7 +595,7 @@
           w: 176,
           h: 52,
           color: 'var(--chart-5)',
-          desc: 'server.ts / app.ts / openapi.ts / backup.ts / errorHandler.ts / requestSecurity.ts。routes/・services/の公開ファサードのみを参照し、DB層には依存しない。',
+          desc: 'server.ts / app.ts / openapi.ts / openapiComponents.ts / backup.ts / errorHandler.ts / requestSecurity.ts。routes/・services/の公開ファサードのみを参照し、DB層には依存しない。',
         },
         'backend/routes': {
           label: 'routes/',
@@ -663,170 +669,7 @@
         },
       };
 
-      const RULES = [
-        {
-          name: 'no-circular',
-          cat: '健全性',
-          target: null,
-          desc: 'すべてのソース間で循環依存を禁止する',
-        },
-        {
-          name: 'no-orphans',
-          cat: '健全性',
-          target: null,
-          desc: 'どこからも参照されない孤立モジュールを検出する',
-        },
-        {
-          name: 'no-frontend-to-backend',
-          cat: '境界分離',
-          target: 'frontend/app',
-          desc: 'フロントエンドからバックエンドへの直接依存を禁止',
-        },
-        {
-          name: 'no-backend-to-frontend',
-          cat: '境界分離',
-          target: 'backend/entry',
-          desc: 'バックエンドからフロントエンドへの直接依存を禁止',
-        },
-        {
-          name: 'no-shared-to-app',
-          cat: '境界分離',
-          target: 'shared',
-          desc: 'shared/ から frontend/・backend/ への逆依存を禁止',
-        },
-        {
-          name: 'no-frontend-feature-to-feature',
-          cat: 'Frontend',
-          target: 'frontend/features/record',
-          desc: 'features/<name>/ 間の横方向依存を禁止（共有は lib/components/journal へ）',
-        },
-        {
-          name: 'no-frontend-external-to-feature-internals',
-          cat: 'Frontend',
-          target: 'frontend/features/record',
-          desc: 'features/<name>/ 外部からは公開ファサード index.ts 経由のみ許可',
-        },
-        {
-          name: 'no-frontend-external-to-journal-internals',
-          cat: 'Frontend',
-          target: 'frontend/journal',
-          desc: 'journal/ 外部からは公開ファサード index.ts 経由のみ許可',
-        },
-        {
-          name: 'no-frontend-external-to-api-internals',
-          cat: 'Frontend',
-          target: 'frontend/lib',
-          desc: 'apiErrors / platformTransport / demoTransport / demoStore の直接参照を禁止し lib/api.ts に統一',
-        },
-        {
-          name: 'no-frontend-lib-to-upper-layers',
-          cat: 'Frontend',
-          target: 'frontend/lib',
-          desc: 'lib/ から components/journal/features/app/main への逆依存を禁止',
-        },
-        {
-          name: 'no-frontend-lib-to-ui-frameworks',
-          cat: 'Frontend',
-          target: 'frontend/lib',
-          desc: 'lib/ から Konsta / Jotai / Recharts / React DOM / React Router への依存を禁止',
-        },
-        {
-          name: 'no-frontend-components-to-upper-layers',
-          cat: 'Frontend',
-          target: 'frontend/components',
-          desc: 'components/ から journal/features/app/main および lib/shared への依存を禁止',
-        },
-        {
-          name: 'no-frontend-components-to-router-or-state',
-          cat: 'Frontend',
-          target: 'frontend/components',
-          desc: 'components/ から Jotai / Recharts / Router への直接依存を禁止',
-        },
-        {
-          name: 'no-frontend-journal-to-upper-layers',
-          cat: 'Frontend',
-          target: 'frontend/journal',
-          desc: 'journal/ から components/features/app/main への逆依存を禁止',
-        },
-        {
-          name: 'no-frontend-journal-to-ui-frameworks',
-          cat: 'Frontend',
-          target: 'frontend/journal',
-          desc: 'journal/ から UIライブラリ / グラフ / Router への依存を禁止',
-        },
-        {
-          name: 'no-frontend-features-to-upper-layers',
-          cat: 'Frontend',
-          target: 'frontend/features/home',
-          desc: 'features/ から app/・main.tsx への逆依存を禁止',
-        },
-        {
-          name: 'no-frontend-main-to-internals',
-          cat: 'Frontend',
-          target: 'frontend/entry',
-          desc: 'main.tsx は app/Root.tsx と styles/ のみを参照し、他層・shared・UI/状態ライブラリへの直接依存を禁止',
-        },
-        {
-          name: 'no-backend-entrypoints-to-internals',
-          cat: 'Backend',
-          target: 'backend/entry',
-          desc: 'server.ts / openapi.ts は app.ts のみを参照し、他層への直接依存を禁止',
-        },
-        {
-          name: 'no-backend-non-services-to-db',
-          cat: 'Backend',
-          target: 'backend/db',
-          desc: 'db/ および ORM/SQLite へのアクセスを services/ 層のみに限定（entry/routes/domain/errors から全面禁止）',
-        },
-        {
-          name: 'no-backend-external-to-route-internals',
-          cat: 'Backend',
-          target: 'backend/routes',
-          desc: 'routes/ 外部からは公開ファサード index.ts 経由のみ許可',
-        },
-        {
-          name: 'no-backend-external-to-service-internals',
-          cat: 'Backend',
-          target: 'backend/services',
-          desc: 'services/ 外部からは公開ファサード index.ts 経由のみ許可',
-        },
-        {
-          name: 'no-backend-external-to-db-internals',
-          cat: 'Backend',
-          target: 'backend/db',
-          desc: 'db/ 外部からは公開ファサード store.ts 経由のみ許可',
-        },
-        {
-          name: 'no-backend-routes-to-entry-or-errors',
-          cat: 'Backend',
-          target: 'backend/routes',
-          desc: 'routes/ から entry/domain/db/errors への依存およびルート間横依存を禁止',
-        },
-        {
-          name: 'no-backend-services-to-http-or-storage-libs',
-          cat: 'Backend',
-          target: 'backend/services',
-          desc: 'services/ から Fastify/TypeBox/HTTPステータス/ORM/SQLite および他サービスへの横依存を禁止',
-        },
-        {
-          name: 'no-backend-db-to-upper-layers',
-          cat: 'Backend',
-          target: 'backend/db',
-          desc: 'db/ から上位層および Fastify/TypeBox/HTTPステータスへの依存を禁止',
-        },
-        {
-          name: 'no-backend-domain-to-infra',
-          cat: 'Backend',
-          target: 'backend/domain',
-          desc: 'domain/ から db/services/routes/entry/HTTP/外部I/O への依存を全面禁止',
-        },
-        {
-          name: 'no-backend-errors-to-anything',
-          cat: 'Backend',
-          target: 'backend/errors',
-          desc: 'errors.ts / version.ts から backend 内他モジュールおよび HTTP/DB/フレームワークへの依存を禁止',
-        },
-      ];
+      const RULES = /*__GENERATED_RULES__*/ [];
 
       // === Derived Indices ===
       const fileMap = new Map(FILES.map((f) => [f.id, f]));
@@ -1034,7 +877,7 @@
               fill: 'var(--muted-foreground)',
               'font-size': 12,
             },
-            'features/ — 横方向依存禁止（独立した7機能）',
+            'features/ — 横方向依存禁止（独立した__FEATURE_COUNT__機能）',
           ),
         );
 
@@ -1310,19 +1153,25 @@
               <ul class="space-y-2 text-[var(--muted-foreground)] list-disc pl-4">
                 <li><strong class="text-[var(--foreground)]">完全な一方向DAG</strong>：全__FILE_COUNT__ファイルで循環依存ゼロ。</li>
                 <li><strong class="text-[var(--foreground)]">厳格なファサード境界</strong>：<code class="text-[var(--code-foreground)]">journal/index.ts</code>、<code class="text-[var(--code-foreground)]">db/store.ts</code>、<code class="text-[var(--code-foreground)]">lib/api.ts</code> 経由に集約。</li>
-                <li><strong class="text-[var(--foreground)]">機能間の独立性</strong>：6つの <code class="text-[var(--code-foreground)]">features/*</code> 間に横方向依存なし。</li>
+                <li><strong class="text-[var(--foreground)]">機能間の独立性</strong>：__FEATURE_COUNT__つの <code class="text-[var(--code-foreground)]">features/*</code> 間に横方向依存なし。</li>
                 <li><strong class="text-[var(--foreground)]">共有コア</strong>：<code class="text-[var(--code-foreground)]">shared/</code> がスキーマと業務計算の唯一の正本。</li>
               </ul>
             </div>
             <div class="pt-2 border-t border-[var(--card-border)] space-y-2">
               <div class="text-xs font-medium text-[var(--foreground)]">コード量トップモジュール</div>
               <div class="space-y-1.5">
-                ${Object.entries(groupStats)
-                  .sort((a, b) => b[1].lines - a[1].lines)
-                  .slice(0, 6)
-                  .map(([k, st]) => {
-                    const pct = Math.round((st.lines / 3500) * 100);
-                    return `
+                ${(() => {
+                  const topModules = Object.entries(groupStats)
+                    .sort((a, b) => b[1].lines - a[1].lines)
+                    .slice(0, 6);
+                  const maxLines = Math.max(
+                    1,
+                    ...topModules.map(([, st]) => st.lines),
+                  );
+                  return topModules
+                    .map(([k, st]) => {
+                      const pct = Math.round((st.lines / maxLines) * 100);
+                      return `
                       <button data-pick-mod="${k}" class="w-full text-left group space-y-1 p-1.5 rounded-lg hover:bg-[var(--background)] transition-colors">
                         <div class="flex justify-between text-xs">
                           <span class="font-mono text-[var(--foreground)] group-hover:text-[var(--primary)]">${k}</span>
@@ -1333,8 +1182,9 @@
                         </div>
                       </button>
                     `;
-                  })
-                  .join('')}
+                    })
+                    .join('');
+                })()}
               </div>
             </div>
           </div>
