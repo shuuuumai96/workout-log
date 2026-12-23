@@ -3,18 +3,17 @@ import { useMemo, useState } from 'react';
 import type { AppState, ExerciseRecord } from '../../../../shared/schemas';
 import { BottomSheet } from '../../components/BottomSheet';
 import type { ExerciseChoice } from '../../lib/exerciseCatalog';
-import { equipmentNames, muscleGroups } from '../../lib/labels';
+import {
+  equipmentNames,
+  muscleGroups,
+  normalizeSearchText,
+} from '../../lib/labels';
 
 type TemplateData = AppState['workout_templates'][number];
 type TemplateExerciseData = AppState['template_exercises'][number];
 
 const MAX_TEMPLATE_SETS = 20;
 const DEFAULT_TEMPLATE_SETS = 3;
-const LOCALE_JA = 'ja-JP';
-const NORMALIZATION_FORM = 'NFKC';
-
-const normalizeSearchText = (value: string) =>
-  value.trim().normalize(NORMALIZATION_FORM).toLocaleLowerCase(LOCALE_JA);
 
 export type EditableTemplateItem = {
   key: string;

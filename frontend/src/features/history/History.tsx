@@ -3,6 +3,7 @@ import { useAtomValue } from 'jotai';
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { localDate, OPEN_DATE_END } from '../../../../shared/domain';
 import type { HistoryPageData } from '../../../../shared/schemas';
+import { DisclosureChevron } from '../../components/DisclosureChevron';
 import { PageHeading } from '../../components/PageHeading';
 import { RetryAlert } from '../../components/RetryAlert';
 import {
@@ -32,7 +33,32 @@ export type Props = {
 
 type View = 'history' | 'analysis';
 
+type HistoryPeriod = 'all' | 'month' | 'custom';
+
 const DEFAULT_PAGE_LIMIT = '40';
+
+const HISTORY_RANGE_RESOLVERS: Record<
+  HistoryPeriod,
+  (state: { month: string; start: string; end: string }) => {
+    start: string;
+    end: string;
+  }
+> = {
+  all: () => ({ start: '', end: OPEN_DATE_END }),
+  month: ({ month }) => {
+    if (!month) {
+      return { start: '', end: OPEN_DATE_END };
+    }
+
+    const [year, monthNumber] = month.split('-').map(Number);
+
+    return {
+      start: `${month}-01`,
+      end: `${month}-${new Date(year, monthNumber, 0).getDate()}`,
+    };
+  },
+  custom: ({ start, end }) => ({ start, end: end || OPEN_DATE_END }),
+};
 
 export default function History({
   onSelectDate,
@@ -42,7 +68,7 @@ export default function History({
   const exercises = useAtomValue(exercisesAtom);
   const revision = useAtomValue(journalRevisionAtom);
   const [view, setView] = useState<View>(initialView);
-  const [period, setPeriod] = useState('all');
+  const [period, setPeriod] = useState<HistoryPeriod>('all');
   const [month, setMonth] = useState(() => localDate().slice(0, 7));
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
@@ -51,18 +77,11 @@ export default function History({
   const [historyCompletion, setHistoryCompletion] = useState('all');
   const [loadingMore, setLoadingMore] = useState(false);
 
-  let rangeStart = '';
-  let rangeEnd = OPEN_DATE_END;
-
-  if (period === 'month' && month) {
-    const [year, monthNumber] = month.split('-').map(Number);
-
-    rangeStart = `${month}-01`;
-    rangeEnd = `${month}-${new Date(year, monthNumber, 0).getDate()}`;
-  } else if (period === 'custom') {
-    rangeStart = start;
-    rangeEnd = end || OPEN_DATE_END;
-  }
+  const { start: rangeStart, end: rangeEnd } = HISTORY_RANGE_RESOLVERS[period]({
+    month,
+    start,
+    end,
+  });
 
   const invalidRange = rangeStart > rangeEnd;
 
@@ -210,18 +229,7 @@ export default function History({
                   ? '（指定あり）'
                   : ''}
               </span>
-              <svg
-                viewBox="0 0 12 12"
-                aria-hidden="true"
-                className="disclosure-chevron size-3.5 shrink-0 text-app-ink/50"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M3 4.5 6 7.5 9 4.5" />
-              </svg>
+              <DisclosureChevron />
             </summary>
             <div className="history-filters mb-5 space-y-3 rounded-2xl border border-app-ink/[0.07] bg-app-panel p-4">
               <div className="history-basic-filters grid grid-cols-2 gap-3">
@@ -229,7 +237,9 @@ export default function History({
                   期間
                   <select
                     value={period}
-                    onChange={(event) => setPeriod(event.target.value)}
+                    onChange={(event) =>
+                      setPeriod(event.target.value as HistoryPeriod)
+                    }
                   >
                     <option value="all">すべて</option>
                     <option value="month">月を選ぶ</option>
@@ -288,18 +298,7 @@ export default function History({
               <details className="history-extra-filters text-sm text-app-ink/65">
                 <summary className="flex min-h-10 list-none items-center justify-between gap-2 font-medium [&::-webkit-details-marker]:hidden">
                   <span>絞り込み{activeFilters && '（指定あり）'}</span>
-                  <svg
-                    viewBox="0 0 12 12"
-                    aria-hidden="true"
-                    className="disclosure-chevron size-3.5 shrink-0 text-app-ink/50"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M3 4.5 6 7.5 9 4.5" />
-                  </svg>
+                  <DisclosureChevron />
                 </summary>
                 <div className="history-basic-filters grid grid-cols-2 gap-3">
                   <label>

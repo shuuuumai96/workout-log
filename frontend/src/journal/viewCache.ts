@@ -313,12 +313,17 @@ export function consumePreloadedRecordDay(
   return preloaded;
 }
 
-export function preloadInitialRoute(
-  pathname: string,
-  search: string,
-  today: string,
-) {
-  if (pathname === '/') {
+type RoutePreloader = (search: string, today: string) => void;
+
+const preloadRecordRoute: RoutePreloader = (search, today) => {
+  const param = new URLSearchParams(search).get('date');
+  const date = param && /^\d{4}-\d{2}-\d{2}$/.test(param) ? param : today;
+
+  preloadRecordDay(date);
+};
+
+const ROUTE_PRELOADERS: Record<string, RoutePreloader> = {
+  '/': (_search, today) => {
     void loadHomeOverviewCached(today, today.slice(0, 7)).catch((error) => {
       logClassifiedError(
         '初期ルートのホーム概要プリロードに失敗しました',
@@ -326,12 +331,10 @@ export function preloadInitialRoute(
         isExpectedRequestError,
       );
     });
-  } else if (pathname === '/record' || pathname === '/record/exercises') {
-    const param = new URLSearchParams(search).get('date');
-    const date = param && /^\d{4}-\d{2}-\d{2}$/.test(param) ? param : today;
-
-    preloadRecordDay(date);
-  } else if (pathname === '/history') {
+  },
+  '/record': preloadRecordRoute,
+  '/record/exercises': preloadRecordRoute,
+  '/history': () => {
     void loadHistoryPageCached({
       completion: 'all',
       limit: DEFAULT_HISTORY_LIMIT,
@@ -342,6 +345,16 @@ export function preloadInitialRoute(
         isExpectedRequestError,
       );
     });
+  },
+};
+
+export function preloadInitialRoute(
+  pathname: string,
+  search: string,
+  today: string,
+) {
+  if (Object.hasOwn(ROUTE_PRELOADERS, pathname)) {
+    ROUTE_PRELOADERS[pathname](search, today);
   }
 }
 

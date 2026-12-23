@@ -19,12 +19,126 @@ import {
   OPEN_DATE_END,
 } from './domain.js';
 import { SET_TYPES } from './setFields.js';
-import { exerciseKind } from './exerciseRules.js';
+import { exerciseKind, type ExerciseKind } from './exerciseRules.js';
 import { hasSetInput } from './recordContent.js';
 import { groupBy } from './recordIndex.js';
 
 const ONE_RM_DIVISOR = 40;
 const ONE_RM_SCALE = GRAMS_PER_KG * ONE_RM_DIVISOR;
+
+type LinkMetricAccumulator = {
+  volumeG: number;
+  maxWeightG: number;
+  max1rmX40G: number;
+  reps: number;
+  distanceM: number;
+  durationS: number;
+};
+
+const OVERVIEW_LINK_ACCUMULATORS: Record<
+  ExerciseKind,
+  (acc: LinkMetricAccumulator, set: SetData) => void
+> = {
+  weighted: (acc, set) => {
+    const weightG = kgToGrams(set.weight_kg ?? 0);
+    const setReps = set.reps ?? 0;
+
+    acc.volumeG += weightG * setReps;
+    acc.maxWeightG = Math.max(acc.maxWeightG, weightG);
+    acc.max1rmX40G = Math.max(
+      acc.max1rmX40G,
+      weightG * (ONE_RM_DIVISOR + setReps),
+    );
+    acc.reps += setReps;
+  },
+  cardio: (acc, set) => {
+    acc.distanceM += toMeters(set.distance_km);
+    acc.durationS += set.duration_seconds ?? 0;
+  },
+  bodyweight: (acc, set) => {
+    acc.reps += set.reps ?? 0;
+  },
+  assisted: (acc, set) => {
+    acc.reps += set.reps ?? 0;
+  },
+};
+
+type SessionMetricAccumulator = {
+  volumeG: number;
+  maxWeightG: number;
+  max1rmX40G: number;
+  maxReps: number;
+  totalReps: number;
+  minAssistanceG: number | null;
+  distanceM: number;
+  durationS: number;
+  best1rmSet: AnalyticsPerformedSetData | null;
+  best1rmWeightG: number;
+  bestWeightSet: AnalyticsPerformedSetData | null;
+  bestWeightReps: number;
+};
+
+const accumulateReps = (acc: SessionMetricAccumulator, set: SetData) => {
+  const setReps = set.reps ?? 0;
+
+  acc.totalReps += setReps;
+  acc.maxReps = Math.max(acc.maxReps, setReps);
+};
+
+const SESSION_SET_ACCUMULATORS: Record<
+  ExerciseKind,
+  (
+    acc: SessionMetricAccumulator,
+    set: SetData,
+    performed: AnalyticsPerformedSetData,
+  ) => void
+> = {
+  weighted: (acc, set, performed) => {
+    const weightG = kgToGrams(set.weight_kg ?? 0);
+    const setReps = set.reps ?? 0;
+    const set1rmX40G = weightG * (ONE_RM_DIVISOR + setReps);
+
+    acc.volumeG += weightG * setReps;
+    acc.totalReps += setReps;
+    acc.maxReps = Math.max(acc.maxReps, setReps);
+
+    if (
+      acc.best1rmSet === null ||
+      set1rmX40G > acc.max1rmX40G ||
+      (set1rmX40G === acc.max1rmX40G && weightG > acc.best1rmWeightG)
+    ) {
+      acc.max1rmX40G = set1rmX40G;
+      acc.best1rmWeightG = weightG;
+      acc.best1rmSet = performed;
+    }
+
+    if (
+      acc.bestWeightSet === null ||
+      weightG > acc.maxWeightG ||
+      (weightG === acc.maxWeightG && setReps > acc.bestWeightReps)
+    ) {
+      acc.maxWeightG = weightG;
+      acc.bestWeightReps = setReps;
+      acc.bestWeightSet = performed;
+    }
+  },
+  cardio: (acc, set) => {
+    acc.distanceM += toMeters(set.distance_km);
+    acc.durationS += set.duration_seconds ?? 0;
+  },
+  bodyweight: accumulateReps,
+  assisted: (acc, set) => {
+    accumulateReps(acc, set);
+    if (set.assistance_kg !== null) {
+      const assistanceG = kgToGrams(set.assistance_kg);
+
+      acc.minAssistanceG =
+        acc.minAssistanceG === null
+          ? assistanceG
+          : Math.min(acc.minAssistanceG, assistanceG);
+    }
+  },
+};
 
 const compareStrings = (left: string, right: string) =>
   left < right ? -1 : left > right ? 1 : 0;
@@ -254,32 +368,28 @@ export function buildAnalyticsOverview(
 
     const kind = exerciseKind(exercise);
     const linkSets = workingSets.length;
-    let linkVolumeG = 0;
-    let linkMaxWeightG = 0;
-    let linkMax1rmX40G = 0;
-    let linkReps = 0;
-    let linkDistanceM = 0;
-    let linkDurationS = 0;
+    const linkMetrics: LinkMetricAccumulator = {
+      volumeG: 0,
+      maxWeightG: 0,
+      max1rmX40G: 0,
+      reps: 0,
+      distanceM: 0,
+      durationS: 0,
+    };
+    const accumulateLinkSet = OVERVIEW_LINK_ACCUMULATORS[kind];
 
     for (const set of workingSets) {
-      if (kind === 'weighted') {
-        const weightG = kgToGrams(set.weight_kg ?? 0);
-        const setReps = set.reps ?? 0;
-
-        linkVolumeG += weightG * setReps;
-        linkMaxWeightG = Math.max(linkMaxWeightG, weightG);
-        linkMax1rmX40G = Math.max(
-          linkMax1rmX40G,
-          weightG * (ONE_RM_DIVISOR + setReps),
-        );
-        linkReps += setReps;
-      } else if (kind === 'cardio') {
-        linkDistanceM += toMeters(set.distance_km);
-        linkDurationS += set.duration_seconds ?? 0;
-      } else {
-        linkReps += set.reps ?? 0;
-      }
+      accumulateLinkSet(linkMetrics, set);
     }
+
+    const {
+      volumeG: linkVolumeG,
+      maxWeightG: linkMaxWeightG,
+      max1rmX40G: linkMax1rmX40G,
+      reps: linkReps,
+      distanceM: linkDistanceM,
+      durationS: linkDurationS,
+    } = linkMetrics;
 
     const muscleEntry = musclesByName.get(exercise.muscle_group) ?? {
       muscle_group: exercise.muscle_group,
@@ -460,68 +570,25 @@ export function buildExerciseAnalyticsSessions(
         return [];
       }
 
-      let volumeG = 0;
-      let maxWeightG = 0;
-      let max1rmX40G = 0;
-      let maxReps = 0;
-      let totalReps = 0;
-      let minAssistanceG: number | null = null;
-      let distanceM = 0;
-      let durationS = 0;
-      let best1rmSet: AnalyticsPerformedSetData | null = null;
-      let best1rmWeightG = -1;
-      let bestWeightSet: AnalyticsPerformedSetData | null = null;
-      let bestWeightReps = -1;
-
+      const acc: SessionMetricAccumulator = {
+        volumeG: 0,
+        maxWeightG: 0,
+        max1rmX40G: 0,
+        maxReps: 0,
+        totalReps: 0,
+        minAssistanceG: null,
+        distanceM: 0,
+        durationS: 0,
+        best1rmSet: null,
+        best1rmWeightG: -1,
+        bestWeightSet: null,
+        bestWeightReps: -1,
+      };
+      const accumulateSessionSet = SESSION_SET_ACCUMULATORS[kind];
       const performedSets = orderedSets.map((set) => {
         const performed = toPerformedSet(set);
 
-        if (kind === 'weighted') {
-          const weightG = kgToGrams(set.weight_kg ?? 0);
-          const setReps = set.reps ?? 0;
-          const set1rmX40G = weightG * (ONE_RM_DIVISOR + setReps);
-
-          volumeG += weightG * setReps;
-          totalReps += setReps;
-          maxReps = Math.max(maxReps, setReps);
-
-          if (
-            best1rmSet === null ||
-            set1rmX40G > max1rmX40G ||
-            (set1rmX40G === max1rmX40G && weightG > best1rmWeightG)
-          ) {
-            max1rmX40G = set1rmX40G;
-            best1rmWeightG = weightG;
-            best1rmSet = performed;
-          }
-
-          if (
-            bestWeightSet === null ||
-            weightG > maxWeightG ||
-            (weightG === maxWeightG && setReps > bestWeightReps)
-          ) {
-            maxWeightG = weightG;
-            bestWeightReps = setReps;
-            bestWeightSet = performed;
-          }
-        } else if (kind === 'cardio') {
-          distanceM += toMeters(set.distance_km);
-          durationS += set.duration_seconds ?? 0;
-        } else {
-          const setReps = set.reps ?? 0;
-
-          totalReps += setReps;
-          maxReps = Math.max(maxReps, setReps);
-
-          if (kind === 'assisted' && set.assistance_kg !== null) {
-            const assistanceG = kgToGrams(set.assistance_kg);
-
-            minAssistanceG =
-              minAssistanceG === null
-                ? assistanceG
-                : Math.min(minAssistanceG, assistanceG);
-          }
-        }
+        accumulateSessionSet(acc, set, performed);
 
         return performed;
       });
@@ -530,17 +597,19 @@ export function buildExerciseAnalyticsSessions(
         {
           date,
           sets: performedSets.length,
-          volume: volumeG / GRAMS_PER_KG,
-          max_weight: maxWeightG / GRAMS_PER_KG,
-          estimated_1rm: max1rmX40G / ONE_RM_SCALE,
-          max_reps: maxReps,
-          reps: totalReps,
+          volume: acc.volumeG / GRAMS_PER_KG,
+          max_weight: acc.maxWeightG / GRAMS_PER_KG,
+          estimated_1rm: acc.max1rmX40G / ONE_RM_SCALE,
+          max_reps: acc.maxReps,
+          reps: acc.totalReps,
           min_assistance_kg:
-            minAssistanceG === null ? null : minAssistanceG / GRAMS_PER_KG,
-          distance_km: distanceM / METERS_PER_KM,
-          duration_seconds: durationS,
-          best_1rm_set: best1rmSet,
-          best_weight_set: bestWeightSet,
+            acc.minAssistanceG === null
+              ? null
+              : acc.minAssistanceG / GRAMS_PER_KG,
+          distance_km: acc.distanceM / METERS_PER_KM,
+          duration_seconds: acc.durationS,
+          best_1rm_set: acc.best1rmSet,
+          best_weight_set: acc.bestWeightSet,
           performed_sets: performedSets,
         },
       ];

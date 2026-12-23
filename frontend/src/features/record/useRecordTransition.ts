@@ -8,6 +8,27 @@ const SUMMARY_DURATION_MS = 240;
 const REDUCED_FADE_DURATION_MS = 160;
 const MOTION_EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
 
+function resolveTransition(
+  summaryChanged: boolean,
+  summary: boolean,
+  date: string,
+  prevDate: string,
+) {
+  if (summaryChanged) {
+    return {
+      offset: summary ? SUMMARY_OFFSET_PX : -SUMMARY_OFFSET_PX,
+      duration: SUMMARY_DURATION_MS,
+      startOpacity: 0.3,
+    };
+  }
+
+  return {
+    offset: date > prevDate ? DATE_SLIDE_OFFSET_PX : -DATE_SLIDE_OFFSET_PX,
+    duration: DATE_SLIDE_DURATION_MS,
+    startOpacity: 0.35,
+  };
+}
+
 /** 日付移動や成果表示への切替時に進行方向へ合わせた軽いトランジションを再生する。 */
 export function useRecordTransition(
   viewContentRef: RefObject<HTMLDivElement | null>,
@@ -36,29 +57,23 @@ export function useRecordTransition(
     }
 
     const reduced = prefersReducedMotion();
-    const offset = summaryChanged
-      ? summary
-        ? SUMMARY_OFFSET_PX
-        : -SUMMARY_OFFSET_PX
-      : date > prevDate
-        ? DATE_SLIDE_OFFSET_PX
-        : -DATE_SLIDE_OFFSET_PX;
-    const duration = reduced
-      ? REDUCED_FADE_DURATION_MS
-      : summaryChanged
-        ? SUMMARY_DURATION_MS
-        : DATE_SLIDE_DURATION_MS;
+    const transition = resolveTransition(
+      summaryChanged,
+      summary,
+      date,
+      prevDate,
+    );
     const keyframes = reduced
       ? [{ opacity: 0.45 }, { opacity: 1 }]
       : [
           {
-            opacity: summaryChanged ? 0.3 : 0.35,
-            transform: `translateX(${offset}px)`,
+            opacity: transition.startOpacity,
+            transform: `translateX(${transition.offset}px)`,
           },
           { opacity: 1, transform: 'translateX(0)' },
         ];
     const animation = element.animate(keyframes, {
-      duration,
+      duration: reduced ? REDUCED_FADE_DURATION_MS : transition.duration,
       easing: reduced ? 'ease' : MOTION_EASE_OUT,
     });
 

@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from 'react';
+import type { RefObject } from 'react';
 import type { WorkoutRecord } from '../../../../shared/schemas';
 import {
   findSupersetPartner,
@@ -93,69 +93,68 @@ export function RecordExerciseList({
     );
   };
 
-  const renderers: {
-    [K in RecordDisplayBlock['kind']]: (
-      current: Extract<RecordDisplayBlock, { kind: K }>,
-    ) => ReactNode;
-  } = {
-    single: ({ item }) => renderPanel(item.entry, item.index),
-    superset: ({ pair: [first, second] }) => (
-      <div
-        key={`superset-${first.entry.link.id}-${second.entry.link.id}`}
-        className="superset-group my-4 overflow-visible rounded-2xl border border-primary/25 bg-app-panel shadow-[0_2px_14px_rgba(0,0,0,0.04)] dark:border-primary/35 dark:shadow-none"
-        role="group"
-        aria-label={`スーパーセット：${first.entry.exercise.name}・${second.entry.exercise.name}`}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-2xl border-b border-primary/15 bg-primary/[0.06] px-4 py-2 text-xs dark:bg-primary/[0.12]">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
-            <svg
-              viewBox="0 0 16 16"
-              aria-hidden="true"
-              className="size-3.5 shrink-0"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.75"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M3 5h10M10 2.5 13 5l-3 2.5M13 11H3M6 8.5 3 11l3 2.5" />
-            </svg>
-            スーパーセット
-          </span>
-          <div className="inline-flex items-center rounded-lg bg-app-surface/80 p-0.5 ring-1 ring-app-ink/[0.08]">
-            {[first, second].map(({ entry: member }) => (
-              <button
-                key={member.link.id}
-                type="button"
-                className={`cursor-pointer rounded-md px-2 py-0.5 text-xs font-medium ${
-                  member.link.id === currentLinkId
-                    ? 'bg-primary text-white shadow-xs'
-                    : 'text-app-ink/70'
-                }`}
-                onClick={() => onJumpToExercise(member.link.id)}
-              >
-                {member.exercise.name}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="divide-y divide-app-ink/10">
-          {renderPanel(first.entry, first.index, {
-            partner: second.entry,
-            inSupersetGroup: true,
-          })}
-          {renderPanel(second.entry, second.index, {
-            partner: first.entry,
-            inSupersetGroup: true,
-          })}
-        </div>
-      </div>
-    ),
-  };
-
   return (
     <div ref={containerRef} className="workout-list space-y-5">
-      {displayBlocks.map((block) => renderers[block.kind](block as never))}
+      {displayBlocks.map((block) => {
+        if (block.kind === 'single') {
+          return renderPanel(block.item.entry, block.item.index);
+        }
+
+        const [first, second] = block.pair;
+
+        return (
+          <div
+            key={`superset-${first.entry.link.id}-${second.entry.link.id}`}
+            className="superset-group my-4 overflow-visible rounded-2xl border border-primary/25 bg-app-panel shadow-[0_2px_14px_rgba(0,0,0,0.04)] dark:border-primary/35 dark:shadow-none"
+            role="group"
+            aria-label={`スーパーセット：${first.entry.exercise.name}・${second.entry.exercise.name}`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-2xl border-b border-primary/15 bg-primary/[0.06] px-4 py-2 text-xs dark:bg-primary/[0.12]">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
+                <svg
+                  viewBox="0 0 16 16"
+                  aria-hidden="true"
+                  className="size-3.5 shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M3 5h10M10 2.5 13 5l-3 2.5M13 11H3M6 8.5 3 11l3 2.5" />
+                </svg>
+                スーパーセット
+              </span>
+              <div className="inline-flex items-center rounded-lg bg-app-surface/80 p-0.5 ring-1 ring-app-ink/[0.08]">
+                {[first, second].map(({ entry: member }) => (
+                  <button
+                    key={member.link.id}
+                    type="button"
+                    className={`cursor-pointer rounded-md px-2 py-0.5 text-xs font-medium ${
+                      member.link.id === currentLinkId
+                        ? 'bg-primary text-white shadow-xs'
+                        : 'text-app-ink/70'
+                    }`}
+                    onClick={() => onJumpToExercise(member.link.id)}
+                  >
+                    {member.exercise.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="divide-y divide-app-ink/10">
+              {renderPanel(first.entry, first.index, {
+                partner: second.entry,
+                inSupersetGroup: true,
+              })}
+              {renderPanel(second.entry, second.index, {
+                partner: first.entry,
+                inSupersetGroup: true,
+              })}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

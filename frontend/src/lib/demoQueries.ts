@@ -1,6 +1,6 @@
 import { analytics } from '../../../shared/analytics';
 import { OPEN_DATE_END, shiftDate } from '../../../shared/domain';
-import { exerciseKind } from '../../../shared/exerciseRules';
+import { exerciseKind, type ExerciseKind } from '../../../shared/exerciseRules';
 import { hasSetInput } from '../../../shared/recordContent';
 import { groupBy } from '../../../shared/recordIndex';
 import type {
@@ -71,14 +71,27 @@ function summarizeDay(
   };
 }
 
+const DAY_METRIC_ACCUMULATORS: Record<
+  ExerciseKind,
+  (totals: { volume: number; durationSeconds: number }, set: SetData) => void
+> = {
+  weighted: (totals, set) => {
+    totals.volume += (set.weight_kg ?? 0) * (set.reps ?? 0);
+  },
+  cardio: (totals, set) => {
+    totals.durationSeconds += set.duration_seconds ?? 0;
+  },
+  bodyweight: () => undefined,
+  assisted: () => undefined,
+};
+
 function dayMetric(
   workout: WorkoutRecord,
   links: WorkoutExerciseRecord[],
   setsByLink: Map<string, SetData[]>,
   exercisesById: Map<string, ExerciseRecord>,
 ): typeof HomeMetricPoint.static {
-  let volume = 0;
-  let durationSeconds = 0;
+  const totals = { volume: 0, durationSeconds: 0 };
 
   for (const link of links) {
     const exercise = exercisesById.get(link.exercise_id);
@@ -87,25 +100,21 @@ function dayMetric(
       continue;
     }
 
-    const kind = exerciseKind(exercise);
+    const accumulate = DAY_METRIC_ACCUMULATORS[exerciseKind(exercise)];
 
     for (const set of setsByLink.get(link.id) ?? []) {
       if (!set.is_completed || set.set_type === SET_TYPES.WARMUP) {
         continue;
       }
 
-      if (kind === 'weighted') {
-        volume += (set.weight_kg ?? 0) * (set.reps ?? 0);
-      } else if (kind === 'cardio') {
-        durationSeconds += set.duration_seconds ?? 0;
-      }
+      accumulate(totals, set);
     }
   }
 
   return {
     date: workout.local_date,
-    volume,
-    duration_seconds: durationSeconds,
+    volume: totals.volume,
+    duration_seconds: totals.durationSeconds,
   };
 }
 
@@ -369,6 +378,26 @@ export function buildWorkoutCalendar(
   return { month, recordedDates, days };
 }
 
+const COMPLETION_PREDICATES: Record<
+  string,
+  (inputSets: SetData[], notes: string) => boolean
+> = {
+  completed: (inputSets) => inputSets.some((set) => set.is_completed),
+  incomplete: (inputSets) => inputSets.some((set) => !set.is_completed),
+};
+
+function matchesCompletion(
+  completion: string,
+  inputSets: SetData[],
+  notes: string,
+) {
+  if (Object.hasOwn(COMPLETION_PREDICATES, completion)) {
+    return COMPLETION_PREDICATES[completion](inputSets, notes);
+  }
+
+  return inputSets.length > 0 || notes.trim().length > 0;
+}
+
 export function buildHistoryPage(
   snapshot: DemoSnapshot,
   query: URLSearchParams,
@@ -409,15 +438,7 @@ export function buildHistoryPage(
 
         const inputSets = (setsByLink.get(link.id) ?? []).filter(hasSetInput);
 
-        if (completion === 'completed') {
-          return inputSets.some((set) => set.is_completed);
-        }
-
-        if (completion === 'incomplete') {
-          return inputSets.some((set) => !set.is_completed);
-        }
-
-        return inputSets.length > 0 || link.notes.trim().length > 0;
+        return matchesCompletion(completion, inputSets, link.notes);
       });
 
       if (exerciseId || muscle || completion !== 'all') {

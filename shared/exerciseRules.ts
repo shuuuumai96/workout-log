@@ -10,7 +10,7 @@ export const EQUIPMENT = {
   CARDIO: 'cardio',
 } as const;
 
-type ExerciseKind = 'weighted' | 'assisted' | 'bodyweight' | 'cardio';
+export type ExerciseKind = 'weighted' | 'assisted' | 'bodyweight' | 'cardio';
 
 type ExerciseTraits = {
   tracking_type: TrackingType;

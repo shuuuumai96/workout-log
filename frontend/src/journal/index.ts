@@ -68,7 +68,11 @@ export {
   type TemplateExerciseDraft,
 } from './recordState';
 
-export { journalStatus, type JournalStatus } from './status';
+export {
+  journalStatus,
+  type JournalStatus,
+  type JournalStatusTone,
+} from './status';
 
 export { changeThemeAtom, themeAtom, themes, type Theme } from './themeAtoms';
 

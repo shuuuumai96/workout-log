@@ -3,7 +3,10 @@ import {
   pace,
   SECONDS_PER_MINUTE,
 } from '../../../../shared/domain';
-import { exerciseKind } from '../../../../shared/exerciseRules';
+import {
+  exerciseKind,
+  type ExerciseKind,
+} from '../../../../shared/exerciseRules';
 import type {
   AnalyticsExerciseSessionData,
   ExerciseRecord,
@@ -137,22 +140,15 @@ const CARDIO_METRICS: ReadonlyArray<MetricDescriptor<ExerciseMetric>> = [
   },
 ];
 
-/** 種目の種類に応じて意味のある指標一覧だけを返す。 */
-export function metricsForExercise(
-  exercise: ExerciseRecord,
-  sessions: readonly AnalyticsExerciseSessionData[],
-): ReadonlyArray<MetricDescriptor<ExerciseMetric>> {
-  const kind = exerciseKind(exercise);
-
-  if (kind === 'weighted') {
-    return WEIGHTED_METRICS;
-  }
-
-  if (kind === 'bodyweight') {
-    return BODYWEIGHT_METRICS;
-  }
-
-  if (kind === 'assisted') {
+const EXERCISE_METRICS_STRATEGIES: Record<
+  ExerciseKind,
+  (
+    sessions: readonly AnalyticsExerciseSessionData[],
+  ) => ReadonlyArray<MetricDescriptor<ExerciseMetric>>
+> = {
+  weighted: () => WEIGHTED_METRICS,
+  bodyweight: () => BODYWEIGHT_METRICS,
+  assisted: (sessions) => {
     const hasAssistance = sessions.some(
       (session) => session.min_assistance_kg !== null,
     );
@@ -160,24 +156,28 @@ export function metricsForExercise(
     return hasAssistance
       ? ASSISTED_METRICS
       : ASSISTED_METRICS.filter((item) => item.key !== 'min_assistance_kg');
-  }
+  },
+  cardio: (sessions) => {
+    const hasDistance = sessions.some((session) => session.distance_km > 0);
+    const hasPace = sessions.some(
+      (session) => session.distance_km > 0 && session.duration_seconds > 0,
+    );
 
-  const hasDistance = sessions.some((session) => session.distance_km > 0);
-  const hasPace = sessions.some(
-    (session) => session.distance_km > 0 && session.duration_seconds > 0,
-  );
+    const available: Partial<Record<ExerciseMetric, boolean>> = {
+      distance_km: hasDistance,
+      pace: hasPace,
+    };
 
-  return CARDIO_METRICS.filter((item) => {
-    if (item.key === 'distance_km') {
-      return hasDistance;
-    }
+    return CARDIO_METRICS.filter((item) => available[item.key] ?? true);
+  },
+};
 
-    if (item.key === 'pace') {
-      return hasPace;
-    }
-
-    return true;
-  });
+/** 種目の種類に応じて意味のある指標一覧だけを返す。 */
+export function metricsForExercise(
+  exercise: ExerciseRecord,
+  sessions: readonly AnalyticsExerciseSessionData[],
+): ReadonlyArray<MetricDescriptor<ExerciseMetric>> {
+  return EXERCISE_METRICS_STRATEGIES[exerciseKind(exercise)](sessions);
 }
 
 export type ExerciseChartPoint = {
@@ -345,6 +345,189 @@ export type PersonalRecordBadge = {
   date: string;
 };
 
+type PersonalRecordStrategy = (
+  exercise: ExerciseRecord,
+  allSessions: readonly AnalyticsExerciseSessionData[],
+) => PersonalRecordBadge[];
+
+const PERSONAL_RECORD_STRATEGIES: Record<ExerciseKind, PersonalRecordStrategy> =
+  {
+    weighted: (exercise, allSessions) => {
+      const bestWeight = allSessions.reduce((best, cur) =>
+        cur.max_weight > best.max_weight ? cur : best,
+      );
+      const best1rm = allSessions.reduce((best, cur) =>
+        cur.estimated_1rm > best.estimated_1rm ? cur : best,
+      );
+      const bestVol = allSessions.reduce((best, cur) =>
+        cur.volume > best.volume ? cur : best,
+      );
+      const records: PersonalRecordBadge[] = [];
+
+      if (bestWeight.max_weight > 0) {
+        records.push({
+          label: '過去最高重量',
+          value: twoDecimalFormat.format(bestWeight.max_weight),
+          unit: 'kg',
+          caption: bestWeight.best_weight_set
+            ? `${formatPerformedSetChip(bestWeight.best_weight_set, exercise)} · ${dateLabel(bestWeight.date)}`
+            : dateLabel(bestWeight.date),
+          date: bestWeight.date,
+        });
+      }
+
+      if (best1rm.estimated_1rm > 0) {
+        records.push({
+          label: '最高推定1RM',
+          value: oneDecimalFormat.format(best1rm.estimated_1rm),
+          unit: 'kg',
+          caption: best1rm.best_1rm_set
+            ? `${formatPerformedSetChip(best1rm.best_1rm_set, exercise)} · ${dateLabel(best1rm.date)}`
+            : dateLabel(best1rm.date),
+          date: best1rm.date,
+        });
+      }
+
+      if (bestVol.volume > 0) {
+        const vol = formatCompactVolume(bestVol.volume);
+
+        records.push({
+          label: '1日の最大総負荷量',
+          value: vol.value,
+          unit: vol.unit,
+          caption: `${bestVol.sets}セット · ${dateLabel(bestVol.date)}`,
+          date: bestVol.date,
+        });
+      }
+
+      return records;
+    },
+    assisted: (_exercise, allSessions) => {
+      const records: PersonalRecordBadge[] = [];
+      const withAssist = allSessions.filter(
+        (item) => item.min_assistance_kg !== null,
+      );
+
+      if (withAssist.length > 0) {
+        const lightest = withAssist.reduce((best, cur) =>
+          (cur.min_assistance_kg ?? Infinity) <
+          (best.min_assistance_kg ?? Infinity)
+            ? cur
+            : best,
+        );
+
+        records.push({
+          label: '最小補助重量',
+          value: twoDecimalFormat.format(lightest.min_assistance_kg ?? 0),
+          unit: 'kg',
+          caption: `最大${lightest.max_reps}回 · ${dateLabel(lightest.date)}`,
+          date: lightest.date,
+        });
+      }
+
+      const bestReps = allSessions.reduce((best, cur) =>
+        cur.max_reps > best.max_reps ? cur : best,
+      );
+
+      if (bestReps.max_reps > 0) {
+        records.push({
+          label: '1セット最高回数',
+          value: integerFormat.format(bestReps.max_reps),
+          unit: '回',
+          caption: dateLabel(bestReps.date),
+          date: bestReps.date,
+        });
+      }
+
+      return records;
+    },
+    bodyweight: (_exercise, allSessions) => {
+      const bestSingle = allSessions.reduce((best, cur) =>
+        cur.max_reps > best.max_reps ? cur : best,
+      );
+      const bestDay = allSessions.reduce((best, cur) =>
+        cur.reps > best.reps ? cur : best,
+      );
+
+      return [
+        {
+          label: '1セット最高回数',
+          value: integerFormat.format(bestSingle.max_reps),
+          unit: '回',
+          caption: dateLabel(bestSingle.date),
+          date: bestSingle.date,
+        },
+        {
+          label: '1日の最多回数',
+          value: integerFormat.format(bestDay.reps),
+          unit: '回',
+          caption: `${bestDay.sets}セット · ${dateLabel(bestDay.date)}`,
+          date: bestDay.date,
+        },
+      ];
+    },
+    cardio: (_exercise, allSessions) => {
+      const records: PersonalRecordBadge[] = [];
+      const longestTime = allSessions.reduce((best, cur) =>
+        cur.duration_seconds > best.duration_seconds ? cur : best,
+      );
+
+      if (longestTime.duration_seconds > 0) {
+        records.push({
+          label: '最長時間',
+          value: formatDurationClock(longestTime.duration_seconds),
+          unit: '',
+          caption: dateLabel(longestTime.date),
+          date: longestTime.date,
+        });
+      }
+
+      const longestDist = allSessions.reduce((best, cur) =>
+        cur.distance_km > best.distance_km ? cur : best,
+      );
+
+      if (longestDist.distance_km > 0) {
+        records.push({
+          label: '最長距離',
+          value: twoDecimalFormat.format(longestDist.distance_km),
+          unit: 'km',
+          caption: dateLabel(longestDist.date),
+          date: longestDist.date,
+        });
+      }
+
+      const withPace = allSessions
+        .map((session) => ({
+          session,
+          paceValue: pace(session.distance_km, session.duration_seconds),
+        }))
+        .filter(
+          (
+            entry,
+          ): entry is {
+            session: AnalyticsExerciseSessionData;
+            paceValue: number;
+          } => entry.paceValue !== null,
+        );
+
+      if (withPace.length > 0) {
+        const fastest = withPace.reduce((best, cur) =>
+          cur.paceValue < best.paceValue ? cur : best,
+        );
+
+        records.push({
+          label: 'ベストペース',
+          value: formatPace(fastest.paceValue).replace('/km', ''),
+          unit: '/km',
+          caption: `${twoDecimalFormat.format(fastest.session.distance_km)}km · ${dateLabel(fastest.session.date)}`,
+          date: fastest.session.date,
+        });
+      }
+
+      return records;
+    },
+  };
+
 /** 全セッションからその種目の自己ベスト（PR）一覧を算出する。 */
 export function buildPersonalRecords(
   exercise: ExerciseRecord,
@@ -354,181 +537,8 @@ export function buildPersonalRecords(
     return [];
   }
 
-  const kind = exerciseKind(exercise);
-
-  if (kind === 'weighted') {
-    const bestWeight = allSessions.reduce((best, cur) =>
-      cur.max_weight > best.max_weight ? cur : best,
-    );
-    const best1rm = allSessions.reduce((best, cur) =>
-      cur.estimated_1rm > best.estimated_1rm ? cur : best,
-    );
-    const bestVol = allSessions.reduce((best, cur) =>
-      cur.volume > best.volume ? cur : best,
-    );
-    const records: PersonalRecordBadge[] = [];
-
-    if (bestWeight.max_weight > 0) {
-      records.push({
-        label: '過去最高重量',
-        value: twoDecimalFormat.format(bestWeight.max_weight),
-        unit: 'kg',
-        caption: bestWeight.best_weight_set
-          ? `${formatPerformedSetChip(bestWeight.best_weight_set, exercise)} · ${dateLabel(bestWeight.date)}`
-          : dateLabel(bestWeight.date),
-        date: bestWeight.date,
-      });
-    }
-
-    if (best1rm.estimated_1rm > 0) {
-      records.push({
-        label: '最高推定1RM',
-        value: oneDecimalFormat.format(best1rm.estimated_1rm),
-        unit: 'kg',
-        caption: best1rm.best_1rm_set
-          ? `${formatPerformedSetChip(best1rm.best_1rm_set, exercise)} · ${dateLabel(best1rm.date)}`
-          : dateLabel(best1rm.date),
-        date: best1rm.date,
-      });
-    }
-
-    if (bestVol.volume > 0) {
-      const vol = formatCompactVolume(bestVol.volume);
-
-      records.push({
-        label: '1日の最大総負荷量',
-        value: vol.value,
-        unit: vol.unit,
-        caption: `${bestVol.sets}セット · ${dateLabel(bestVol.date)}`,
-        date: bestVol.date,
-      });
-    }
-
-    return records;
-  }
-
-  if (kind === 'assisted') {
-    const records: PersonalRecordBadge[] = [];
-    const withAssist = allSessions.filter(
-      (item) => item.min_assistance_kg !== null,
-    );
-
-    if (withAssist.length > 0) {
-      const lightest = withAssist.reduce((best, cur) =>
-        (cur.min_assistance_kg ?? Infinity) <
-        (best.min_assistance_kg ?? Infinity)
-          ? cur
-          : best,
-      );
-
-      records.push({
-        label: '最小補助重量',
-        value: twoDecimalFormat.format(lightest.min_assistance_kg ?? 0),
-        unit: 'kg',
-        caption: `最大${lightest.max_reps}回 · ${dateLabel(lightest.date)}`,
-        date: lightest.date,
-      });
-    }
-
-    const bestReps = allSessions.reduce((best, cur) =>
-      cur.max_reps > best.max_reps ? cur : best,
-    );
-
-    if (bestReps.max_reps > 0) {
-      records.push({
-        label: '1セット最高回数',
-        value: integerFormat.format(bestReps.max_reps),
-        unit: '回',
-        caption: dateLabel(bestReps.date),
-        date: bestReps.date,
-      });
-    }
-
-    return records;
-  }
-
-  if (kind === 'bodyweight') {
-    const bestSingle = allSessions.reduce((best, cur) =>
-      cur.max_reps > best.max_reps ? cur : best,
-    );
-    const bestDay = allSessions.reduce((best, cur) =>
-      cur.reps > best.reps ? cur : best,
-    );
-
-    return [
-      {
-        label: '1セット最高回数',
-        value: integerFormat.format(bestSingle.max_reps),
-        unit: '回',
-        caption: dateLabel(bestSingle.date),
-        date: bestSingle.date,
-      },
-      {
-        label: '1日の最多回数',
-        value: integerFormat.format(bestDay.reps),
-        unit: '回',
-        caption: `${bestDay.sets}セット · ${dateLabel(bestDay.date)}`,
-        date: bestDay.date,
-      },
-    ];
-  }
-
-  const records: PersonalRecordBadge[] = [];
-  const longestTime = allSessions.reduce((best, cur) =>
-    cur.duration_seconds > best.duration_seconds ? cur : best,
+  return PERSONAL_RECORD_STRATEGIES[exerciseKind(exercise)](
+    exercise,
+    allSessions,
   );
-
-  if (longestTime.duration_seconds > 0) {
-    records.push({
-      label: '最長時間',
-      value: formatDurationClock(longestTime.duration_seconds),
-      unit: '',
-      caption: dateLabel(longestTime.date),
-      date: longestTime.date,
-    });
-  }
-
-  const longestDist = allSessions.reduce((best, cur) =>
-    cur.distance_km > best.distance_km ? cur : best,
-  );
-
-  if (longestDist.distance_km > 0) {
-    records.push({
-      label: '最長距離',
-      value: twoDecimalFormat.format(longestDist.distance_km),
-      unit: 'km',
-      caption: dateLabel(longestDist.date),
-      date: longestDist.date,
-    });
-  }
-
-  const withPace = allSessions
-    .map((session) => ({
-      session,
-      paceValue: pace(session.distance_km, session.duration_seconds),
-    }))
-    .filter(
-      (
-        entry,
-      ): entry is {
-        session: AnalyticsExerciseSessionData;
-        paceValue: number;
-      } => entry.paceValue !== null,
-    );
-
-  if (withPace.length > 0) {
-    const fastest = withPace.reduce((best, cur) =>
-      cur.paceValue < best.paceValue ? cur : best,
-    );
-
-    records.push({
-      label: 'ベストペース',
-      value: formatPace(fastest.paceValue).replace('/km', ''),
-      unit: '/km',
-      caption: `${twoDecimalFormat.format(fastest.session.distance_km)}km · ${dateLabel(fastest.session.date)}`,
-      date: fastest.session.date,
-    });
-  }
-
-  return records;
 }

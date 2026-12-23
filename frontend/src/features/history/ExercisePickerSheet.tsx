@@ -5,9 +5,7 @@ import type {
 } from '../../../../shared/schemas';
 import { BottomSheet } from '../../components/BottomSheet';
 import { dateLabel } from '../../lib/dates';
-import { equipmentNames } from '../../lib/labels';
-
-const normalize = (text: string) => text.normalize('NFKC').toLowerCase().trim();
+import { equipmentNames, normalizeSearchText } from '../../lib/labels';
 
 export function ExercisePickerSheet({
   exercises,
@@ -30,7 +28,7 @@ export function ExercisePickerSheet({
   );
 
   const filtered = useMemo(() => {
-    const keyword = normalize(query);
+    const keyword = normalizeSearchText(query);
 
     return [...exercises]
       .filter((exercise) => {
@@ -44,7 +42,7 @@ export function ExercisePickerSheet({
           return true;
         }
 
-        const target = normalize(
+        const target = normalizeSearchText(
           `${exercise.name} ${exercise.muscle_group} ${equipmentNames[exercise.equipment]}`,
         );
 

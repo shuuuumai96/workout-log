@@ -11,7 +11,11 @@ import {
   type ExerciseChoice,
 } from './exerciseCatalog';
 import { dateLabel } from '../../lib/dates';
-import { equipmentNames, muscleGroups } from '../../lib/labels';
+import {
+  equipmentNames,
+  muscleGroups,
+  normalizeSearchText,
+} from '../../lib/labels';
 import {
   applyTemplateToDate,
   dayContextsAtom,
@@ -51,7 +55,6 @@ type SelectionMode = keyof typeof SELECTION_MODES;
 const selectionModes = Object.keys(SELECTION_MODES) as SelectionMode[];
 
 const LOCALE_JA = 'ja-JP';
-const NORMALIZATION_FORM = 'NFKC';
 const NOON_SUFFIX = 'T12:00:00';
 const recentDateFormat = new Intl.DateTimeFormat(LOCALE_JA, {
   month: 'numeric',
@@ -59,9 +62,6 @@ const recentDateFormat = new Intl.DateTimeFormat(LOCALE_JA, {
 });
 const recentDateLabel = (date: string) =>
   recentDateFormat.format(new Date(`${date}${NOON_SUFFIX}`));
-
-const normalizeSearchText = (value: string) =>
-  value.trim().normalize(NORMALIZATION_FORM).toLocaleLowerCase(LOCALE_JA);
 
 export default function ExerciseSelection({
   date,

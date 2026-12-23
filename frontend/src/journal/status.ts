@@ -1,13 +1,19 @@
+export type JournalStatusTone =
+  'muted' | 'saved' | 'active' | 'conflict' | 'error';
+
 const STATUS = {
-  loading: { label: '読込中', error: false },
-  saved: { label: '保存済み', error: false },
-  pending: { label: '保存待ち', error: false },
-  saving: { label: '保存中', error: false },
-  conflict: { label: '保存競合', error: false },
-  loadFailed: { label: '読込失敗', error: true },
-  saveFailed: { label: '保存失敗', error: true },
-  offline: { label: 'オフライン', error: true },
-} as const;
+  loading: { label: '読込中', error: false, tone: 'muted' },
+  saved: { label: '保存済み', error: false, tone: 'saved' },
+  pending: { label: '保存待ち', error: false, tone: 'active' },
+  saving: { label: '保存中', error: false, tone: 'active' },
+  conflict: { label: '保存競合', error: false, tone: 'conflict' },
+  loadFailed: { label: '読込失敗', error: true, tone: 'error' },
+  saveFailed: { label: '保存失敗', error: true, tone: 'error' },
+  offline: { label: 'オフライン', error: true, tone: 'error' },
+} as const satisfies Record<
+  string,
+  { label: string; error: boolean; tone: JournalStatusTone }
+>;
 
 export type JournalStatus = keyof typeof STATUS;
 

@@ -1,5 +1,6 @@
 import { Button } from 'konsta/react';
 import type { WorkoutRecord } from '../../../../shared/schemas';
+import { DisclosureChevron } from '../../components/DisclosureChevron';
 
 export function RecordDayFooter({
   workout,
@@ -54,18 +55,7 @@ export function RecordDayFooter({
               </span>
             )}
           </span>
-          <svg
-            viewBox="0 0 12 12"
-            aria-hidden="true"
-            className="disclosure-chevron size-3.5 shrink-0 text-app-ink/45"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.75"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M3 4.5 6 7.5 9 4.5" />
-          </svg>
+          <DisclosureChevron className="shrink-0 text-app-ink/45" />
         </summary>
         <label>
           この日のメモ

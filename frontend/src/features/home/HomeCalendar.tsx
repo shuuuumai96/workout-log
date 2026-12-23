@@ -1,6 +1,7 @@
 import { Block, Button } from 'konsta/react';
 import { useMemo } from 'react';
 import type { HomeOverviewData } from '../../../../shared/schemas';
+import { DisclosureChevron } from '../../components/DisclosureChevron';
 import { dateLabel } from '../../lib/dates';
 import { useSwipePaging } from '../../lib/useSwipePaging';
 
@@ -134,18 +135,7 @@ export function HomeCalendar({
       <summary className="flex min-h-12 list-none cursor-pointer items-center justify-between gap-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
         <span className="inline-flex items-center gap-1.5">
           記録カレンダー
-          <svg
-            viewBox="0 0 12 12"
-            aria-hidden="true"
-            className="disclosure-chevron size-3.5 text-app-ink/50"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.75"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M3 4.5 6 7.5 9 4.5" />
-          </svg>
+          <DisclosureChevron className="text-app-ink/50" />
         </span>
         <span className="text-xs font-normal text-app-ink/60 tabular-nums">
           今月 {overview.currentMonthDaysCount}日 · 累計{' '}

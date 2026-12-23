@@ -3,7 +3,10 @@ import {
   SECONDS_PER_HOUR,
   SECONDS_PER_MINUTE,
 } from '../../../../shared/domain';
-import { exerciseKind } from '../../../../shared/exerciseRules';
+import {
+  exerciseKind,
+  type ExerciseKind,
+} from '../../../../shared/exerciseRules';
 import type {
   AnalyticsExerciseHighlightData,
   AnalyticsPerformedSetData,
@@ -27,17 +30,14 @@ export const twoDecimalFormat = new Intl.NumberFormat('ja-JP', {
   maximumFractionDigits: 2,
 });
 
-export const formatNumber = (value: number, digits: 0 | 1 | 2 = 1) => {
-  if (digits === 0) {
-    return integerFormat.format(Math.round(value));
-  }
-
-  if (digits === 2) {
-    return twoDecimalFormat.format(value);
-  }
-
-  return oneDecimalFormat.format(value);
+const NUMBER_FORMATTERS: Record<0 | 1 | 2, (value: number) => string> = {
+  0: (value) => integerFormat.format(Math.round(value)),
+  1: (value) => oneDecimalFormat.format(value),
+  2: (value) => twoDecimalFormat.format(value),
 };
+
+export const formatNumber = (value: number, digits: 0 | 1 | 2 = 1) =>
+  NUMBER_FORMATTERS[digits](value);
 
 export function formatCompactVolume(volumeKg: number): {
   value: string;
@@ -111,65 +111,70 @@ export function formatRangeCaption(start: string, end: string): string {
     : `${startYear}年${startLabel}〜${endYear}年${endLabel}`;
 }
 
-export function formatPerformedSetChip(
-  set: AnalyticsPerformedSetData,
-  exercise: ExerciseRecord,
-): string {
-  const kind = exerciseKind(exercise);
-  const dropPrefix = set.set_type === SET_TYPES.DROP ? 'D ' : '';
-
-  if (kind === 'weighted') {
-    return `${dropPrefix}${twoDecimalFormat.format(set.weight_kg ?? 0)}kg × ${set.reps ?? 0}`;
-  }
-
-  if (kind === 'assisted') {
+const PERFORMED_SET_CHIP_FORMATTERS: Record<
+  ExerciseKind,
+  (set: AnalyticsPerformedSetData, dropPrefix: string) => string
+> = {
+  weighted: (set, dropPrefix) =>
+    `${dropPrefix}${twoDecimalFormat.format(set.weight_kg ?? 0)}kg × ${set.reps ?? 0}`,
+  assisted: (set, dropPrefix) => {
     const assist =
       set.assistance_kg === null
         ? ''
         : `補助${twoDecimalFormat.format(set.assistance_kg)}kg × `;
 
     return `${dropPrefix}${assist}${set.reps ?? 0}回`;
-  }
-
-  if (kind === 'bodyweight') {
+  },
+  bodyweight: (set, dropPrefix) => {
     const added =
       set.weight_kg !== null && set.weight_kg > 0
         ? `+${twoDecimalFormat.format(set.weight_kg)}kg × `
         : '';
 
     return `${dropPrefix}${added}${set.reps ?? 0}回`;
-  }
+  },
+  cardio: (set) => {
+    const time = formatDurationClock(set.duration_seconds ?? 0);
 
-  const time = formatDurationClock(set.duration_seconds ?? 0);
+    return set.distance_km !== null && set.distance_km > 0
+      ? `${twoDecimalFormat.format(set.distance_km)}km · ${time}`
+      : time;
+  },
+};
 
-  if (set.distance_km !== null && set.distance_km > 0) {
-    return `${twoDecimalFormat.format(set.distance_km)}km · ${time}`;
-  }
+export function formatPerformedSetChip(
+  set: AnalyticsPerformedSetData,
+  exercise: ExerciseRecord,
+): string {
+  const dropPrefix = set.set_type === SET_TYPES.DROP ? 'D ' : '';
 
-  return time;
+  return PERFORMED_SET_CHIP_FORMATTERS[exerciseKind(exercise)](set, dropPrefix);
 }
+
+const formatRepsOrSetsBadge = (highlight: AnalyticsExerciseHighlightData) =>
+  highlight.reps > 0
+    ? `合計 ${integerFormat.format(highlight.reps)} 回`
+    : `${highlight.sets} セット`;
+
+const HIGHLIGHT_BADGE_FORMATTERS: Record<
+  ExerciseKind,
+  (highlight: AnalyticsExerciseHighlightData) => string
+> = {
+  weighted: (highlight) =>
+    highlight.max_weight > 0
+      ? `最高 ${twoDecimalFormat.format(highlight.max_weight)} kg`
+      : formatRepsOrSetsBadge(highlight),
+  cardio: (highlight) =>
+    highlight.distance_km > 0
+      ? `${twoDecimalFormat.format(highlight.distance_km)} km`
+      : formatDurationSummary(highlight.duration_seconds),
+  bodyweight: formatRepsOrSetsBadge,
+  assisted: formatRepsOrSetsBadge,
+};
 
 export function formatExerciseHighlightBadge(
   highlight: AnalyticsExerciseHighlightData,
   exercise: ExerciseRecord,
 ): string {
-  const kind = exerciseKind(exercise);
-
-  if (kind === 'weighted' && highlight.max_weight > 0) {
-    return `最高 ${twoDecimalFormat.format(highlight.max_weight)} kg`;
-  }
-
-  if (kind === 'cardio') {
-    if (highlight.distance_km > 0) {
-      return `${twoDecimalFormat.format(highlight.distance_km)} km`;
-    }
-
-    return formatDurationSummary(highlight.duration_seconds);
-  }
-
-  if (highlight.reps > 0) {
-    return `合計 ${integerFormat.format(highlight.reps)} 回`;
-  }
-
-  return `${highlight.sets} セット`;
+  return HIGHLIGHT_BADGE_FORMATTERS[exerciseKind(exercise)](highlight);
 }

@@ -29,3 +29,14 @@ export const SET_TYPE_LABELS = {
   [SET_TYPES.WARMUP]: { option: 'ウォームアップ', badge: '準備' },
   [SET_TYPES.DROP]: { option: 'ドロップセット', badge: 'ドロップ' },
 } satisfies Record<SetData['set_type'], { option: string; badge: string }>;
+
+const LOCALE_JA = 'ja-JP';
+const NORMALIZATION_FORM = 'NFKC';
+
+/** 検索文字列をNFKC正規化・小文字化・前後空白除去で統一する。 */
+export function normalizeSearchText(value: string) {
+  return value
+    .trim()
+    .normalize(NORMALIZATION_FORM)
+    .toLocaleLowerCase(LOCALE_JA);
+}

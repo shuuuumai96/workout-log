@@ -1,5 +1,6 @@
 import { Button } from 'konsta/react';
 import { lazy, Suspense, useMemo } from 'react';
+import { SECONDS_PER_MINUTE } from '../../../../shared/domain';
 import type {
   AnalyticsExerciseHighlightData,
   AnalyticsMuscleSummaryData,
@@ -14,6 +15,7 @@ import {
   OVERVIEW_METRICS,
   type AnalysisPeriod,
   type BucketGranularity,
+  type OverviewChartBucket,
   type OverviewMetric,
 } from './analyticsModel';
 import { ACCENT_TEXT_CLASS, AnalysisCard, PeriodBar } from './AnalysisShared';
@@ -34,6 +36,81 @@ export type OverviewTotals = {
   totalVolume: number;
   totalCardioSeconds: number;
   totalDistanceKm: number;
+};
+
+type HeroReading = {
+  value: string;
+  unit: string;
+  subtext: string;
+};
+
+type OverviewHeroStrategy = {
+  formatBucket: (bucket: OverviewChartBucket) => HeroReading;
+  formatSummary: (
+    totals: OverviewTotals,
+    rangeCaption: string,
+    recordedDayDivisor: number,
+  ) => HeroReading;
+};
+
+const OVERVIEW_HERO_STRATEGIES: Record<OverviewMetric, OverviewHeroStrategy> = {
+  sets: {
+    formatBucket: (bucket) => ({
+      value: formatNumber(bucket.sets, 0),
+      unit: 'セット',
+      subtext: `${bucket.titleLabel} · ${bucket.days}日実施`,
+    }),
+    formatSummary: (totals, rangeCaption, recordedDayDivisor) => ({
+      value: formatNumber(totals.totalSets, 0),
+      unit: 'セット',
+      subtext: `${rangeCaption} · ${totals.totalDays}日実施（1回平均 ${formatNumber(totals.totalSets / recordedDayDivisor, 1)}セット）`,
+    }),
+  },
+  volume: {
+    formatBucket: (bucket) => {
+      const vol = formatCompactVolume(bucket.volume);
+
+      return {
+        value: vol.value,
+        unit: vol.unit,
+        subtext: `${bucket.titleLabel} · ${bucket.days}日実施（${bucket.sets}セット）`,
+      };
+    },
+    formatSummary: (totals, rangeCaption, recordedDayDivisor) => {
+      const vol = formatCompactVolume(totals.totalVolume);
+      const avg = formatCompactVolume(totals.totalVolume / recordedDayDivisor);
+
+      return {
+        value: vol.value,
+        unit: vol.unit,
+        subtext: `${rangeCaption} · 1回平均 ${avg.value}${avg.unit}（${totals.totalDays}日実施）`,
+      };
+    },
+  },
+  days: {
+    formatBucket: (bucket) => ({
+      value: formatNumber(bucket.days, 0),
+      unit: '日',
+      subtext: `${bucket.titleLabel} · ${bucket.days}日実施`,
+    }),
+    formatSummary: (totals, rangeCaption) => ({
+      value: formatNumber(totals.totalDays, 0),
+      unit: '日',
+      subtext: `${rangeCaption} · 合計 ${formatNumber(totals.totalSets, 0)}セット実施`,
+    }),
+  },
+  cardio: {
+    formatBucket: (bucket) => ({
+      value: formatNumber(bucket.cardio, 1),
+      unit: '分',
+      subtext: `${bucket.titleLabel} · 距離 ${formatNumber(bucket.distance_km, 1)} km`,
+    }),
+    formatSummary: (totals, rangeCaption) => ({
+      value: formatNumber(totals.totalCardioSeconds / SECONDS_PER_MINUTE, 0),
+      unit: '分',
+      subtext: `${rangeCaption} · 合計 ${formatNumber(totals.totalDistanceKm, 1)} km`,
+    }),
+  },
 };
 
 function OverviewHighlightsGrid({
@@ -311,86 +388,28 @@ export function AnalysisOverviewView({
   );
 
   const heroDisplay = useMemo(() => {
+    const strategy = OVERVIEW_HERO_STRATEGIES[metric];
+
     if (activeBucket) {
-      if (metric === 'volume') {
-        const vol = formatCompactVolume(activeBucket.volume);
-
-        return {
-          caption: '選択した期間',
-          value: vol.value,
-          unit: vol.unit,
-          subtext: `${activeBucket.titleLabel} · ${activeBucket.days}日実施（${activeBucket.sets}セット）`,
-        };
-      }
-
-      if (metric === 'cardio') {
-        return {
-          caption: '選択した期間',
-          value: formatNumber(activeBucket.cardio, 1),
-          unit: '分',
-          subtext: `${activeBucket.titleLabel} · 距離 ${formatNumber(activeBucket.distance_km, 1)} km`,
-        };
-      }
-
       return {
         caption: '選択した期間',
-        value: formatNumber(activeBucket[metric], 0),
-        unit: descriptor.unit,
-        subtext: `${activeBucket.titleLabel} · ${activeBucket.days}日実施`,
+        ...strategy.formatBucket(activeBucket),
       };
     }
 
-    const recordedDayDivisor = Math.max(totals.totalDays, 1);
     const caption = selectedMuscle
       ? `${selectedMuscle} · 期間合計`
       : '期間合計';
 
-    if (metric === 'volume') {
-      const vol = formatCompactVolume(totals.totalVolume);
-      const avg = formatCompactVolume(totals.totalVolume / recordedDayDivisor);
-
-      return {
-        caption,
-        value: vol.value,
-        unit: vol.unit,
-        subtext: `${rangeCaption} · 1回平均 ${avg.value}${avg.unit}（${totals.totalDays}日実施）`,
-      };
-    }
-
-    if (metric === 'cardio') {
-      const totalMins = totals.totalCardioSeconds / 60;
-
-      return {
-        caption,
-        value: formatNumber(totalMins, 0),
-        unit: '分',
-        subtext: `${rangeCaption} · 合計 ${formatNumber(totals.totalDistanceKm, 1)} km`,
-      };
-    }
-
-    if (metric === 'days') {
-      return {
-        caption,
-        value: formatNumber(totals.totalDays, 0),
-        unit: descriptor.unit,
-        subtext: `${rangeCaption} · 合計 ${formatNumber(totals.totalSets, 0)}セット実施`,
-      };
-    }
-
     return {
       caption,
-      value: formatNumber(totals.totalSets, 0),
-      unit: descriptor.unit,
-      subtext: `${rangeCaption} · ${totals.totalDays}日実施（1回平均 ${formatNumber(totals.totalSets / recordedDayDivisor, 1)}セット）`,
+      ...strategy.formatSummary(
+        totals,
+        rangeCaption,
+        Math.max(totals.totalDays, 1),
+      ),
     };
-  }, [
-    activeBucket,
-    metric,
-    totals,
-    selectedMuscle,
-    rangeCaption,
-    descriptor.unit,
-  ]);
+  }, [activeBucket, metric, totals, selectedMuscle, rangeCaption]);
 
   return (
     <div className="space-y-4">

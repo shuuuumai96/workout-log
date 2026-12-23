@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   isExpectedRuntimeConstraintError,
   logClassifiedError,
@@ -121,6 +121,22 @@ export function useRestTimer(options?: {
     );
   }, [effectiveExerciseRest]);
 
+  const syncPushForRunningTimer = useCallback((targetEnd: number) => {
+    if (notificationPermission() !== 'granted') {
+      pushArmedEndRef.current = null;
+
+      return;
+    }
+
+    void scheduleServerTimerPush(targetEnd).then((scheduled) => {
+      if (scheduled) {
+        pushArmedEndRef.current = targetEnd;
+      } else if (pushArmedEndRef.current === targetEnd) {
+        pushArmedEndRef.current = null;
+      }
+    });
+  }, []);
+
   useEffect(() => {
     if (
       !autoStartTrigger ||
@@ -149,36 +165,12 @@ export function useRestTimer(options?: {
       startedAt: now,
       end: targetEnd,
     });
-    if (notificationPermission() === 'granted') {
-      void scheduleServerTimerPush(targetEnd).then((scheduled) => {
-        if (scheduled) {
-          pushArmedEndRef.current = targetEnd;
-        } else if (pushArmedEndRef.current === targetEnd) {
-          pushArmedEndRef.current = null;
-        }
-      });
-    }
-  }, [autoStartTrigger]);
+    syncPushForRunningTimer(targetEnd);
+  }, [autoStartTrigger, syncPushForRunningTimer]);
 
   function setAutoStart(enabled: boolean) {
     setAutoStartState(enabled);
     writeStoredAutoStart(enabled);
-  }
-
-  function syncPushForRunningTimer(targetEnd: number) {
-    if (notificationPermission() !== 'granted') {
-      pushArmedEndRef.current = null;
-
-      return;
-    }
-
-    void scheduleServerTimerPush(targetEnd).then((scheduled) => {
-      if (scheduled) {
-        pushArmedEndRef.current = targetEnd;
-      } else if (pushArmedEndRef.current === targetEnd) {
-        pushArmedEndRef.current = null;
-      }
-    });
   }
 
   useEffect(() => {
