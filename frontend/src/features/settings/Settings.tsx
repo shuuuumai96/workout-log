@@ -8,6 +8,7 @@ import {
 } from 'konsta/react';
 import { changeThemeAtom, themeAtom, themes } from '../../journal';
 import { DEMO_MODE, resetDemoData } from '../../lib/api';
+import { isExpectedRequestError, logClassifiedError } from '../../lib/logger';
 import { PageHeading } from '../../components/PageHeading';
 import DataManagement from './DataManagement';
 import {
@@ -111,7 +112,15 @@ export default function Settings({
               </SettingsIcon>
             }
             onClick={() => {
-              void resetDemoData().then(() => window.location.reload());
+              void resetDemoData()
+                .then(() => window.location.reload())
+                .catch((error) => {
+                  logClassifiedError(
+                    'デモデータのリセットに失敗しました',
+                    error,
+                    isExpectedRequestError,
+                  );
+                });
             }}
           />
         )}

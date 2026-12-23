@@ -9,13 +9,21 @@ const DEFAULT_METHOD = 'POST';
 
 let demoTransportPromise: Promise<typeof import('./demoTransport')> | undefined;
 
+function loadDemoTransport() {
+  demoTransportPromise ??= import('./demoTransport').catch((error: unknown) => {
+    demoTransportPromise = undefined;
+    throw error;
+  });
+
+  return demoTransportPromise;
+}
+
 async function resolveTransport(): Promise<ApiTransport> {
   if (!DEMO_MODE) {
     return platformTransport;
   }
 
-  demoTransportPromise ??= import('./demoTransport');
-  const { demoTransport } = await demoTransportPromise;
+  const { demoTransport } = await loadDemoTransport();
 
   return demoTransport;
 }
@@ -47,8 +55,7 @@ export async function resetDemoData() {
     return;
   }
 
-  demoTransportPromise ??= import('./demoTransport');
-  const { resetDemoData: resetDemoTransportData } = await demoTransportPromise;
+  const { resetDemoData: resetDemoTransportData } = await loadDemoTransport();
 
   resetDemoTransportData();
 }

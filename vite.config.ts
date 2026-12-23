@@ -30,6 +30,7 @@ const stripDemoManifestPlugin = {
 
 const promoteEarlyFetchPlugin = {
   name: 'promote-early-fetch',
+  apply: 'build' as const,
   transformIndexHtml: {
     order: 'post' as const,
     handler(html: string) {
@@ -42,16 +43,25 @@ const promoteEarlyFetchPlugin = {
       );
 
       if (!match) {
-        return html;
+        throw new Error(
+          'early-fetch チャンクの modulepreload リンクが dist/index.html に見つかりません',
+        );
       }
 
       const href = match[1];
       const withoutPreload = html.replace(match[0], '');
-
-      return withoutPreload.replace(
+      const promoted = withoutPreload.replace(
         /^(\s*<script type="module" crossorigin src="[^"]+"><\/script>)/m,
         `    <script type="module" crossorigin src="${href}"></script>\n$1`,
       );
+
+      if (promoted === withoutPreload) {
+        throw new Error(
+          'early-fetch チャンクの挿入先となるエントリ script タグが dist/index.html に見つかりません',
+        );
+      }
+
+      return promoted;
     },
   },
 };

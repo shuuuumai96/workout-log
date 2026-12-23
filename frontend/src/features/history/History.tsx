@@ -14,6 +14,7 @@ import {
   loadHistoryPageCached,
   useCachedResource,
 } from '../../journal';
+import { DEFAULT_HISTORY_LIMIT } from '../../lib/earlyFetch';
 import { isExpectedRequestError, logClassifiedError } from '../../lib/logger';
 import type { OverviewMetric } from './analyticsModel';
 import {
@@ -24,11 +25,12 @@ import {
 import { HistoryList } from './HistoryList';
 
 const loadAnalysisPanel = () => import('./AnalysisPanel');
+const loadHistoryChart = () => import('./HistoryChart');
 const AnalysisPanel = lazy(loadAnalysisPanel);
 
-function preloadAnalysisView() {
-  void loadAnalysisPanel();
-  void import('./HistoryChart');
+export function preloadAnalysisChunks() {
+  void loadAnalysisPanel().catch(() => undefined);
+  void loadHistoryChart().catch(() => undefined);
 }
 
 export type Props = {
@@ -40,8 +42,6 @@ export type Props = {
 type View = 'history' | 'analysis';
 
 type HistoryPeriod = 'all' | 'month' | 'custom';
-
-const DEFAULT_PAGE_LIMIT = '40';
 
 const HISTORY_RANGE_RESOLVERS: Record<
   HistoryPeriod,
@@ -98,7 +98,7 @@ export default function History({
       exercise_id: exerciseId || undefined,
       muscle: muscle || undefined,
       completion: historyCompletion,
-      limit: DEFAULT_PAGE_LIMIT,
+      limit: DEFAULT_HISTORY_LIMIT,
     }),
     [rangeStart, rangeEnd, exerciseId, muscle, historyCompletion],
   );
@@ -219,11 +219,11 @@ export default function History({
           active={view === 'analysis'}
           aria-selected={view === 'analysis'}
           aria-controls="analysis-panel"
-          onPointerEnter={preloadAnalysisView}
-          onFocus={preloadAnalysisView}
-          onTouchStart={preloadAnalysisView}
+          onPointerEnter={preloadAnalysisChunks}
+          onFocus={preloadAnalysisChunks}
+          onTouchStart={preloadAnalysisChunks}
           onClick={() => {
-            preloadAnalysisView();
+            preloadAnalysisChunks();
             setView('analysis');
           }}
         >
