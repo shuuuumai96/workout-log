@@ -225,14 +225,12 @@ function resolvePreservedSlices(
   retainedDates: ReadonlySet<string>,
 ) {
   if (!revisionChanged) {
-    return startSaved?.data ?? emptyState();
+    return (currentSaved ?? startSaved)?.data ?? emptyState();
   }
 
-  if (!currentSaved || retainedDates.size === 0) {
-    return emptyState();
-  }
-
-  return retainDaySlices(currentSaved.data, retainedDates);
+  return currentSaved
+    ? retainDaySlices(currentSaved.data, retainedDates)
+    : emptyState();
 }
 
 export const loadJournalAtom = atom(

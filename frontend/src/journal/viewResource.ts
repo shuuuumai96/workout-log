@@ -241,7 +241,7 @@ export function createViewResource<Params, Data, Stored = Data>(
       cached &&
       expectedRevision !== undefined &&
       expectedRevision > 0 &&
-      cached.revision === expectedRevision
+      cached.revision >= expectedRevision
     ) {
       return Promise.resolve(cached.data);
     }

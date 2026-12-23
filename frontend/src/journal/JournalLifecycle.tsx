@@ -95,18 +95,21 @@ export function JournalLifecycle() {
       });
     }
 
-    function runPrimaryWarmup(revision: number) {
+    function runPrimaryWarmup() {
+      const latestRevision = store.get(journalRevisionAtom);
       const today = localDate();
 
-      void loadHomeOverviewCached(today, today.slice(0, 7), revision).catch(
-        (error) => {
-          logClassifiedError(
-            'ホーム概要の事前読み込みに失敗しました',
-            error,
-            isExpectedRequestError,
-          );
-        },
-      );
+      void loadHomeOverviewCached(
+        today,
+        today.slice(0, 7),
+        latestRevision,
+      ).catch((error) => {
+        logClassifiedError(
+          'ホーム概要の事前読み込みに失敗しました',
+          error,
+          isExpectedRequestError,
+        );
+      });
       void store.set(ensureRecordDayAtom, today);
 
       // 履歴一覧はデータ量が大きいため、初期表示と軽いスライスが落ち着いてから温める
@@ -123,12 +126,11 @@ export function JournalLifecycle() {
       }
 
       warmedOnce = true;
-      const revision = store.get(journalRevisionAtom);
 
       cancelWarmup?.();
       cancelSecondaryWarmup?.();
       cancelWarmup = scheduleIdleTask(
-        () => runPrimaryWarmup(revision),
+        runPrimaryWarmup,
         PRIMARY_WARMUP_TIMEOUT_MS,
         PRIMARY_WARMUP_FALLBACK_MS,
       );

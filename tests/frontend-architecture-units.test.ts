@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createStore } from 'jotai/vanilla';
+import { localDate, shiftDate } from '../shared/domain';
 import { parseRouteLocation } from '../frontend/src/app/routeParams';
+import { loadJournalAtom } from '../frontend/src/journal/journalAtoms';
+import {
+  journalAtom,
+  loadedDaysAtom,
+} from '../frontend/src/journal/journalCoreAtoms';
 import {
   extractRecordDaySlice,
   hasSameDaySlice,
@@ -9,6 +16,12 @@ import {
   overlayDaySlice,
   retainDaySlices,
 } from '../frontend/src/journal/snapshotSlices';
+import {
+  clearViewCaches,
+  consumePreloadedRecordDay,
+  loadAnalyticsOverviewCached,
+  preloadInitialRoute,
+} from '../frontend/src/journal/viewCache';
 import { createViewResource } from '../frontend/src/journal/viewResource';
 import {
   CACHE_STORAGE_KEYS,
@@ -119,7 +132,7 @@ test('createViewResourceはリビジョン一致キャッシュ・進行中重�
   assert.equal(first, second);
   assert.equal(resource.getCached('slow')?.data.value, 'v1:slow');
 
-  // リビジョン一致時はfetchをスキップする
+  // リビジョン一致時・より新しいリビジョンがキャッシュ済みのときはfetchをスキップする
   const hit = await resource.load('slow', 1);
 
   assert.equal(hit.value, 'v1:slow');
@@ -131,6 +144,13 @@ test('createViewResourceはリビジョン一致キャッシュ・進行中重�
   assert.equal(resource.getCached('slow'), undefined);
   assert.equal(resource.getCached('a')?.revision, 2);
   assert.equal(resource.getCached('b')?.revision, 2);
+
+  // キャッシュ済みリビジョン(2)が期待リビジョン(1)より新しい場合も再取得しない
+  const callsBeforeNewerHit = fetchCalls;
+  const newerHit = await resource.load('a', 1);
+
+  assert.equal(newerHit.value, 'v2:a');
+  assert.equal(fetchCalls, callsBeforeNewerHit);
 
   // 304相当(undefined返却)は既存キャッシュを維持する
   const unchanged = await resource.load('a', 3);
@@ -303,5 +323,169 @@ test('earlyFetchは初期URLとlocalStorageキャッシュから先行取得対�
   assert.equal(
     consumeEarlyFetch('home?today=2026-12-23&month=2026-12', '"99"'),
     undefined,
+  );
+});
+
+test('loadJournalAtomは同リビジョンの200応答でも並行取得済みの日別スライスを保持する', async (context) => {
+  const originalFetch = globalThis.fetch;
+  const base = fixture();
+  const date = base.workouts[0].local_date;
+  const bootstrap = {
+    revision: 5,
+    exercises: base.exercises,
+    workout_templates: base.workout_templates,
+    template_exercises: base.template_exercises,
+    settings: base.settings,
+  };
+  let resolveBootstrap!: (response: Response) => void;
+  const pendingBootstrap = new Promise<Response>((resolve) => {
+    resolveBootstrap = resolve;
+  });
+
+  globalThis.fetch = Object.assign(() => pendingBootstrap, {
+    preconnect: originalFetch.preconnect,
+  });
+
+  context.after(() => {
+    globalThis.fetch = originalFetch;
+    resetEarlyFetches();
+  });
+
+  const store = createStore();
+  const initial = hydrateInitialSnapshot(bootstrap, date, undefined);
+
+  store.set(journalAtom, { saved: initial.saved, error: '' });
+  store.set(loadedDaysAtom, new Map());
+
+  const loading = store.set(loadJournalAtom);
+  const daySlice = extractRecordDaySlice({ revision: 5, data: base }, date, {
+    revision: 5,
+    previous: new Map(),
+    lastUsed: {},
+  });
+
+  // bootstrap応答前に別処理が同リビジョンの日別スライスを合成した状態を再現する
+  store.set(journalAtom, {
+    saved: {
+      revision: 5,
+      data: mergeDaySlice(initial.saved!.data, date, daySlice),
+    },
+    error: '',
+  });
+  store.set(loadedDaysAtom, new Map([[date, 5]]));
+
+  resolveBootstrap(
+    new Response(JSON.stringify(bootstrap), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  );
+  await loading;
+
+  const after = store.get(journalAtom);
+
+  assert.equal(after.saved?.data.workouts.length, 1);
+  assert.equal(after.saved?.data.workouts[0].local_date, date);
+});
+
+test('分析概要キャッシュは既定3か月以外でlocalStorageを上書きせず、記録プリロードも不正日付を当日へ戻す', async (context) => {
+  const storage = new Map<string, string>();
+  const originalStorage = Object.getOwnPropertyDescriptor(
+    globalThis,
+    'localStorage',
+  );
+  const originalFetch = globalThis.fetch;
+
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    },
+  });
+
+  const requestedUrls: string[] = [];
+
+  globalThis.fetch = Object.assign(
+    async (input: string | URL | Request) => {
+      const url = String(input);
+
+      requestedUrls.push(url);
+      if (url.includes('/analytics/overview')) {
+        return new Response(
+          JSON.stringify({
+            revision: 7,
+            daily: [],
+            muscles: [],
+            exercises: [],
+            active_exercises: [],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      return new Response(
+        JSON.stringify({
+          revision: 7,
+          date: '2026-12-23',
+          workout: null,
+          workout_exercises: [],
+          sets: [],
+          previous: [],
+          lastUsed: {},
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+
+  context.after(() => {
+    clearViewCaches();
+    resetEarlyFetches();
+    globalThis.fetch = originalFetch;
+    if (originalStorage) {
+      Object.defineProperty(globalThis, 'localStorage', originalStorage);
+    } else {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+  });
+
+  clearViewCaches();
+  const today = localDate();
+  const defaultRange = defaultAnalysisRange(today);
+  const seedPayload = JSON.stringify({
+    start: defaultRange.start,
+    end: defaultRange.end,
+    muscle: '',
+    data: {
+      revision: 7,
+      daily: [],
+      muscles: [],
+      exercises: [],
+      active_exercises: [],
+    },
+  });
+
+  storage.set(CACHE_STORAGE_KEYS.analyticsOverview, seedPayload);
+
+  // 1か月表示を取得しても既定3か月用のlocalStorageキャッシュは上書きされない
+  await loadAnalyticsOverviewCached(
+    { start: shiftDate(today, -29), end: today },
+    7,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 160));
+  assert.equal(storage.get(CACHE_STORAGE_KEYS.analyticsOverview), seedPayload);
+
+  // 存在しない日付クエリは当日へフォールバックしてプリロードされる
+  preloadInitialRoute('/record', '?date=2026-02-31', '2026-12-23');
+  const preloaded = consumePreloadedRecordDay('2026-12-23');
+
+  assert.ok(preloaded);
+  await preloaded;
+  assert.equal(
+    requestedUrls.includes('/api/v1/record-day?date=2026-12-23'),
+    true,
   );
 });

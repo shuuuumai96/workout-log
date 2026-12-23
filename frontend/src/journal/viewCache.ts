@@ -1,3 +1,4 @@
+import { localDate } from '../../../shared/domain';
 import type {
   HistoryPageData,
   HomeOverviewData,
@@ -16,6 +17,7 @@ import {
   CACHE_STORAGE_KEYS,
   DEFAULT_HISTORY_LIMIT,
   defaultAnalysisRange,
+  parseValidIsoDate,
 } from '../lib/earlyFetch';
 import { isExpectedRequestError, logClassifiedError } from '../lib/logger';
 import {
@@ -84,6 +86,16 @@ function isDefaultHistoryParams(params: Record<string, string | undefined>) {
     !params.cursor &&
     !params.until_date &&
     (params.limit === DEFAULT_HISTORY_LIMIT || !params.limit)
+  );
+}
+
+function isDefaultAnalyticsOverviewParams(params: AnalyticsOverviewParams) {
+  const defaultRange = defaultAnalysisRange(localDate());
+
+  return (
+    !params.muscle &&
+    params.start === defaultRange.start &&
+    params.end === defaultRange.end
   );
 }
 
@@ -221,8 +233,7 @@ const analyticsOverviewResource = createViewResource<
   storage: {
     key: ANALYTICS_OVERVIEW_STORAGE_KEY,
     label: '分析概要キャッシュ',
-    shouldPersist: (params) =>
-      !params.muscle && Boolean(params.start && params.end),
+    shouldPersist: isDefaultAnalyticsOverviewParams,
     isValid: isStoredAnalyticsOverviewEntry,
     match: (stored, params) =>
       stored.start === (params.start ?? '') &&
@@ -373,8 +384,8 @@ export function consumePreloadedRecordDay(
 type RoutePreloader = (search: string, today: string) => void;
 
 const preloadRecordRoute: RoutePreloader = (search, today) => {
-  const param = new URLSearchParams(search).get('date');
-  const date = param && /^\d{4}-\d{2}-\d{2}$/.test(param) ? param : today;
+  const date =
+    parseValidIsoDate(new URLSearchParams(search).get('date')) ?? today;
 
   preloadRecordDay(date);
 };

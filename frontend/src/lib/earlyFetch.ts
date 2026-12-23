@@ -62,7 +62,8 @@ function readStoredJson(key: string): unknown {
   }
 }
 
-function parseValidIsoDate(value: string | null): string | null {
+/** YYYY-MM-DD形式かつ実在する日付であればそのまま返し、不正値はnullを返す。 */
+export function parseValidIsoDate(value: string | null): string | null {
   if (!value || !ISO_DATE_PATTERN.test(value)) {
     return null;
   }
