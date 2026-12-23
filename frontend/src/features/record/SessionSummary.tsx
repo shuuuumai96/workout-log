@@ -1,4 +1,5 @@
 import { Button } from 'konsta/react';
+import { ChevronIcon } from '../../components/Icons';
 import { exerciseKind } from '../../../../shared/exerciseRules';
 import type { SetData } from '../../../../shared/schemas';
 import { dateLabel } from '../../lib/dates';
@@ -78,10 +79,11 @@ export function SessionSummary({
         large
         inline
         clear
-        className="back-link mb-3"
+        className="back-link mb-3 gap-0.5"
         onClick={onBack}
       >
-        ‹ 入力に戻る
+        <ChevronIcon direction="left" className="size-4" />
+        <span>入力に戻る</span>
       </Button>
       <div className="receipt-top space-y-5 text-center">
         <p>{dateLabel(date)}</p>

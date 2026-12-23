@@ -1,6 +1,7 @@
 import { Button, Segmented, SegmentedButton } from 'konsta/react';
 import { memo, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { localDate } from '../../../../shared/domain';
+import { ChevronIcon } from '../../components/Icons';
 import { dateLabel, shiftDate } from '../../lib/dates';
 import type { TimeUnit, WeightUnit } from './setPresentation';
 
@@ -93,11 +94,11 @@ export const RecordControls = memo(function RecordControls({
             large
             inline
             clear
-            className="icon-button size-11! shrink-0 p-0! text-xl!"
+            className="icon-button size-11! shrink-0 p-0!"
             aria-label="前日"
             onClick={() => onDateChange(shiftDate(date, -1))}
           >
-            ‹
+            <ChevronIcon direction="left" className="size-4.5" />
           </Button>
           <label className="date-control relative m-0 flex h-11 items-center text-base font-semibold text-app-ink [&>input]:absolute [&>input]:inset-0 [&>input]:m-0 [&>input]:h-full [&>input]:opacity-0">
             <span>{dateLabel(date)}</span>
@@ -117,11 +118,11 @@ export const RecordControls = memo(function RecordControls({
             large
             inline
             clear
-            className="icon-button size-11! shrink-0 p-0! text-xl!"
+            className="icon-button size-11! shrink-0 p-0!"
             aria-label="翌日"
             onClick={() => onDateChange(shiftDate(date, 1))}
           >
-            ›
+            <ChevronIcon direction="right" className="size-4.5" />
           </Button>
           <Button
             rounded

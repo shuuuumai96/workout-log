@@ -1,5 +1,6 @@
 import { Button, Segmented, SegmentedButton } from 'konsta/react';
 import { useMemo, useRef, useState } from 'react';
+import { ChevronIcon } from '../../components/Icons';
 import { dateLabel, shiftDate } from '../../lib/dates';
 import { notebookWeek } from './notebook';
 import { useReducedMotion } from '../../lib/useReducedMotion';
@@ -8,8 +9,8 @@ import { useSwipePaging } from '../../lib/useSwipePaging';
 const WEEKDAYS = ['月', '火', '水', '木', '金', '土', '日'];
 const PERIODS = ['week', 'month'] as const;
 const PAGE_DIRECTIONS = [
-  { label: '前', arrow: '‹', offset: 1 },
-  { label: '次', arrow: '›', offset: -1 },
+  { label: '前', iconDirection: 'left', offset: 1 },
+  { label: '次', iconDirection: 'right', offset: -1 },
 ] as const;
 
 type NotebookPeriod = (typeof PERIODS)[number];
@@ -174,7 +175,7 @@ function NotebookCalendar({
           <span className="col-start-2 row-start-1 text-center text-lg leading-tight font-semibold tabular-nums">
             {calendar.title(current)}
           </span>
-          {PAGE_DIRECTIONS.map(({ label, arrow, offset }) => {
+          {PAGE_DIRECTIONS.map(({ label, iconDirection, offset }) => {
             const target = periods[index + offset];
 
             return (
@@ -184,12 +185,12 @@ function NotebookCalendar({
                 large
                 inline
                 clear
-                className="row-start-1 size-11! p-0! text-2xl! text-app-ink/75!"
+                className="row-start-1 size-11! p-0! text-app-ink/75!"
                 aria-label={`${label}の記録${calendar.label}`}
                 disabled={!target}
                 onClick={() => turnPage(target)}
               >
-                {arrow}
+                <ChevronIcon direction={iconDirection} className="size-5" />
               </Button>
             );
           })}

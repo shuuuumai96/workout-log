@@ -3,7 +3,7 @@ import { useAtomValue } from 'jotai';
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { localDate, OPEN_DATE_END } from '../../../../shared/domain';
 import type { HistoryPageData } from '../../../../shared/schemas';
-import { DisclosureChevron } from '../../components/DisclosureChevron';
+import { DisclosureChevron } from '../../components/Icons';
 import { PageHeading } from '../../components/PageHeading';
 import { RetryAlert } from '../../components/RetryAlert';
 import {

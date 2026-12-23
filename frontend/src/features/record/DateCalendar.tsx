@@ -1,6 +1,7 @@
 import { Button } from 'konsta/react';
 import { useState } from 'react';
 import { localDate } from '../../../../shared/domain';
+import { ChevronIcon } from '../../components/Icons';
 import { useSwipePaging } from '../../lib/useSwipePaging';
 
 const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
@@ -96,22 +97,22 @@ export function DateCalendar({
             large
             inline
             clear
-            className="size-11! p-0! text-xl!"
+            className="size-11! p-0!"
             aria-label="前の月"
             onClick={() => changeMonth(-1)}
           >
-            ‹
+            <ChevronIcon direction="left" className="size-4.5" />
           </Button>
           <Button
             rounded
             large
             inline
             clear
-            className="size-11! p-0! text-xl!"
+            className="size-11! p-0!"
             aria-label="次の月"
             onClick={() => changeMonth(1)}
           >
-            ›
+            <ChevronIcon direction="right" className="size-4.5" />
           </Button>
         </div>
       </div>

@@ -6,6 +6,7 @@ import type {
   AnalyticsMuscleSummaryData,
   ExerciseRecord,
 } from '../../../../shared/schemas';
+import { ChevronIcon } from '../../components/Icons';
 import {
   buildOverviewBuckets,
   formatCompactVolume,
@@ -323,9 +324,10 @@ function ExerciseHighlightsCard({
                 <span className="rounded-full bg-app-ink/6 px-2.5 py-1 text-xs font-semibold tabular-nums">
                   {formatExerciseHighlightBadge(item, exercise)}
                 </span>
-                <span className="text-base text-app-ink/40" aria-hidden="true">
-                  ›
-                </span>
+                <ChevronIcon
+                  direction="right"
+                  className="size-4 text-app-ink/35"
+                />
               </div>
             </button>
           );
@@ -440,9 +442,10 @@ export function AnalysisOverviewView({
                   <button
                     type="button"
                     onClick={() => onSelectDate(activeBucket.singleDate!)}
-                    className="text-xs font-semibold text-app-action"
+                    className="inline-flex items-center gap-0.5 text-xs font-semibold text-app-action"
                   >
-                    記録を開く ›
+                    <span>記録を開く</span>
+                    <ChevronIcon direction="right" className="size-3.5" />
                   </button>
                 )}
                 <button

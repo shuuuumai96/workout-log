@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { SET_TYPES } from '../../../../shared/setFields';
 import type { AppState, ExerciseRecord } from '../../../../shared/schemas';
+import { ArrowIcon, ChevronIcon } from '../../components/Icons';
 import { SET_TYPE_LABELS } from '../../lib/labels';
 import { dateLabel } from '../../lib/dates';
 import { exerciseOccurrences } from '../../lib/exerciseOccurrences';
@@ -73,8 +74,12 @@ const HistoryDayCard = memo(
               <span className="text-lg font-semibold">
                 {dateLabel(workout.local_date)}
               </span>{' '}
-              <span className="shrink-0 text-sm font-medium text-app-action">
-                編集 <span aria-hidden="true">›</span>
+              <span className="inline-flex shrink-0 items-center gap-0.5 text-sm font-medium text-app-action">
+                編集
+                <ChevronIcon
+                  direction="right"
+                  className="size-3.5 opacity-75"
+                />
               </span>
             </Button>
           </h3>
@@ -118,7 +123,7 @@ const HistoryDayCard = memo(
                         rounded
                         inline
                         clear
-                        className="h-auto! min-h-8! shrink-0 px-0! text-sm! font-normal!"
+                        className="h-auto! min-h-8! shrink-0 gap-1 px-0! text-sm! font-medium!"
                         colors={{ textIos: 'text-app-action' }}
                         aria-label={`前回 ${olderLabel}の${exercise.name}へ移動`}
                         onClick={() =>
@@ -128,7 +133,11 @@ const HistoryDayCard = memo(
                           )
                         }
                       >
-                        前回 {olderLabel} <span aria-hidden="true">↓</span>
+                        <span>前回 {olderLabel}</span>
+                        <ArrowIcon
+                          direction="down"
+                          className="size-3.5 opacity-80"
+                        />
                       </Button>
                     )}
                   </div>

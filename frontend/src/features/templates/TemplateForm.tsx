@@ -2,6 +2,7 @@ import { Block, Button } from 'konsta/react';
 import { useMemo, useState } from 'react';
 import type { AppState, ExerciseRecord } from '../../../../shared/schemas';
 import { BottomSheet } from '../../components/BottomSheet';
+import { ChevronIcon, CloseIcon } from '../../components/Icons';
 import type { ExerciseChoice } from '../../lib/exerciseCatalog';
 import {
   equipmentNames,
@@ -248,35 +249,37 @@ export function TemplateForm({
                           ＋
                         </button>
                       </div>
-                      <button
-                        type="button"
-                        aria-label="上へ"
-                        disabled={index === 0}
-                        className="grid size-8 cursor-pointer place-items-center rounded-lg text-xs text-app-ink/60 active:bg-app-ink/[0.08] disabled:opacity-25"
-                        onClick={() => moveItem(index, -1)}
-                      >
-                        ↑
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="下へ"
-                        disabled={index === items.length - 1}
-                        className="grid size-8 cursor-pointer place-items-center rounded-lg text-xs text-app-ink/60 active:bg-app-ink/[0.08] disabled:opacity-25"
-                        onClick={() => moveItem(index, 1)}
-                      >
-                        ↓
-                      </button>
+                      <div className="inline-flex h-8 items-center divide-x divide-app-ink/10 overflow-hidden rounded-lg bg-app-panel ring-1 ring-app-ink/[0.08]">
+                        <button
+                          type="button"
+                          aria-label="上へ"
+                          disabled={index === 0}
+                          className="grid h-full w-8 cursor-pointer place-items-center text-app-ink/70 active:bg-app-ink/[0.08] disabled:cursor-default disabled:opacity-25"
+                          onClick={() => moveItem(index, -1)}
+                        >
+                          <ChevronIcon direction="up" className="size-4" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="下へ"
+                          disabled={index === items.length - 1}
+                          className="grid h-full w-8 cursor-pointer place-items-center text-app-ink/70 active:bg-app-ink/[0.08] disabled:cursor-default disabled:opacity-25"
+                          onClick={() => moveItem(index, 1)}
+                        >
+                          <ChevronIcon direction="down" className="size-4" />
+                        </button>
+                      </div>
                       <button
                         type="button"
                         aria-label="削除"
-                        className="grid size-8 cursor-pointer place-items-center rounded-lg text-xs text-red-600 active:bg-red-500/10 dark:text-red-300"
+                        className="grid size-8 cursor-pointer place-items-center rounded-lg bg-red-500/8 text-red-600 transition-colors hover:bg-red-500/14 active:bg-red-500/20 dark:bg-red-500/12 dark:text-red-300"
                         onClick={() =>
                           setItems((current) =>
                             current.filter((_, idx) => idx !== index),
                           )
                         }
                       >
-                        ✕
+                        <CloseIcon className="size-3.5" />
                       </button>
                     </div>
                   </div>

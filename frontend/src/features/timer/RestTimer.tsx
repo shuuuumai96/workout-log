@@ -1,5 +1,6 @@
 import { Button } from 'konsta/react';
 import { memo, useEffect, useRef, useState } from 'react';
+import { CloseIcon } from '../../components/Icons';
 import { formatRestTime, RestDurationEditor } from './RestDurationEditor';
 import { useRestTimer, type AutoStartTrigger } from './useRestTimer';
 
@@ -208,10 +209,10 @@ function RestTimerRow({
                 <button
                   type="button"
                   aria-label="通知設定を閉じる"
-                  className="grid size-8 cursor-pointer place-items-center rounded-lg text-sm text-app-ink/55 active:bg-app-ink/10"
+                  className="grid size-8 cursor-pointer place-items-center rounded-lg text-app-ink/55 active:bg-app-ink/10"
                   onClick={() => setNotificationOpen(false)}
                 >
-                  ✕
+                  <CloseIcon className="size-3.5" />
                 </button>
               </div>
               <p

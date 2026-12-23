@@ -4,6 +4,7 @@ import type {
   AnalyticsExerciseDetailData,
   ExerciseRecord,
 } from '../../../../shared/schemas';
+import { ChevronIcon } from '../../components/Icons';
 import { dateLabel } from '../../lib/dates';
 import { equipmentNames } from '../../lib/labels';
 import {
@@ -132,9 +133,10 @@ export function AnalysisExerciseDetailView({
           <button
             type="button"
             onClick={onBackToOverview}
-            className="mb-1 inline-flex items-center gap-1 text-xs font-semibold text-app-action"
+            className="mb-1 inline-flex items-center gap-0.5 text-xs font-semibold text-app-action"
           >
-            <span aria-hidden="true">‹</span> 全体サマリーに戻る
+            <ChevronIcon direction="left" className="size-3.5" />
+            <span>全体サマリーに戻る</span>
           </button>
           <h2 className="text-xl font-bold [overflow-wrap:anywhere]">
             {exercise.name}
@@ -214,9 +216,10 @@ export function AnalysisExerciseDetailView({
                     <button
                       type="button"
                       onClick={() => onSelectDate(activePoint.date)}
-                      className="text-xs font-semibold text-app-action"
+                      className="inline-flex items-center gap-0.5 text-xs font-semibold text-app-action"
                     >
-                      記録を開く ›
+                      <span>記録を開く</span>
+                      <ChevronIcon direction="right" className="size-3.5" />
                     </button>
                     <button
                       type="button"
@@ -324,12 +327,10 @@ export function AnalysisExerciseDetailView({
                       {record.unit}
                     </span>
                   )}
-                  <span
-                    className="ml-1 text-sm text-app-ink/40"
-                    aria-hidden="true"
-                  >
-                    ›
-                  </span>
+                  <ChevronIcon
+                    direction="right"
+                    className="ml-1 size-4 text-app-ink/35"
+                  />
                 </div>
               </button>
             ))}
@@ -355,9 +356,10 @@ export function AnalysisExerciseDetailView({
                   <button
                     type="button"
                     onClick={() => onSelectDate(session.date)}
-                    className="text-xs font-semibold text-app-action"
+                    className="inline-flex items-center gap-0.5 text-xs font-semibold text-app-action"
                   >
-                    記録を開く ›
+                    <span>記録を開く</span>
+                    <ChevronIcon direction="right" className="size-3.5" />
                   </button>
                 </div>
                 <div className="flex flex-wrap gap-1.5">

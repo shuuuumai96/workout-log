@@ -1,6 +1,6 @@
 import { Button } from 'konsta/react';
 import type { WorkoutRecord } from '../../../../shared/schemas';
-import { DisclosureChevron } from '../../components/DisclosureChevron';
+import { DisclosureChevron } from '../../components/Icons';
 
 export function RecordDayFooter({
   workout,

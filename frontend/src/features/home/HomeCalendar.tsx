@@ -1,7 +1,11 @@
 import { Block, Button } from 'konsta/react';
 import { useMemo } from 'react';
 import type { HomeOverviewData } from '../../../../shared/schemas';
-import { DisclosureChevron } from '../../components/DisclosureChevron';
+import {
+  ArrowIcon,
+  ChevronIcon,
+  DisclosureChevron,
+} from '../../components/Icons';
 import { dateLabel } from '../../lib/dates';
 import { useSwipePaging } from '../../lib/useSwipePaging';
 
@@ -174,7 +178,7 @@ export function HomeCalendar({
               aria-label="前月"
               onClick={() => onMoveMonth(-1)}
             >
-              ‹
+              <ChevronIcon direction="left" className="size-4.5" />
             </Button>
             <Button
               rounded
@@ -185,7 +189,7 @@ export function HomeCalendar({
               aria-label="翌月"
               onClick={() => onMoveMonth(1)}
             >
-              ›
+              <ChevronIcon direction="right" className="size-4.5" />
             </Button>
           </div>
         </div>
@@ -279,7 +283,7 @@ export function HomeCalendar({
             }
           >
             {selectedSummary ? '記録を開く' : '種目を記録'}
-            <span aria-hidden="true">→</span>
+            <ArrowIcon direction="right" className="size-4" />
           </Button>
         </div>
       </Block>

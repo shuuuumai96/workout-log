@@ -1,4 +1,5 @@
 import { Block, Button } from 'konsta/react';
+import { ChevronIcon } from '../../components/Icons';
 import ActivitySparkline from './ActivitySparkline';
 import {
   durationLabel,
@@ -75,12 +76,10 @@ export function TodayOverview({
                 className="flex w-full cursor-pointer items-center justify-between gap-1 text-left after:absolute after:inset-0 after:rounded-2xl after:content-['']"
               >
                 <span>総負荷量</span>
-                <span
-                  aria-hidden="true"
-                  className="text-base leading-none font-normal text-app-ink/35"
-                >
-                  ›
-                </span>
+                <ChevronIcon
+                  direction="right"
+                  className="size-3.5 text-app-ink/35"
+                />
               </button>
             ) : (
               '総負荷量'
@@ -117,12 +116,10 @@ export function TodayOverview({
                 className="flex w-full cursor-pointer items-center justify-between gap-1 text-left after:absolute after:inset-0 after:rounded-2xl after:content-['']"
               >
                 <span>有酸素運動</span>
-                <span
-                  aria-hidden="true"
-                  className="text-base leading-none font-normal text-app-ink/35"
-                >
-                  ›
-                </span>
+                <ChevronIcon
+                  direction="right"
+                  className="size-3.5 text-app-ink/35"
+                />
               </button>
             ) : (
               '有酸素運動'

@@ -19,6 +19,7 @@ import {
   readSupersetPairs,
 } from '../../../../shared/superset';
 import { BottomSheet } from '../../components/BottomSheet';
+import { ArrowIcon } from '../../components/Icons';
 import { RetryAlert } from '../../components/RetryAlert';
 import {
   applyTemplateToDate,
@@ -496,10 +497,11 @@ export default function Record({
                   large
                   inline
                   clear
-                  className="session-finish mt-4 h-12! w-full!"
+                  className="session-finish mt-4 h-12! w-full! gap-1.5"
                   onClick={() => setSummary(true)}
                 >
-                  今日の成果を見る <span aria-hidden="true">→</span>
+                  <span>今日の成果を見る</span>
+                  <ArrowIcon direction="right" className="size-4" />
                 </Button>
               )}
               {workout && (

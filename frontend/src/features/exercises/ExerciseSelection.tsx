@@ -2,6 +2,7 @@ import { Block, Button, Chip, List, ListItem } from 'konsta/react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useEffect, useMemo, useState } from 'react';
 import type { ExerciseRecord } from '../../../../shared/schemas';
+import { ChevronIcon } from '../../components/Icons';
 import { PageHeading } from '../../components/PageHeading';
 import { ExerciseForm } from './ExerciseForm';
 import {
@@ -237,11 +238,12 @@ export default function ExerciseSelection({
           large
           inline
           clear
-          className="back-link mb-3"
+          className="back-link mb-3 gap-0.5"
           onClick={onBack}
           aria-label="日別の記録に戻る"
         >
-          ‹ 日別の記録
+          <ChevronIcon direction="left" className="size-4" />
+          <span>日別の記録</span>
         </Button>
         <span>{dateLabel(date)}</span>
       </div>

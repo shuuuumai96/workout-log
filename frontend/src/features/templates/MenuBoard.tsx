@@ -5,6 +5,7 @@ import {
   readProgramNote,
   writeProgramNote,
 } from '../../../../shared/programNote';
+import { ArrowIcon } from '../../components/Icons';
 import {
   applyTemplateToDate,
   exercisesAtom,
@@ -209,10 +210,11 @@ export function MenuBoard({
         <div className="border-t border-app-ink/[0.08] pt-3 text-right">
           <button
             type="button"
-            className="cursor-pointer text-sm font-medium text-app-action"
+            className="inline-flex cursor-pointer items-center gap-1 text-sm font-medium text-app-action"
             onClick={onManageTemplates}
           >
-            テンプレートを編集 →
+            <span>テンプレートを編集</span>
+            <ArrowIcon direction="right" className="size-3.5" />
           </button>
         </div>
       )}
