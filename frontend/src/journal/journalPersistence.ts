@@ -3,7 +3,6 @@ import { API_PATHS } from '../../../shared/apiPaths';
 import type {
   AnalyticsExerciseDetailData,
   AnalyticsOverviewData,
-  AnalyticsSummaryRow,
   BootstrapData,
   ExercisePreviousData,
   HistoryPageData,
@@ -27,6 +26,32 @@ let pendingPreload:
 
 const toEtag = (cached?: BootstrapData) =>
   cached ? `${ETAG_QUOTE}${cached.revision}${ETAG_QUOTE}` : undefined;
+
+const toRevisionEtag = (revision?: number) =>
+  revision !== undefined && revision > 0
+    ? `${ETAG_QUOTE}${revision}${ETAG_QUOTE}`
+    : undefined;
+
+function buildQueryPath(
+  basePath: string,
+  params: Record<string, string | undefined>,
+) {
+  const query = new URLSearchParams();
+
+  for (const [key, value] of Object.entries(params)) {
+    if (value) {
+      query.set(key, value);
+    }
+  }
+
+  return query.size > 0 ? `${basePath}?${query}` : basePath;
+}
+
+function fetchVersioned<T>(path: string, cachedRevision?: number) {
+  const etag = toRevisionEtag(cachedRevision);
+
+  return etag ? apiIfModified<T>(path, etag) : apiGet<T>(path);
+}
 
 export function preloadBootstrap(cached?: BootstrapData) {
   const etag = toEtag(cached);
@@ -58,132 +83,71 @@ export async function fetchBootstrap(
   return latest ?? cached!;
 }
 
-export type {
-  AnalyticsExerciseDetailData,
-  AnalyticsOverviewData,
-  AnalyticsSummaryRow,
-};
-
-const toRevisionEtag = (revision?: number) =>
-  revision !== undefined && revision > 0
-    ? `${ETAG_QUOTE}${revision}${ETAG_QUOTE}`
-    : undefined;
+export type { AnalyticsExerciseDetailData, AnalyticsOverviewData };
 
 export function fetchHomeOverview(
   today: string,
   month: string,
   cachedRevision?: number,
 ) {
-  const query = new URLSearchParams({ today, month });
-  const etag = toRevisionEtag(cachedRevision);
-
-  return etag
-    ? apiIfModified<HomeOverviewData>(`${API_PATHS.home}?${query}`, etag)
-    : apiGet<HomeOverviewData>(`${API_PATHS.home}?${query}`);
+  return fetchVersioned<HomeOverviewData>(
+    buildQueryPath(API_PATHS.home, { today, month }),
+    cachedRevision,
+  );
 }
 
 export function fetchRecordDay(date: string, cachedRevision?: number) {
-  const query = new URLSearchParams({ date });
-  const etag = toRevisionEtag(cachedRevision);
-
-  return etag
-    ? apiIfModified<RecordDayData>(`${API_PATHS.recordDay}?${query}`, etag)
-    : apiGet<RecordDayData>(`${API_PATHS.recordDay}?${query}`);
+  return fetchVersioned<RecordDayData>(
+    buildQueryPath(API_PATHS.recordDay, { date }),
+    cachedRevision,
+  );
 }
 
 export function fetchExerciseContext(date: string, exerciseId: string) {
-  const query = new URLSearchParams({ date, exercise_id: exerciseId });
-
-  return apiGet<ExercisePreviousData>(`${API_PATHS.exerciseContext}?${query}`);
+  return apiGet<ExercisePreviousData>(
+    buildQueryPath(API_PATHS.exerciseContext, {
+      date,
+      exercise_id: exerciseId,
+    }),
+  );
 }
 
 export function fetchWorkoutCalendar(month: string) {
-  const query = new URLSearchParams({ month });
-
-  return apiGet<WorkoutCalendarData>(`${API_PATHS.workoutCalendar}?${query}`);
+  return apiGet<WorkoutCalendarData>(
+    buildQueryPath(API_PATHS.workoutCalendar, { month }),
+  );
 }
 
 export function fetchHistoryPage(
   params: Record<string, string | undefined>,
   cachedRevision?: number,
 ) {
-  const query = new URLSearchParams();
-
-  for (const [key, value] of Object.entries(params)) {
-    if (value) {
-      query.set(key, value);
-    }
-  }
-
-  const suffix = query.size > 0 ? `?${query}` : '';
-  const etag = toRevisionEtag(cachedRevision);
-
-  return etag
-    ? apiIfModified<HistoryPageData>(`${API_PATHS.history}${suffix}`, etag)
-    : apiGet<HistoryPageData>(`${API_PATHS.history}${suffix}`);
-}
-
-export function fetchAnalyticsSummary(
-  params: Record<string, string | undefined>,
-  cachedRevision?: number,
-) {
-  const query = new URLSearchParams();
-
-  for (const [key, value] of Object.entries(params)) {
-    if (value) {
-      query.set(key, value);
-    }
-  }
-
-  const suffix = query.size > 0 ? `?${query}` : '';
-  const etag = toRevisionEtag(cachedRevision);
-
-  return etag
-    ? apiIfModified<AnalyticsSummaryRow[]>(
-        `${API_PATHS.analyticsSummary}${suffix}`,
-        etag,
-      )
-    : apiGet<AnalyticsSummaryRow[]>(`${API_PATHS.analyticsSummary}${suffix}`);
+  return fetchVersioned<HistoryPageData>(
+    buildQueryPath(API_PATHS.history, params),
+    cachedRevision,
+  );
 }
 
 export function fetchAnalyticsOverview(
   params: { start?: string; end?: string; muscle?: string },
   cachedRevision?: number,
 ) {
-  const query = new URLSearchParams();
-
-  for (const [key, value] of Object.entries(params)) {
-    if (value) {
-      query.set(key, value);
-    }
-  }
-
-  const suffix = query.size > 0 ? `?${query}` : '';
-  const etag = toRevisionEtag(cachedRevision);
-
-  return etag
-    ? apiIfModified<AnalyticsOverviewData>(
-        `${API_PATHS.analyticsOverview}${suffix}`,
-        etag,
-      )
-    : apiGet<AnalyticsOverviewData>(`${API_PATHS.analyticsOverview}${suffix}`);
+  return fetchVersioned<AnalyticsOverviewData>(
+    buildQueryPath(API_PATHS.analyticsOverview, params),
+    cachedRevision,
+  );
 }
 
 export function fetchAnalyticsExerciseDetail(
   exerciseId: string,
   cachedRevision?: number,
 ) {
-  const query = new URLSearchParams({ exercise_id: exerciseId });
-  const etag = toRevisionEtag(cachedRevision);
-
-  return etag
-    ? apiIfModified<AnalyticsExerciseDetailData>(
-        `${API_PATHS.analyticsExerciseDetail}?${query}`,
-        etag,
-      )
-    : apiGet<AnalyticsExerciseDetailData>(
-        `${API_PATHS.analyticsExerciseDetail}?${query}`,
-      );
+  return fetchVersioned<AnalyticsExerciseDetailData>(
+    buildQueryPath(API_PATHS.analyticsExerciseDetail, {
+      exercise_id: exerciseId,
+    }),
+    cachedRevision,
+  );
 }
 
 export function inspectMutationScope(scope: MutationInspectPayload) {

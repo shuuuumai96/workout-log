@@ -7,11 +7,9 @@ export { JournalLifecycle } from './JournalLifecycle';
 export { clearDraft, readDrafts } from './draftStorage';
 
 export {
-  clearJournalErrorAtom,
   dayContextsAtom,
   dayLoadErrorsAtom,
-  ensureExerciseContextAtom,
-  ensureRecordDayAtom,
+  exercisesAtom,
   journalDataAtom,
   journalDirtyAtom,
   journalErrorAtom,
@@ -20,8 +18,15 @@ export {
   journalRevisionAtom,
   journalStatusAtom,
   loadedRecordDaysAtom,
-  loadJournalAtom,
   loadingRecordDaysAtom,
+  settingsAtom,
+  templateExercisesAtom,
+  workoutTemplatesAtom,
+} from './journalCoreAtoms';
+
+export {
+  clearJournalErrorAtom,
+  loadJournalAtom,
   resolveConflictAtom,
   resumeDraftAtom,
   retryJournalAtom,
@@ -30,11 +35,15 @@ export {
 } from './journalAtoms';
 
 export {
+  ensureExerciseContextAtom,
+  ensureRecordDayAtom,
+} from './recordDayAtoms';
+
+export {
   fetchHistoryPage,
   fetchWorkoutCalendar,
   type AnalyticsExerciseDetailData,
   type AnalyticsOverviewData,
-  type AnalyticsSummaryRow,
 } from './journalPersistence';
 
 export {
@@ -65,15 +74,15 @@ export { changeThemeAtom, themeAtom, themes, type Theme } from './themeAtoms';
 
 export type { UpdateJournal, UpdateSet } from './types';
 
+export { useCachedResource } from './useCachedResource';
+
 export {
   getCachedAnalyticsExerciseDetail,
   getCachedAnalyticsOverview,
-  getCachedAnalyticsSummary,
   getCachedHistoryPage,
   getCachedHomeOverview,
   loadAnalyticsExerciseDetailCached,
   loadAnalyticsOverviewCached,
-  loadAnalyticsSummaryCached,
   loadHistoryPageCached,
   loadHomeOverviewCached,
   scheduleIdleTask,

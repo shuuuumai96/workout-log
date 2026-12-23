@@ -18,12 +18,12 @@ import type { SetEditor } from './useSetEditor';
 import { copyableSetValues } from '../../journal';
 import { SET_TYPE_LABELS } from '../../lib/labels';
 import { BottomSheet } from '../../components/BottomSheet';
+import { prefersReducedMotion } from '../../lib/useReducedMotion';
 import { SET_SWIPE_ACTION_WIDTH, useSetSwipe } from './useSetSwipe';
 
 const SET_TYPE_OPTIONS = Object.entries(SET_TYPE_LABELS);
 const DELETE_COLLAPSE_DURATION_MS = 180;
 const DELETE_COLLAPSE_EASING = 'cubic-bezier(0.23, 1, 0.32, 1)';
-const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 const WEIGHT_STEP_KG = 2.5;
 const WEIGHT_STEP_LBS = 5;
 const REPS_STEP = 1;
@@ -117,7 +117,7 @@ export const SetRow = memo(function SetRow({
     };
     const row = rowRef.current;
 
-    if (!row || expanded || window.matchMedia(REDUCED_MOTION_QUERY).matches) {
+    if (!row || expanded || prefersReducedMotion()) {
       commitDelete();
 
       return;

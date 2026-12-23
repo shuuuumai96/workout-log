@@ -1,17 +1,25 @@
-import { Button, List, ListItem } from 'konsta/react';
+import { Button } from 'konsta/react';
 import { atom, useAtomValue, useSetAtom } from 'jotai';
 import {
   lazy,
   Suspense,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react';
 import { useLocation } from 'react-router-dom';
+import { DEFAULT_REST_SECONDS } from '../../../../shared/domain';
+import { writeExerciseRestSeconds } from '../../../../shared/exerciseRest';
+import { missingSetInput } from '../../../../shared/exerciseRules';
+import {
+  clearSessionSupersets,
+  readSupersetPairs,
+} from '../../../../shared/superset';
+import { BottomSheet } from '../../components/BottomSheet';
+import { RetryAlert } from '../../components/RetryAlert';
 import {
   applyTemplateToDate,
   dayContextsAtom,
@@ -32,31 +40,21 @@ import {
   type UpdateJournal,
   type UpdateSet,
 } from '../../journal';
-import { DEFAULT_REST_SECONDS } from '../../../../shared/domain';
-import { missingSetInput } from '../../../../shared/exerciseRules';
-import { writeExerciseRestSeconds } from '../../../../shared/exerciseRest';
-import {
-  clearSessionSupersets,
-  findSupersetPartner,
-  readSupersetPairs,
-  toggleSupersetPair,
-} from '../../../../shared/superset';
 import { dateLabel, shiftDate } from '../../lib/dates';
-import { BottomSheet } from '../../components/BottomSheet';
 import { useSwipePaging } from '../../lib/useSwipePaging';
-import { useFlipList } from './useFlipList';
+import { groupRecordDisplayBlocks } from './displayBlocks';
 import { RecordControls, type RecordTimerProps } from './RecordControls';
-import { ExercisePanel } from './ExercisePanel';
-import {
-  groupRecordDisplayBlocks,
-  type RecordDisplayBlock,
-} from './displayBlocks';
-import { useSetEditor, type TimeUnit, type WeightUnit } from './useSetEditor';
+import { RecordDayFooter } from './RecordDayFooter';
+import { RecordEmptyState } from './RecordEmptyState';
+import { RecordExerciseList } from './RecordExerciseList';
 import {
   indexScopedRecordDay,
   recordDay,
   type RecordExercise,
 } from './recordDay';
+import { useFlipList } from './useFlipList';
+import { useRecordTransition } from './useRecordTransition';
+import { useSetEditor, type TimeUnit, type WeightUnit } from './useSetEditor';
 
 const MoveWorkoutSheet = lazy(() =>
   import('./MoveWorkoutSheet').then((module) => ({
@@ -76,13 +74,6 @@ const SessionSummary = lazy(() =>
 
 const RECORD_PATH = '/record';
 const EXERCISE_HASH_PREFIX = '#exercise-';
-const DATE_SLIDE_OFFSET_PX = 36;
-const DATE_SLIDE_DURATION_MS = 240;
-const SUMMARY_OFFSET_PX = 32;
-const SUMMARY_DURATION_MS = 240;
-const REDUCED_FADE_DURATION_MS = 160;
-const MOTION_EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
-const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 const RECORD_SWIPE_IGNORE =
   '.set-swipe-content, .unit-switch, .time-unit-switch, .timer-notifications, .item-menu';
 const PANEL_FALLBACK = (
@@ -143,6 +134,7 @@ export default function Record({
     (change) => changeRecord(date, change),
     [date, changeRecord],
   );
+
   const [summary, setSummary] = useState(false);
   const [moving, setMoving] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
@@ -152,8 +144,17 @@ export default function Record({
     id: number;
     seconds: number;
   } | null>(null);
+  const [unit, setUnit] = useState<WeightUnit>('kg');
+  const [timeUnit, setTimeUnit] = useState<TimeUnit>('minutes');
+  const [activeLinkId, setActiveLinkId] = useState<string | null>(null);
+
   const autoStartIdRef = useRef(0);
   const entriesRef = useRef<readonly RecordExercise[]>([]);
+  const viewContentRef = useRef<HTMLDivElement>(null);
+  const previousEntriesRef = useRef<readonly RecordExercise[] | undefined>(
+    undefined,
+  );
+
   const updateSet = useCallback<UpdateSet>(
     (set, values, exercise) => {
       const wasCompleted = set.is_completed;
@@ -175,18 +176,10 @@ export default function Record({
     },
     [date, changeSet],
   );
-  const [unit, setUnit] = useState<WeightUnit>('kg');
-  const [timeUnit, setTimeUnit] = useState<TimeUnit>('minutes');
-  const viewContentRef = useRef<HTMLDivElement>(null);
-  const previousDateRef = useRef(date);
-  const previousSummaryRef = useRef(summary);
+
   const editing = useSetEditor(update, updateSet, unit, timeUnit);
   const { setActiveSetId } = editing.editor;
   const { hash, pathname } = useLocation();
-  const [activeLinkId, setActiveLinkId] = useState<string | null>(null);
-  const previousEntriesRef = useRef<readonly RecordExercise[] | undefined>(
-    undefined,
-  );
   const activateLink = useCallback((linkId: string) => {
     setActiveLinkId(linkId);
   }, []);
@@ -258,11 +251,11 @@ export default function Record({
   const currentLinkId = entries.some(({ link }) => link.id === activeLinkId)
     ? activeLinkId
     : (
-        entries.find(
-          ({ sets, completeCount }) => completeCount < sets.length,
-        ) ?? entries[0]
+        entries.find(({ sets, completeCount: count }) => count < sets.length) ??
+        entries[0]
       )?.link.id;
   const currentEntry = entries.find(({ link }) => link.id === currentLinkId);
+
   const handleChangeExerciseRestSeconds = useCallback(
     (seconds: number) => {
       if (!currentEntry) {
@@ -286,6 +279,7 @@ export default function Record({
     },
     [currentEntry, update],
   );
+
   const timerContext = useMemo(
     () => ({
       exerciseId: currentEntry?.exercise.id,
@@ -296,6 +290,7 @@ export default function Record({
     }),
     [currentEntry, handleChangeExerciseRestSeconds, autoStartTrigger],
   );
+
   const supersetPairs = useMemo(
     () => (workout ? readSupersetPairs(data.settings, workout.id) : []),
     [data.settings, workout],
@@ -328,53 +323,7 @@ export default function Record({
     [dateSwipe.surfaceRef],
   );
 
-  useLayoutEffect(() => {
-    const element = viewContentRef.current;
-    const prevDate = previousDateRef.current;
-    const prevSummary = previousSummaryRef.current;
-
-    previousDateRef.current = date;
-    previousSummaryRef.current = summary;
-    if (!element) {
-      return;
-    }
-
-    const summaryChanged = prevSummary !== summary;
-    const dateChanged = prevDate !== date && !summary;
-
-    if (!summaryChanged && !dateChanged) {
-      return;
-    }
-
-    const reduced = window.matchMedia(REDUCED_MOTION_QUERY).matches;
-    const offset = summaryChanged
-      ? summary
-        ? SUMMARY_OFFSET_PX
-        : -SUMMARY_OFFSET_PX
-      : date > prevDate
-        ? DATE_SLIDE_OFFSET_PX
-        : -DATE_SLIDE_OFFSET_PX;
-    const duration = reduced
-      ? REDUCED_FADE_DURATION_MS
-      : summaryChanged
-        ? SUMMARY_DURATION_MS
-        : DATE_SLIDE_DURATION_MS;
-    const keyframes = reduced
-      ? [{ opacity: 0.45 }, { opacity: 1 }]
-      : [
-          {
-            opacity: summaryChanged ? 0.3 : 0.35,
-            transform: `translateX(${offset}px)`,
-          },
-          { opacity: 1, transform: 'translateX(0)' },
-        ];
-    const animation = element.animate(keyframes, {
-      duration,
-      easing: reduced ? 'ease' : MOTION_EASE_OUT,
-    });
-
-    return () => animation.cancel();
-  }, [date, summary]);
+  useRecordTransition(viewContentRef, date, summary);
 
   useEffect(() => {
     setActiveLinkId(
@@ -482,263 +431,53 @@ export default function Record({
               )}
               {dayLoadError &&
                 (hasExercises || workout || loadedDays.has(date)) && (
-                  <div
-                    role="alert"
-                    className="my-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-300"
-                  >
-                    <span>{dayLoadError}</span>
-                    <Button
-                      rounded
-                      large
-                      inline
-                      clear
-                      onClick={() => void ensureDay(date)}
-                    >
-                      再試行
-                    </Button>
-                  </div>
+                  <RetryAlert
+                    message={dayLoadError}
+                    onRetry={() => void ensureDay(date)}
+                  />
                 )}
-              {initialDayLoading
-                ? PANEL_FALLBACK
-                : !hasExercises &&
-                  (dayLoadError && !loadedDays.has(date) && !workout ? (
-                    <div
-                      role="alert"
-                      className="record-empty space-y-4 py-12 text-center"
-                    >
-                      <h2>この日の記録を読み込めませんでした</h2>
-                      <p>{dayLoadError}</p>
-                      <div className="flex flex-wrap justify-center gap-2">
-                        <Button
-                          rounded
-                          large
-                          inline
-                          className="primary"
-                          onClick={() => void ensureDay(date)}
-                        >
-                          再試行
-                        </Button>
-                        <Button
-                          rounded
-                          large
-                          inline
-                          clear
-                          onClick={onPickExercise}
-                        >
-                          ＋ 種目を追加
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="record-empty space-y-4 py-12 text-center">
-                      <h2>この日の記録はありません</h2>
-                      <p>実施した種目を追加して、重量と回数を入力します。</p>
-                      <Button
-                        rounded
-                        large
-                        inline
-                        className="primary"
-                        onClick={onPickExercise}
-                      >
-                        ＋ 最初の種目を追加
-                      </Button>
-                      {data.workout_templates.length > 0 && (
-                        <div className="mx-auto max-w-md space-y-2 pt-4 text-left">
-                          <div className="px-2 text-xs font-medium text-app-ink/55">
-                            テンプレートから開始
-                          </div>
-                          <List
-                            strong
-                            inset
-                            className="mx-0! my-0! overflow-hidden rounded-2xl! border border-app-ink/[0.07]"
-                          >
-                            {data.workout_templates.map((template) => {
-                              const items = data.template_exercises
-                                .filter(
-                                  (item) => item.template_id === template.id,
-                                )
-                                .sort((a, b) => a.order_index - b.order_index);
-                              const names = items
-                                .map(
-                                  (item) =>
-                                    data.exercises.find(
-                                      (ex) => ex.id === item.exercise_id,
-                                    )?.name,
-                                )
-                                .filter((name): name is string =>
-                                  Boolean(name),
-                                );
+              {initialDayLoading ? (
+                PANEL_FALLBACK
+              ) : !hasExercises ? (
+                <RecordEmptyState
+                  dayLoadError={dayLoadError}
+                  showLoadError={Boolean(
+                    dayLoadError && !loadedDays.has(date) && !workout,
+                  )}
+                  templates={data.workout_templates}
+                  templateExercises={data.template_exercises}
+                  exercises={data.exercises}
+                  onRetry={() => void ensureDay(date)}
+                  onPickExercise={onPickExercise}
+                  onApplyTemplate={(templateId) => {
+                    let firstLinkId: string | undefined;
 
-                              return (
-                                <ListItem
-                                  key={template.id}
-                                  link
-                                  linkComponent="button"
-                                  linkProps={{ type: 'button' }}
-                                  contentClassName="w-full text-left"
-                                  title={template.name}
-                                  subtitle={
-                                    names.length > 0
-                                      ? names.join(' · ')
-                                      : '種目なし'
-                                  }
-                                  after={
-                                    <span className="text-xs text-app-ink/50 tabular-nums">
-                                      {names.length}種目
-                                    </span>
-                                  }
-                                  onClick={() => {
-                                    let firstLinkId: string | undefined;
-
-                                    stageRecord(date, (draft) => {
-                                      firstLinkId = applyTemplateToDate(
-                                        draft,
-                                        template.id,
-                                        date,
-                                      );
-                                    });
-                                    if (firstLinkId) {
-                                      setActiveLinkId(firstLinkId);
-                                    }
-                                  }}
-                                />
-                              );
-                            })}
-                          </List>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-              <div
-                ref={exerciseFlip.containerRef}
-                className="workout-list space-y-5"
-              >
-                {displayBlocks.map((block) => {
-                  const renderPanel = (
-                    entry: RecordExercise,
-                    linkIndex: number,
-                    options?: {
-                      partner?: RecordExercise;
-                      inSupersetGroup?: boolean;
-                    },
-                  ) => {
-                    const containsSet = (id: string | null) =>
-                      id !== null && entry.sets.some((set) => set.id === id)
-                        ? id
-                        : null;
-                    const nextEntry = entries[linkIndex + 1];
-                    const canPairNext =
-                      Boolean(workout) &&
-                      !options?.partner &&
-                      Boolean(nextEntry) &&
-                      !findSupersetPartner(supersetPairs, nextEntry.link.id);
-                    const partnerId = options?.partner?.link.id;
-
-                    return (
-                      <ExercisePanel
-                        key={entry.link.id}
-                        entry={entry}
-                        linkIndex={linkIndex}
-                        linkCount={entries.length}
-                        editor={editing.editor}
-                        activeSetId={containsSet(editing.activeSetId)}
-                        expandedSetId={containsSet(editing.expanded)}
-                        swipedSetId={containsSet(editing.swipedSetId)}
-                        active={entry.link.id === currentLinkId}
-                        onActivate={activateLink}
-                        onBeforeReorder={exerciseFlip.capture}
-                        supersetPartnerName={options?.partner?.exercise.name}
-                        canPairNext={canPairNext}
-                        inSupersetGroup={options?.inSupersetGroup}
-                        onToggleSuperset={
-                          workout && (partnerId || nextEntry)
-                            ? () => {
-                                const targetPartnerId =
-                                  partnerId ?? nextEntry!.link.id;
-
-                                update((draft) => {
-                                  toggleSupersetPair(
-                                    draft.settings,
-                                    workout.id,
-                                    entry.link.id,
-                                    targetPartnerId,
-                                  );
-                                });
-                              }
-                            : undefined
-                        }
-                        onJumpToPartner={
-                          partnerId
-                            ? () => jumpToExercise(partnerId)
-                            : undefined
-                        }
-                      />
-                    );
-                  };
-
-                  const renderers: {
-                    [K in RecordDisplayBlock['kind']]: (
-                      current: Extract<RecordDisplayBlock, { kind: K }>,
-                    ) => ReactNode;
-                  } = {
-                    single: ({ item }) => renderPanel(item.entry, item.index),
-                    superset: ({ pair: [first, second] }) => (
-                      <div
-                        key={`superset-${first.entry.link.id}-${second.entry.link.id}`}
-                        className="superset-group my-4 overflow-visible rounded-2xl border border-primary/25 bg-app-panel shadow-[0_2px_14px_rgba(0,0,0,0.04)] dark:border-primary/35 dark:shadow-none"
-                        role="group"
-                        aria-label={`スーパーセット：${first.entry.exercise.name}・${second.entry.exercise.name}`}
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-2xl border-b border-primary/15 bg-primary/[0.06] px-4 py-2 text-xs dark:bg-primary/[0.12]">
-                          <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
-                            <svg
-                              viewBox="0 0 16 16"
-                              aria-hidden="true"
-                              className="size-3.5 shrink-0"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="1.75"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            >
-                              <path d="M3 5h10M10 2.5 13 5l-3 2.5M13 11H3M6 8.5 3 11l3 2.5" />
-                            </svg>
-                            スーパーセット
-                          </span>
-                          <div className="inline-flex items-center rounded-lg bg-app-surface/80 p-0.5 ring-1 ring-app-ink/[0.08]">
-                            {[first, second].map(({ entry: member }) => (
-                              <button
-                                key={member.link.id}
-                                type="button"
-                                className={`cursor-pointer rounded-md px-2 py-0.5 text-xs font-medium ${
-                                  member.link.id === currentLinkId
-                                    ? 'bg-primary text-white shadow-xs'
-                                    : 'text-app-ink/70'
-                                }`}
-                                onClick={() => jumpToExercise(member.link.id)}
-                              >
-                                {member.exercise.name}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                        <div className="divide-y divide-app-ink/10">
-                          {renderPanel(first.entry, first.index, {
-                            partner: second.entry,
-                            inSupersetGroup: true,
-                          })}
-                          {renderPanel(second.entry, second.index, {
-                            partner: first.entry,
-                            inSupersetGroup: true,
-                          })}
-                        </div>
-                      </div>
-                    ),
-                  };
-
-                  return renderers[block.kind](block as never);
-                })}
-              </div>
+                    stageRecord(date, (draft) => {
+                      firstLinkId = applyTemplateToDate(
+                        draft,
+                        templateId,
+                        date,
+                      );
+                    });
+                    if (firstLinkId) {
+                      setActiveLinkId(firstLinkId);
+                    }
+                  }}
+                />
+              ) : null}
+              <RecordExerciseList
+                containerRef={exerciseFlip.containerRef}
+                displayBlocks={displayBlocks}
+                entries={entries}
+                workout={workout}
+                supersetPairs={supersetPairs}
+                currentLinkId={currentLinkId ?? undefined}
+                editing={editing}
+                update={update}
+                onActivateLink={activateLink}
+                onBeforeReorder={exerciseFlip.capture}
+                onJumpToExercise={jumpToExercise}
+              />
               {hasExercises && (
                 <Button
                   rounded
@@ -764,99 +503,34 @@ export default function Record({
                 </Button>
               )}
               {workout && (
-                <div className="mt-5 border-t border-app-ink/8 pt-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Button
-                      rounded
-                      large
-                      inline
-                      clear
-                      className="px-0! text-sm!"
-                      colors={{ textIos: 'text-app-action' }}
-                      onClick={() => setMoving(true)}
-                    >
-                      記録日を変更
-                    </Button>
-                    {hasExercises && (
-                      <Button
-                        rounded
-                        large
-                        inline
-                        clear
-                        className="px-0! text-sm!"
-                        colors={{ textIos: 'text-app-action' }}
-                        onClick={() => {
-                          setTemplateFeedback('');
-                          setSavingTemplate(true);
-                        }}
-                      >
-                        テンプレートとして保存
-                      </Button>
-                    )}
-                  </div>
-                  <details className="day-notes text-sm text-app-ink/60 [&_textarea]:mb-3">
-                    <summary className="flex min-h-11 list-none items-center justify-between gap-2 font-medium [&::-webkit-details-marker]:hidden">
-                      <span className="min-w-0">
-                        この日のメモ・記録の削除
-                        {workout.notes.trim() && (
-                          <span className="mt-1 block text-sm leading-relaxed font-normal whitespace-pre-wrap text-app-ink/75 [overflow-wrap:anywhere]">
-                            {workout.notes}
-                          </span>
-                        )}
-                      </span>
-                      <svg
-                        viewBox="0 0 12 12"
-                        aria-hidden="true"
-                        className="disclosure-chevron size-3.5 shrink-0 text-app-ink/45"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.75"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <path d="M3 4.5 6 7.5 9 4.5" />
-                      </svg>
-                    </summary>
-                    <label>
-                      この日のメモ
-                      <textarea
-                        value={workout.notes}
-                        onChange={(e) =>
-                          changeWorkoutNotes(date, workout.id, e.target.value)
-                        }
-                      />
-                    </label>
-                    <Button
-                      rounded
-                      large
-                      inline
-                      clear
-                      className="danger-text text-red-600! dark:text-red-300!"
-                      onClick={() => {
-                        if (confirm('この日のすべての記録を削除しますか？')) {
-                          update((d) => {
-                            const ids = new Set(
-                              entries.map(({ link }) => link.id),
-                            );
+                <RecordDayFooter
+                  workout={workout}
+                  hasExercises={hasExercises}
+                  onMoveWorkout={() => setMoving(true)}
+                  onSaveTemplate={() => {
+                    setTemplateFeedback('');
+                    setSavingTemplate(true);
+                  }}
+                  onChangeNotes={(notes) =>
+                    changeWorkoutNotes(date, workout.id, notes)
+                  }
+                  onDeleteWorkout={() => {
+                    update((draft) => {
+                      const ids = new Set(entries.map(({ link }) => link.id));
 
-                            d.sets = d.sets.filter(
-                              (x) => !ids.has(x.workout_exercise_id),
-                            );
-                            d.workout_exercises = d.workout_exercises.filter(
-                              (x) => !ids.has(x.id),
-                            );
-                            d.workouts = d.workouts.filter(
-                              (x) => x.id !== workout.id,
-                            );
-                            clearSessionSupersets(d.settings, workout.id);
-                          });
-                        }
-                      }}
-                    >
-                      この日の記録を削除
-                    </Button>
-                  </details>
-                </div>
+                      draft.sets = draft.sets.filter(
+                        (row) => !ids.has(row.workout_exercise_id),
+                      );
+                      draft.workout_exercises = draft.workout_exercises.filter(
+                        (row) => !ids.has(row.id),
+                      );
+                      draft.workouts = draft.workouts.filter(
+                        (row) => row.id !== workout.id,
+                      );
+                      clearSessionSupersets(draft.settings, workout.id);
+                    });
+                  }}
+                />
               )}
             </>
           )}

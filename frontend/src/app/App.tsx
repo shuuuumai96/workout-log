@@ -1,9 +1,4 @@
 import { useAtomValue, useSetAtom } from 'jotai';
-import { Button } from 'konsta/react';
-import { AppHeader } from './AppHeader';
-import { DraftNotice } from './DraftNotice';
-import { JournalFeedback } from './JournalFeedback';
-import { clearRecordPreviewAtom, journalReadyAtom } from '../journal';
 import {
   lazy,
   Suspense,
@@ -24,6 +19,16 @@ import { Record } from '../features/record';
 import { Settings } from '../features/settings';
 import { loadTemplateLibrary, MenuBoard } from '../features/templates';
 import { RestTimer } from '../features/timer';
+import { clearRecordPreviewAtom, journalReadyAtom } from '../journal';
+import { AppHeader } from './AppHeader';
+import { DraftNotice } from './DraftNotice';
+import { JournalFeedback } from './JournalFeedback';
+import {
+  parseRouteLocation,
+  RECORD_ROUTE_PATHS,
+  ROUTE_PATHS,
+} from './routeParams';
+import { ROUTE_FALLBACK, SettingsSubPage } from './SettingsSubPage';
 import { usePageMotion } from './usePageMotion';
 
 const ExerciseLibrary = lazy(loadExerciseLibrary);
@@ -39,22 +44,15 @@ const renderRestTimer = (props: {
   autoStartTrigger?: { id: number; seconds: number } | null;
 }) => <RestTimer {...props} />;
 
-const RECORD_PATHS = new Set(['/record', '/record/exercises']);
-const ROUTE_FALLBACK = (
-  <p className="loading-message py-8 text-center text-app-ink/55" role="status">
-    画面を読み込んでいます…
-  </p>
-);
-
 export default function App() {
   const ready = useAtomValue(journalReadyAtom);
   const clearPreview = useSetAtom(clearRecordPreviewAtom);
   const [rememberedDate, setDate] = useState(localDate);
   const location = useLocation();
   const { pathname } = location;
-  const settingsVisible = pathname === '/settings';
+  const settingsVisible = pathname === ROUTE_PATHS.settings;
   const waitingForJournal = !ready && !settingsVisible;
-  const recordVisible = pathname === '/record';
+  const recordVisible = pathname === ROUTE_PATHS.record;
   const [recordOpened, setRecordOpened] = useState(recordVisible);
 
   if (recordVisible && !recordOpened) {
@@ -64,31 +62,13 @@ export default function App() {
   const pageContent = usePageMotion(pathname);
   const scrollArea = useRef<HTMLElement>(null);
   const navigate = useNavigate();
-  const searchParams = new URLSearchParams(location.search);
-  const dateParameter = searchParams.get('date');
-  const historyInitialView =
-    searchParams.get('tab') === 'analysis' ? 'analysis' : 'history';
-  const historyMetricParam = searchParams.get('metric');
-  const historyInitialMetric =
-    historyMetricParam === 'sets' ||
-    historyMetricParam === 'volume' ||
-    historyMetricParam === 'days' ||
-    historyMetricParam === 'cardio'
-      ? historyMetricParam
-      : 'sets';
-  const parsedDate =
-    dateParameter && /^\d{4}-\d{2}-\d{2}$/.test(dateParameter)
-      ? new Date(`${dateParameter}T12:00:00Z`)
-      : null;
-  const date =
-    parsedDate &&
-    Number.isFinite(parsedDate.getTime()) &&
-    parsedDate.toISOString().slice(0, 10) === dateParameter
-      ? dateParameter!
-      : rememberedDate;
+  const { date, historyView, historyMetric } = parseRouteLocation(
+    location.search,
+    rememberedDate,
+  );
 
   useEffect(() => {
-    if (!RECORD_PATHS.has(pathname)) {
+    if (!RECORD_ROUTE_PATHS.has(pathname)) {
       clearPreview();
     }
   }, [pathname, clearPreview]);
@@ -106,13 +86,15 @@ export default function App() {
 
   function openSelection(value: string) {
     setDate(value);
-    navigate(`/record/exercises?date=${value}`);
+    navigate(`${ROUTE_PATHS.recordExercises}?date=${value}`);
   }
 
   function selectDate(value: string) {
     setDate(value);
-    navigate(`/record?date=${value}`);
+    navigate(`${ROUTE_PATHS.record}?date=${value}`);
   }
+
+  const backToSettings = () => navigate(ROUTE_PATHS.settings);
 
   return (
     <>
@@ -129,8 +111,8 @@ export default function App() {
           <DraftNotice />
           {settingsVisible && (
             <Settings
-              onManage={() => navigate('/exercises')}
-              onManageTemplates={() => navigate('/templates')}
+              onManage={() => navigate(ROUTE_PATHS.exercises)}
+              onManageTemplates={() => navigate(ROUTE_PATHS.templates)}
             />
           )}
           {waitingForJournal && (
@@ -140,12 +122,14 @@ export default function App() {
           )}
           {ready && (
             <>
-              {pathname === '/' && (
+              {pathname === ROUTE_PATHS.home && (
                 <Home
                   onSelectDate={selectDate}
                   onStartRecord={openSelection}
                   onOpenAnalytics={(metric) =>
-                    navigate(`/history?tab=analysis&metric=${metric}`)
+                    navigate(
+                      `${ROUTE_PATHS.history}?tab=analysis&metric=${metric}`,
+                    )
                   }
                   renderMenuBoard={(today) => (
                     <MenuBoard
@@ -153,10 +137,10 @@ export default function App() {
                       onApplied={(appliedDate, firstLinkId) => {
                         setDate(appliedDate);
                         navigate(
-                          `/record?date=${appliedDate}#exercise-${firstLinkId}`,
+                          `${ROUTE_PATHS.record}?date=${appliedDate}#exercise-${firstLinkId}`,
                         );
                       }}
-                      onManageTemplates={() => navigate('/templates')}
+                      onManageTemplates={() => navigate(ROUTE_PATHS.templates)}
                     />
                   )}
                 />
@@ -168,7 +152,9 @@ export default function App() {
                     visible={recordVisible}
                     onDateChange={(value) => {
                       setDate(value);
-                      navigate(`/record?date=${value}`, { replace: true });
+                      navigate(`${ROUTE_PATHS.record}?date=${value}`, {
+                        replace: true,
+                      });
                     }}
                     onPickExercise={() => openSelection(date)}
                     renderTimer={renderRestTimer}
@@ -186,65 +172,43 @@ export default function App() {
                         }
                         onManageTemplates={() => {
                           onClose();
-                          navigate('/templates');
+                          navigate(ROUTE_PATHS.templates);
                         }}
                       />
                     )}
                   />
                 </div>
               )}
-              {pathname === '/record/exercises' && (
+              {pathname === ROUTE_PATHS.recordExercises && (
                 <Suspense fallback={ROUTE_FALLBACK}>
                   <ExerciseSelection
                     date={date}
                     onBack={() => selectDate(date)}
                     onSelected={(linkId) => {
                       setDate(date);
-                      navigate(`/record?date=${date}#exercise-${linkId}`);
+                      navigate(
+                        `${ROUTE_PATHS.record}?date=${date}#exercise-${linkId}`,
+                      );
                     }}
                   />
                 </Suspense>
               )}
-              {pathname === '/history' && (
+              {pathname === ROUTE_PATHS.history && (
                 <History
                   onSelectDate={selectDate}
-                  initialView={historyInitialView}
-                  initialMetric={historyInitialMetric}
+                  initialView={historyView}
+                  initialMetric={historyMetric}
                 />
               )}
-              {pathname === '/exercises' && (
-                <>
-                  <Button
-                    rounded
-                    large
-                    inline
-                    clear
-                    className="back-link mb-3"
-                    onClick={() => navigate('/settings')}
-                  >
-                    ‹ 設定に戻る
-                  </Button>
-                  <Suspense fallback={ROUTE_FALLBACK}>
-                    <ExerciseLibrary />
-                  </Suspense>
-                </>
+              {pathname === ROUTE_PATHS.exercises && (
+                <SettingsSubPage onBack={backToSettings}>
+                  <ExerciseLibrary />
+                </SettingsSubPage>
               )}
-              {pathname === '/templates' && (
-                <>
-                  <Button
-                    rounded
-                    large
-                    inline
-                    clear
-                    className="back-link mb-3"
-                    onClick={() => navigate('/settings')}
-                  >
-                    ‹ 設定に戻る
-                  </Button>
-                  <Suspense fallback={ROUTE_FALLBACK}>
-                    <TemplateLibrary />
-                  </Suspense>
-                </>
+              {pathname === ROUTE_PATHS.templates && (
+                <SettingsSubPage onBack={backToSettings}>
+                  <TemplateLibrary />
+                </SettingsSubPage>
               )}
             </>
           )}

@@ -4,6 +4,7 @@ import {
   logClassifiedError,
   logRecoverable,
 } from '../lib/logger';
+import { isNonNegativeInt, isRecord, scheduleIdleTask } from './viewResource';
 
 export const BOOTSTRAP_CACHE_KEY = 'workout-log-bootstrap:v2';
 const IDLE_WRITE_TIMEOUT_MS = 1000;
@@ -15,41 +16,10 @@ export type BootstrapCache = {
   flush?(): void;
 };
 
-type IdleScheduler = {
-  schedule(callback: () => void): number;
-  cancel(handle: number): void;
-};
-
-const IDLE_SCHEDULER: IdleScheduler =
-  typeof requestIdleCallback === 'function' &&
-  typeof cancelIdleCallback === 'function'
-    ? {
-        schedule: (callback) =>
-          requestIdleCallback(callback, { timeout: IDLE_WRITE_TIMEOUT_MS }),
-        cancel: (handle) => cancelIdleCallback(handle),
-      }
-    : {
-        schedule: (callback) =>
-          globalThis.setTimeout(
-            callback,
-            FALLBACK_DEFER_DELAY_MS,
-          ) as unknown as number,
-        cancel: (handle) =>
-          globalThis.clearTimeout(
-            handle as unknown as ReturnType<typeof setTimeout>,
-          ),
-      };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
 function isBootstrapData(value: unknown): value is BootstrapData {
   return (
     isRecord(value) &&
-    typeof value.revision === 'number' &&
-    Number.isInteger(value.revision) &&
-    value.revision >= 0 &&
+    isNonNegativeInt(value.revision) &&
     Array.isArray(value.exercises) &&
     Array.isArray(value.workout_templates) &&
     Array.isArray(value.template_exercises) &&
@@ -171,13 +141,11 @@ export function createDeferredBootstrapCache(
   base: BootstrapCache,
 ): BootstrapCache {
   let pending: BootstrapData | undefined;
-  let scheduled: number | undefined;
+  let cancelScheduled: (() => void) | undefined;
 
   function flush() {
-    if (scheduled !== undefined) {
-      IDLE_SCHEDULER.cancel(scheduled);
-      scheduled = undefined;
-    }
+    cancelScheduled?.();
+    cancelScheduled = undefined;
 
     if (!pending) {
       return;
@@ -193,11 +161,12 @@ export function createDeferredBootstrapCache(
     read: () => pending ?? base.read(),
     write(bootstrap) {
       pending = bootstrap;
-      if (scheduled !== undefined) {
-        IDLE_SCHEDULER.cancel(scheduled);
-      }
-
-      scheduled = IDLE_SCHEDULER.schedule(flush);
+      cancelScheduled?.();
+      cancelScheduled = scheduleIdleTask(
+        flush,
+        IDLE_WRITE_TIMEOUT_MS,
+        FALLBACK_DEFER_DELAY_MS,
+      );
     },
     flush,
   };

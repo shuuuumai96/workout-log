@@ -3,17 +3,19 @@ import { useEffect } from 'react';
 import { localDate } from '../../../shared/domain';
 import { isExpectedRequestError, logClassifiedError } from '../lib/logger';
 import {
-  ensureRecordDayAtom,
+  loadJournalAtom,
+  retryJournalAtom,
+  saveJournalAtom,
+} from './journalAtoms';
+import {
   flushSnapshotCache,
   journalAutosaveAtom,
   journalDirtyAtom,
   journalReadyAtom,
   journalRevisionAtom,
   journalStatusAtom,
-  loadJournalAtom,
-  retryJournalAtom,
-  saveJournalAtom,
-} from './journalAtoms';
+} from './journalCoreAtoms';
+import { ensureRecordDayAtom } from './recordDayAtoms';
 import {
   loadHistoryPageCached,
   loadHomeOverviewCached,

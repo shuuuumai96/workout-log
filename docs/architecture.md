@@ -41,9 +41,9 @@ tests/
 - フロントエンドとバックエンドは `shared/` のスキーマと業務計算を使う。`shared/` から画面やバックエンドへ依存させない。
 - フロントエンドは `main.tsx` → `app/`（`app/Root.tsx` 経由で起動）→ `features/`（各 `features/<name>/index.ts` 経由のみ）→ `components/`（`lib/`・`shared/`・状態/ルーター非依存）・`journal/`（`journal/index.ts` 経由のみ）・`lib/`（トランスポート内部は `lib/api.ts` 経由のみ、Jotai/UI非依存）の一方向に保ち、`features/<name>/` 間の横方向依存を禁止する。
 - バックエンドは `server.ts` / `openapi.ts` → `app.ts` → `routes/`（`routes/index.ts` 経由のみ）・`services/`（`services/index.ts` 経由のみ）→ `db/`（`app.ts` で構成し `domain/repositories.ts` のポート経由で注入）・`domain/`・`errors.ts` の一方向に厳格に分離する。`entry` や `routes/` から `db/`・`domain/` への直接依存、および `services/`・`db/`・`domain/`・`errors.ts` から HTTP/Fastify/TypeBox/`shared/httpStatus.ts` への依存を禁止し、フロントエンド・バックエンド双方の全制約を `.dependency-cruiser.mjs` で機械検証する。
-- 記録画面は `Record` が日別の操作、`ExercisePanel` が種目、`SetRow` がセット行、`NumberInput` が入力途中の文字列を担当する。
-- アプリのJotai `Provider` に、記録データ、保存状態、入力プレビュー、表示テーマを保持する。ヘッダーは保存状態を、各画面は必要な記録データを購読する。入力途中の文字列やフォーカスは各コンポーネントで管理する。
-- `useSetEditor` はセット編集の操作を扱う。`recordPreviewAtoms.ts` は空フォームと保存対象の入力を区別する。`journalAtoms.ts` は記録と保存状態の更新、`journalPersistence.ts` はAPIとの読み書き、`JournalLifecycle` は自動保存の予約とページ離脱の監視を担当する。
+- 記録画面は `Record` が日別の構成、`RecordExerciseList`・`RecordEmptyState`・`RecordDayFooter` が領域別の描画、`ExercisePanel` が種目、`SetRow` がセット行、`NumberInput` が入力途中の文字列を担当する。
+- アプリのJotai `Provider` に、記録データ、保存状態、入力プレビュー、表示テーマを保持する。ヘッダーは保存状態を、各画面は細粒度セレクタ（`exercisesAtom` 等）で必要なデータだけを購読する。入力途中の文字列やフォーカスは各コンポーネントで管理する。
+- `useSetEditor` はセット編集の操作を扱う。`recordPreviewAtoms.ts` は空フォームと保存対象の入力を区別する。`journal/` 内は `journalCoreAtoms.ts`（基底/派生Atom）・`snapshotSlices.ts`（スライス合成）・`draftWriteQueue.ts`（下書き遅延保存）・`recordDayAtoms.ts`（日別取得とLRU管理）・`journalAtoms.ts`（保存と競合解決）・`viewResource.ts` / `viewCache.ts` / `useCachedResource.ts`（読み取りビューキャッシュと共通取得フック）・`journalPersistence.ts`（API読み書き）・`JournalLifecycle.tsx`（自動保存予約と離脱監視）へ責務別に分離し、`journal/index.ts` のみを公開する。
 - 種目別の完了条件は `shared/exerciseRules.ts`、セットの数値制約は `shared/setFields.ts` に置く。API・記録フォームは共通の定義を参照し、画面の列名と表示形式は各機能が持つ。
 - SQLiteの正規化テーブル定義は `backend/db/schema.ts`（Drizzle ORM）、マテリアライズド集計は `backend/db/linkMetrics.ts`、読み取りは `viewQueries.ts` / `historyQueries.ts` / `analyticsQueries.ts`、書き込みは `patchMutation.ts` / `backupStore.ts` / `resourceStore.ts` へ責務別に分離し、外部には `backend/db/store.ts` のみを公開する。
 - `RecordControls` が日付と表示単位の操作を、`RestTimer` がタイマーの表示を担当する。`App` が `Record` へ `RestTimer` を注入して組み立て、計時と通知は `RestTimer` 内の `useRestTimer` で管理する。記録画面は初めて開いたときにマウントし、その後は画面を切り替えてもタイマーが続くように隠して保持する。

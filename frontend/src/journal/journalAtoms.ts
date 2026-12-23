@@ -1,23 +1,20 @@
 import { atom } from 'jotai/vanilla';
 import { localDate } from '../../../shared/domain';
+import { HTTP_STATUS } from '../../../shared/httpStatus';
 import {
   applyJournalChanges,
   hasJournalChanges,
   journalChanges,
   type JournalPatch,
 } from '../../../shared/journalChanges';
+import { markChangedExerciseSets } from '../../../shared/recordContent';
 import type {
   AppState,
-  BootstrapData,
-  ExercisePreviousData,
   RecordCollection,
-  RecordDayData,
   SetData,
 } from '../../../shared/schemas';
-import { markChangedExerciseSets } from '../../../shared/recordContent';
 import { cloneState, draftState, emptyState } from '../../../shared/state';
 import { reconcileReapply } from '../../../shared/workoutMerge';
-import { HTTP_STATUS } from '../../../shared/httpStatus';
 import { ApiError } from '../lib/api';
 import { stamp } from '../lib/identity';
 import {
@@ -27,465 +24,42 @@ import {
   logRecoverable,
 } from '../lib/logger';
 import {
-  createDeferredBootstrapCache,
-  localStorageBootstrapCache,
-} from './bootstrapCache';
-import {
-  clearDraft,
   collectChangesScope,
   DRAFT_PREFIX,
-  keepDraft,
   parseDraft,
   resumeDraft,
   type StoredDraft,
 } from './draftStorage';
 import {
+  bootstrapCache,
+  currentData,
+  dayContextsAtom,
+  dayLoadErrorsBaseAtom,
+  draftWriteQueue,
+  errorMessage,
+  journalAtom,
+  journalDataAtom,
+  loadedDaysAtom,
+  loadingAtom,
+  type Edit,
+  type Journal,
+} from './journalCoreAtoms';
+import {
   fetchBootstrap,
-  fetchExerciseContext,
-  fetchRecordDay,
   inspectMutationScope,
   saveMutationBatch,
 } from './journalPersistence';
-import {
-  clearViewCaches,
-  consumePreloadedRecordDay,
-  flushRecordDayCache,
-  getCachedRecordDay,
-  writeCachedRecordDay,
-} from './viewCache';
 import { findRow, replaceRow, withRowEdit } from './setEdits';
-import type { JournalStatus } from './status';
+import {
+  extractBootstrap,
+  extractRecordDaySlice,
+  mergeServerScope,
+  type WorkingSnapshot,
+} from './snapshotSlices';
 import type { UpdateJournal } from './types';
-
-const MAX_CACHED_DAYS = 30;
-const DRAFT_WRITE_DEBOUNCE_MS = 250;
-
-type WorkingSnapshot = {
-  data: AppState;
-  revision: number;
-};
-
-type Edit = {
-  mutationId: string;
-  data: AppState;
-  changes: JournalPatch;
-};
-
-type ConflictReview = {
-  latest: AppState;
-  revision: number;
-  proposed: AppState;
-};
-
-type Failure = 'loadFailed' | 'saveFailed' | 'offline' | 'conflict';
-
-type Journal = {
-  saved?: WorkingSnapshot;
-  edit?: Edit;
-  sending?: Edit;
-  draft?: StoredDraft;
-  failure?: Failure;
-  review?: ConflictReview;
-  error: string;
-};
-
-export type DayContext = {
-  revision: number;
-  previous: Map<string, ExercisePreviousData>;
-  lastUsed: Record<string, string>;
-};
-
-const EMPTY_DATA = emptyState();
-const message = (error: unknown) =>
-  error instanceof Error ? error.message : '処理に失敗しました';
-
-const bootstrapCache = createDeferredBootstrapCache(localStorageBootstrapCache);
-
-type PendingDraftTask = {
-  key: string;
-  changes: JournalPatch;
-  mutationId: string;
-  sent?: { changes: JournalPatch; mutationId: string };
-};
-
-let pendingDraftTask: PendingDraftTask | undefined;
-let draftWriteHandle: ReturnType<typeof setTimeout> | undefined;
-let lastWrittenDraft: StoredDraft | undefined;
-
-function cancelPendingDraftWrite() {
-  if (draftWriteHandle !== undefined) {
-    clearTimeout(draftWriteHandle);
-    draftWriteHandle = undefined;
-  }
-
-  pendingDraftTask = undefined;
-}
-
-function flushPendingDraftWrite(): StoredDraft | undefined {
-  if (draftWriteHandle !== undefined) {
-    clearTimeout(draftWriteHandle);
-    draftWriteHandle = undefined;
-  }
-
-  if (!pendingDraftTask) {
-    return lastWrittenDraft;
-  }
-
-  const task = pendingDraftTask;
-
-  pendingDraftTask = undefined;
-  const written = keepDraft(
-    task.changes,
-    task.mutationId,
-    { key: task.key, text: lastWrittenDraft?.text ?? '' },
-    task.sent,
-  );
-
-  lastWrittenDraft = written;
-
-  return written;
-}
-
-function scheduleDraftWrite(task: PendingDraftTask) {
-  pendingDraftTask = task;
-  if (draftWriteHandle !== undefined) {
-    clearTimeout(draftWriteHandle);
-  }
-
-  draftWriteHandle = setTimeout(() => {
-    draftWriteHandle = undefined;
-    try {
-      flushPendingDraftWrite();
-    } catch (error) {
-      logClassifiedError(
-        '下書きの遅延保存に失敗しました',
-        error,
-        isStorageConstraintError,
-      );
-    }
-  }, DRAFT_WRITE_DEBOUNCE_MS);
-}
-
-function bootstrapToWorkingSnapshot(
-  bootstrap: BootstrapData | undefined,
-): WorkingSnapshot | undefined {
-  if (!bootstrap) {
-    return undefined;
-  }
-
-  return {
-    revision: bootstrap.revision,
-    data: {
-      ...emptyState(),
-      exercises: bootstrap.exercises,
-      workout_templates: bootstrap.workout_templates,
-      template_exercises: bootstrap.template_exercises,
-      settings: bootstrap.settings,
-    },
-  };
-}
-
-function extractBootstrap(snapshot: WorkingSnapshot): BootstrapData {
-  return {
-    revision: snapshot.revision,
-    exercises: snapshot.data.exercises,
-    workout_templates: snapshot.data.workout_templates,
-    template_exercises: snapshot.data.template_exercises,
-    settings: snapshot.data.settings,
-  };
-}
-
-function extractRecordDaySlice(
-  snapshot: WorkingSnapshot,
-  date: string,
-  context: DayContext,
-): RecordDayData {
-  const workout =
-    snapshot.data.workouts.find((row) => row.local_date === date) ?? null;
-  const links = workout
-    ? snapshot.data.workout_exercises.filter(
-        (link) => link.session_id === workout.id,
-      )
-    : [];
-  const linkIds = new Set(links.map((link) => link.id));
-  const sets = snapshot.data.sets.filter((set) =>
-    linkIds.has(set.workout_exercise_id),
-  );
-
-  return {
-    revision: snapshot.revision,
-    date,
-    workout,
-    workout_exercises: links,
-    sets,
-    previous: [...context.previous.values()],
-    lastUsed: context.lastUsed,
-  };
-}
-
-export function flushSnapshotCache() {
-  try {
-    flushPendingDraftWrite();
-  } catch (error) {
-    logClassifiedError(
-      '離脱時の下書きフラッシュに失敗しました',
-      error,
-      isStorageConstraintError,
-    );
-  }
-
-  flushRecordDayCache();
-  bootstrapCache.flush?.();
-}
-
-function hydrateInitialRecordState() {
-  const saved = bootstrapToWorkingSnapshot(bootstrapCache.read());
-
-  if (!saved) {
-    return {
-      saved: undefined,
-      loadedDays: new Map<string, number>(),
-      dayContexts: new Map<string, DayContext>(),
-    };
-  }
-
-  const today = localDate();
-  const cachedToday = getCachedRecordDay(today);
-
-  if (!cachedToday) {
-    return {
-      saved,
-      loadedDays: new Map<string, number>(),
-      dayContexts: new Map<string, DayContext>(),
-    };
-  }
-
-  return {
-    saved: {
-      revision: saved.revision,
-      data: mergeDaySlice(saved.data, today, cachedToday),
-    },
-    loadedDays: new Map<string, number>([[today, cachedToday.revision]]),
-    dayContexts: new Map<string, DayContext>([
-      [
-        today,
-        {
-          revision: cachedToday.revision,
-          previous: new Map(
-            cachedToday.previous.map((item) => [item.exercise_id, item]),
-          ),
-          lastUsed: cachedToday.lastUsed,
-        },
-      ],
-    ]),
-  };
-}
-
-const initialRecordState = hydrateInitialRecordState();
-
-const journalAtom = atom<Journal>({
-  saved: initialRecordState.saved,
-  error: '',
-});
-const loadingAtom = atom(false);
-const loadedDaysAtom = atom<Map<string, number>>(initialRecordState.loadedDays);
-const loadingDaysAtom = atom<Set<string>>(new Set<string>());
-const dayLoadErrorsBaseAtom = atom<Map<string, string>>(new Map());
-
-export const dayContextsAtom = atom<Map<string, DayContext>>(
-  initialRecordState.dayContexts,
-);
-
-const inflightDayRequests = new Map<
-  string,
-  Promise<RecordDayData | undefined>
->();
-const inflightExerciseContexts = new Set<string>();
-
-function currentData({ edit, saved }: Journal) {
-  return edit?.data ?? saved?.data ?? EMPTY_DATA;
-}
-
-export const journalDataAtom = atom((get) => currentData(get(journalAtom)));
-
-export const journalReadyAtom = atom((get) => Boolean(get(journalAtom).saved));
-
-export const journalDirtyAtom = atom((get) => Boolean(get(journalAtom).edit));
-
-export const journalRevisionAtom = atom(
-  (get) => get(journalAtom).saved?.revision ?? 0,
-);
-
-export const journalErrorAtom = atom((get) => get(journalAtom).error);
-
-export const journalReviewAtom = atom((get) => get(journalAtom).review);
-
-export const loadedRecordDaysAtom = atom((get) => get(loadedDaysAtom));
-
-export const loadingRecordDaysAtom = atom((get) => get(loadingDaysAtom));
-
-export const dayLoadErrorsAtom = atom((get) => get(dayLoadErrorsBaseAtom));
-
-export const journalStatusAtom = atom((get): JournalStatus => {
-  const { saved, edit, sending, failure } = get(journalAtom);
-
-  if (failure) {
-    return failure;
-  }
-
-  if (sending) {
-    return 'saving';
-  }
-
-  if (edit) {
-    return 'pending';
-  }
-
-  return saved ? 'saved' : 'loading';
-});
-
-export const journalAutosaveAtom = atom((get) => {
-  const { edit, sending, failure } = get(journalAtom);
-
-  return sending || failure ? undefined : edit;
-});
-
-function mergeDaySlice(
-  current: AppState,
-  date: string,
-  day: Pick<RecordDayData, 'workout' | 'workout_exercises' | 'sets'>,
-  keepDates?: ReadonlySet<string>,
-): AppState {
-  const removedSessionIds = new Set(
-    current.workouts
-      .filter(
-        (row) =>
-          row.local_date === date ||
-          (keepDates !== undefined && !keepDates.has(row.local_date)),
-      )
-      .map((row) => row.id),
-  );
-
-  if (day.workout) {
-    removedSessionIds.add(day.workout.id);
-  }
-
-  const removedLinkIds = new Set(
-    current.workout_exercises
-      .filter((link) => removedSessionIds.has(link.session_id))
-      .map((link) => link.id),
-  );
-
-  for (const link of day.workout_exercises) {
-    removedLinkIds.add(link.id);
-  }
-
-  const removedSetIds = new Set(day.sets.map((set) => set.id));
-
-  if (
-    removedSessionIds.size === 0 &&
-    removedLinkIds.size === 0 &&
-    removedSetIds.size === 0 &&
-    !day.workout &&
-    day.workout_exercises.length === 0 &&
-    day.sets.length === 0
-  ) {
-    return current;
-  }
-
-  return {
-    ...current,
-    workouts: [
-      ...current.workouts.filter((row) => !removedSessionIds.has(row.id)),
-      ...(day.workout ? [day.workout] : []),
-    ],
-    workout_exercises: [
-      ...current.workout_exercises.filter(
-        (link) =>
-          !removedSessionIds.has(link.session_id) &&
-          !removedLinkIds.has(link.id),
-      ),
-      ...day.workout_exercises,
-    ],
-    sets: [
-      ...current.sets.filter(
-        (set) =>
-          !removedLinkIds.has(set.workout_exercise_id) &&
-          !removedSetIds.has(set.id),
-      ),
-      ...day.sets,
-    ],
-  };
-}
-
-function mergeServerScope(
-  base: AppState,
-  scopeDates: readonly string[],
-  serverSlice: AppState,
-): AppState {
-  const targetDates = new Set(scopeDates);
-  const serverWorkoutIds = new Set(serverSlice.workouts.map((r) => r.id));
-  const dropWorkoutIds = new Set(
-    base.workouts
-      .filter(
-        (r) => targetDates.has(r.local_date) || serverWorkoutIds.has(r.id),
-      )
-      .map((r) => r.id),
-  );
-  const serverLinkIds = new Set(serverSlice.workout_exercises.map((r) => r.id));
-  const dropLinkIds = new Set(
-    base.workout_exercises
-      .filter(
-        (r) => dropWorkoutIds.has(r.session_id) || serverLinkIds.has(r.id),
-      )
-      .map((r) => r.id),
-  );
-  const serverSetIds = new Set(serverSlice.sets.map((r) => r.id));
-  const serverExIds = new Set(serverSlice.exercises.map((r) => r.id));
-  const serverTemplateIds = new Set(
-    serverSlice.workout_templates.map((r) => r.id),
-  );
-  const serverTemplateExIds = new Set(
-    serverSlice.template_exercises.map((r) => r.id),
-  );
-
-  return {
-    exercises: [
-      ...base.exercises.filter((r) => !serverExIds.has(r.id)),
-      ...serverSlice.exercises,
-    ],
-    workouts: [
-      ...base.workouts.filter((r) => !dropWorkoutIds.has(r.id)),
-      ...serverSlice.workouts,
-    ],
-    workout_exercises: [
-      ...base.workout_exercises.filter((r) => !dropLinkIds.has(r.id)),
-      ...serverSlice.workout_exercises,
-    ],
-    sets: [
-      ...base.sets.filter(
-        (r) =>
-          !dropLinkIds.has(r.workout_exercise_id) && !serverSetIds.has(r.id),
-      ),
-      ...serverSlice.sets,
-    ],
-    workout_templates: [
-      ...base.workout_templates.filter((r) => !serverTemplateIds.has(r.id)),
-      ...serverSlice.workout_templates,
-    ],
-    template_exercises: [
-      ...base.template_exercises.filter((r) => !serverTemplateExIds.has(r.id)),
-      ...serverSlice.template_exercises,
-    ],
-    settings: {
-      ...base.settings,
-      ...serverSlice.settings,
-    },
-  };
-}
+import { clearViewCaches, writeCachedRecordDay } from './viewCache';
 
 function finishEdit(state: Journal, restored?: StoredDraft): Journal {
-  cancelPendingDraftWrite();
   const clean = {
     ...state,
     edit: undefined,
@@ -495,10 +69,7 @@ function finishEdit(state: Journal, restored?: StoredDraft): Journal {
   };
 
   try {
-    clearDraft(restored);
-    clearDraft(lastWrittenDraft);
-    clearDraft(state.draft);
-    lastWrittenDraft = undefined;
+    draftWriteQueue.clear(state.draft, restored);
 
     return { ...clean, draft: undefined };
   } catch (error) {
@@ -545,12 +116,12 @@ function queueEdit(
     : undefined;
 
   if (restored || conflict) {
-    // 下書き復元や競合時は即時にlocalStorageへ確定させる
-    cancelPendingDraftWrite();
     try {
-      next.draft = keepDraft(edit.changes, mutationId, state.draft, sent);
-      lastWrittenDraft = next.draft;
-      clearDraft(restored);
+      next.draft = draftWriteQueue.writeImmediately(
+        { changes: edit.changes, mutationId, sent },
+        state.draft,
+        restored,
+      );
     } catch (error) {
       logClassifiedError(
         '端末への下書き保存に失敗しました',
@@ -561,16 +132,49 @@ function queueEdit(
         '端末に下書きを保存できません。保存が終わるまでページを閉じないでください。';
     }
   } else {
-    // 連続入力中の毎キー同期I/Oを避けるためデバウンス書き込みし、離脱・失敗時に即時フラッシュする
     const key =
       state.draft?.key ??
       `${DRAFT_PREFIX}${new Date().toISOString()}:${crypto.randomUUID()}`;
 
     next.draft = state.draft ?? { key, text: '' };
-    scheduleDraftWrite({ key, changes: edit.changes, mutationId, sent });
+    draftWriteQueue.schedule({ key, changes: edit.changes, mutationId, sent });
   }
 
   return next;
+}
+
+function replaceExistingRow<K extends RecordCollection>(
+  state: Journal,
+  collection: K,
+  value: AppState[K][number],
+) {
+  const previous = currentData(state);
+  const next = replaceRow(previous, collection, value);
+
+  if (!state.saved || !next) {
+    return undefined;
+  }
+
+  const changes = withRowEdit(
+    state.edit?.changes,
+    collection,
+    findRow(state.saved.data, collection, value.id),
+    value,
+  );
+  const nextMutationId =
+    state.sending && state.edit?.mutationId === state.sending.mutationId
+      ? crypto.randomUUID()
+      : state.edit?.mutationId;
+
+  return {
+    previous,
+    next,
+    journal: queueEdit(state, {
+      data: next,
+      changes,
+      mutationId: nextMutationId,
+    }),
+  };
 }
 
 export const clearJournalErrorAtom = atom(null, (_get, set) => {
@@ -592,7 +196,7 @@ export const loadJournalAtom = atom(
       : undefined;
     const result = await fetchBootstrap(
       forceReloadSlices ? undefined : cachedBootstrap,
-    ).catch(message);
+    ).catch(errorMessage);
 
     set(loadingAtom, false);
     const current = get(journalAtom);
@@ -649,209 +253,6 @@ export const loadJournalAtom = atom(
   },
 );
 
-export const ensureRecordDayAtom = atom(
-  null,
-  async (get, set, date: string) => {
-    const state = get(journalAtom);
-
-    if (!state.saved) {
-      return;
-    }
-
-    const loaded = get(loadedDaysAtom);
-    const currentRevision = state.saved.revision;
-
-    const cachedDayRevision = loaded.get(date);
-
-    if (cachedDayRevision === currentRevision) {
-      return;
-    }
-
-    let request = inflightDayRequests.get(date);
-
-    if (!request) {
-      set(loadingDaysAtom, (prev) => new Set([...prev, date]));
-      request = (
-        consumePreloadedRecordDay(date) ??
-        fetchRecordDay(date, cachedDayRevision)
-      ).finally(() => {
-        inflightDayRequests.delete(date);
-        set(loadingDaysAtom, (prev) => {
-          const next = new Set(prev);
-
-          next.delete(date);
-
-          return next;
-        });
-      });
-      inflightDayRequests.set(date, request);
-    }
-
-    let dayData: RecordDayData | undefined;
-
-    try {
-      dayData = await request;
-    } catch (error) {
-      logClassifiedError(
-        '日別記録の取得に失敗しました',
-        error,
-        isExpectedRequestError,
-      );
-      set(dayLoadErrorsBaseAtom, (prev) => {
-        const next = new Map(prev);
-
-        next.set(date, message(error));
-
-        return next;
-      });
-
-      return;
-    }
-
-    set(dayLoadErrorsBaseAtom, (prev) => {
-      if (!prev.has(date)) {
-        return prev;
-      }
-
-      const next = new Map(prev);
-
-      next.delete(date);
-
-      return next;
-    });
-
-    if (!dayData) {
-      set(loadedDaysAtom, (prev) => {
-        const next = new Map(prev);
-
-        next.set(date, currentRevision);
-
-        return next;
-      });
-
-      return;
-    }
-
-    if (date === localDate()) {
-      writeCachedRecordDay(dayData);
-    }
-
-    set(dayContextsAtom, (prev) => {
-      const next = new Map(prev);
-
-      next.set(date, {
-        revision: dayData.revision,
-        previous: new Map(
-          dayData.previous.map((item) => [item.exercise_id, item]),
-        ),
-        lastUsed: dayData.lastUsed,
-      });
-
-      return next;
-    });
-
-    const latest = get(journalAtom);
-
-    if (!latest.saved || latest.edit || latest.sending) {
-      return;
-    }
-
-    const nextLoaded = new Map(get(loadedDaysAtom));
-
-    nextLoaded.delete(date);
-    nextLoaded.set(date, dayData.revision);
-
-    while (nextLoaded.size > MAX_CACHED_DAYS) {
-      const oldest = nextLoaded.keys().next().value;
-
-      if (!oldest) {
-        break;
-      }
-
-      nextLoaded.delete(oldest);
-    }
-
-    const keepDates = new Set(nextLoaded.keys());
-
-    set(loadedDaysAtom, nextLoaded);
-    set(dayContextsAtom, (prev) => {
-      const next = new Map<string, DayContext>();
-
-      for (const [key, value] of prev) {
-        if (keepDates.has(key)) {
-          next.set(key, value);
-        }
-      }
-
-      return next;
-    });
-
-    set(journalAtom, {
-      ...latest,
-      saved: {
-        revision: Math.max(latest.saved.revision, dayData.revision),
-        data: mergeDaySlice(latest.saved.data, date, dayData, keepDates),
-      },
-    });
-  },
-);
-
-export const ensureExerciseContextAtom = atom(
-  null,
-  async (get, set, params: { date: string; exerciseId: string }) => {
-    const { date, exerciseId } = params;
-    const context = get(dayContextsAtom).get(date);
-
-    if (context?.previous.has(exerciseId)) {
-      return;
-    }
-
-    const inflightKey = `${date}:${exerciseId}`;
-
-    if (inflightExerciseContexts.has(inflightKey)) {
-      return;
-    }
-
-    inflightExerciseContexts.add(inflightKey);
-    try {
-      const previous = await fetchExerciseContext(date, exerciseId);
-
-      set(dayContextsAtom, (prev) => {
-        const next = new Map(prev);
-        const existing = next.get(date) ?? {
-          revision: get(journalRevisionAtom),
-          previous: new Map<string, ExercisePreviousData>(),
-          lastUsed: {},
-        };
-        const nextPrevious = new Map(existing.previous);
-
-        nextPrevious.set(exerciseId, previous);
-        next.set(date, { ...existing, previous: nextPrevious });
-
-        return next;
-      });
-      if (date === localDate()) {
-        const latest = get(journalAtom);
-        const updatedContext = get(dayContextsAtom).get(date);
-
-        if (latest.saved && updatedContext && get(loadedDaysAtom).has(date)) {
-          writeCachedRecordDay(
-            extractRecordDaySlice(latest.saved, date, updatedContext),
-          );
-        }
-      }
-    } catch (error) {
-      logClassifiedError(
-        '種目の前回実績の取得に失敗しました',
-        error,
-        isExpectedRequestError,
-      );
-    } finally {
-      inflightExerciseContexts.delete(inflightKey);
-    }
-  },
-);
-
 export const updateJournalAtom = atom(
   null,
   (get, set, change: Parameters<UpdateJournal>[0]) => {
@@ -893,40 +294,6 @@ export const replaceRecordAtom = atom(null, (get, set, data: AppState) => {
     );
   }
 });
-
-function replaceExistingRow<K extends RecordCollection>(
-  state: Journal,
-  collection: K,
-  value: AppState[K][number],
-) {
-  const previous = currentData(state);
-  const next = replaceRow(previous, collection, value);
-
-  if (!state.saved || !next) {
-    return undefined;
-  }
-
-  const changes = withRowEdit(
-    state.edit?.changes,
-    collection,
-    findRow(state.saved.data, collection, value.id),
-    value,
-  );
-  const nextMutationId =
-    state.sending && state.edit?.mutationId === state.sending.mutationId
-      ? crypto.randomUUID()
-      : state.edit?.mutationId;
-
-  return {
-    previous,
-    next,
-    journal: queueEdit(state, {
-      data: next,
-      changes,
-      mutationId: nextMutationId,
-    }),
-  };
-}
 
 export const replaceExistingSetAtom = atom(null, (get, set, value: SetData) => {
   const updated = replaceExistingRow(get(journalAtom), 'sets', value);
@@ -1004,11 +371,10 @@ export const saveJournalAtom = atom(null, async (get, set) => {
       set(journalAtom, finishEdit(state));
     }
   } catch (error) {
-    // 通信失敗・競合時は遅延中の下書きを即座に端末へ確定する
     let flushedDraft: StoredDraft | undefined;
 
     try {
-      flushedDraft = flushPendingDraftWrite();
+      flushedDraft = draftWriteQueue.flush();
     } catch (draftError) {
       logClassifiedError(
         '送信失敗時の下書き退避に失敗しました',
@@ -1029,7 +395,7 @@ export const saveJournalAtom = atom(null, async (get, set) => {
       draft: flushedDraft ?? current.draft,
       sending: undefined,
       failure,
-      error: message(error),
+      error: errorMessage(error),
     }));
   }
 });
@@ -1058,7 +424,7 @@ export const reviewConflictAtom = atom(null, async (get, set) => {
   }
 
   const scope = collectChangesScope(edit.changes);
-  const result = await inspectMutationScope(scope).catch(message);
+  const result = await inspectMutationScope(scope).catch(errorMessage);
   const current = get(journalAtom);
 
   if (
@@ -1086,7 +452,7 @@ export const reviewConflictAtom = atom(null, async (get, set) => {
   try {
     reconcileReapply(proposed, edit.data, stamp());
   } catch (error) {
-    set(journalAtom, { ...current, error: message(error) });
+    set(journalAtom, { ...current, error: errorMessage(error) });
 
     return;
   }

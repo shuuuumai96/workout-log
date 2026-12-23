@@ -1,5 +1,5 @@
 import { Button } from 'konsta/react';
-import { atom, useAtomValue, useSetAtom } from 'jotai';
+import { useAtomValue, useSetAtom } from 'jotai';
 import { useMemo, useState, type ReactNode } from 'react';
 import {
   readProgramNote,
@@ -7,21 +7,13 @@ import {
 } from '../../../../shared/programNote';
 import {
   applyTemplateToDate,
-  journalDataAtom,
+  exercisesAtom,
+  settingsAtom,
   stageRecordAtom,
+  templateExercisesAtom,
   updateJournalAtom,
+  workoutTemplatesAtom,
 } from '../../journal';
-
-const menuBoardAtom = atom((get) => {
-  const data = get(journalDataAtom);
-
-  return {
-    exercises: data.exercises,
-    templates: data.workout_templates,
-    templateExercises: data.template_exercises,
-    settings: data.settings,
-  };
-});
 
 export function MenuBoard({
   date,
@@ -36,8 +28,10 @@ export function MenuBoard({
   onApplied?: (date: string, firstLinkId: string) => void;
   onManageTemplates?: () => void;
 }) {
-  const { exercises, templates, templateExercises, settings } =
-    useAtomValue(menuBoardAtom);
+  const exercises = useAtomValue(exercisesAtom);
+  const templates = useAtomValue(workoutTemplatesAtom);
+  const templateExercises = useAtomValue(templateExercisesAtom);
+  const settings = useAtomValue(settingsAtom);
   const stageRecord = useSetAtom(stageRecordAtom);
   const updateJournal = useSetAtom(updateJournalAtom);
   const [selectedId, setSelectedId] = useState<string | null>(null);

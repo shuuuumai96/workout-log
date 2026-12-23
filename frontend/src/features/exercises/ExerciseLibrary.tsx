@@ -1,14 +1,12 @@
 import { PageHeading } from '../../components/PageHeading';
 import { ItemMenu } from '../../components/ItemMenu';
 import { Button, Block } from 'konsta/react';
-import { atom, useAtomValue, useSetAtom } from 'jotai';
+import { useAtomValue, useSetAtom } from 'jotai';
 import { useState } from 'react';
 import type { ExerciseRecord } from '../../../../shared/schemas';
 import { equipmentNames } from '../../lib/labels';
-import { journalDataAtom, updateJournalAtom } from '../../journal';
+import { exercisesAtom, updateJournalAtom } from '../../journal';
 import { ExerciseForm } from './ExerciseForm';
-
-const exercisesAtom = atom((get) => get(journalDataAtom).exercises);
 
 export function ExerciseLibrary() {
   const exercises = useAtomValue(exercisesAtom);

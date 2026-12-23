@@ -1,9 +1,11 @@
 import { useLayoutEffect, useRef } from 'react';
+import { REDUCED_MOTION_QUERY } from '../lib/useReducedMotion';
+import { ROUTE_PATHS } from './routeParams';
 
 const DETAIL_PAGES: Record<string, string> = {
-  '/record/exercises': '/record',
-  '/exercises': '/settings',
-  '/templates': '/settings',
+  [ROUTE_PATHS.recordExercises]: ROUTE_PATHS.record,
+  [ROUTE_PATHS.exercises]: ROUTE_PATHS.settings,
+  [ROUTE_PATHS.templates]: ROUTE_PATHS.settings,
 };
 const DETAIL_OFFSET_PX = 32;
 const DETAIL_DURATION_MS = 240;
@@ -17,7 +19,7 @@ export function usePageMotion(pathname: string) {
     const from = previous.current;
 
     previous.current = pathname;
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const media = window.matchMedia(REDUCED_MOTION_QUERY);
 
     if (from === pathname || media.matches) {
       return;

@@ -16,12 +16,15 @@ import {
   journalDataAtom,
   journalDirtyAtom,
   journalRevisionAtom,
+} from './journalCoreAtoms';
+import {
   replaceExistingSetAtom,
   replaceExistingWorkoutAtom,
   replaceRecordAtom,
   updateJournalAtom,
 } from './journalAtoms';
 import { findRow, findSet, replaceRow, replaceSet } from './setEdits';
+import { hasSameDaySlice, overlayDaySlice } from './snapshotSlices';
 import type { UpdateJournal } from './types';
 
 type RecordPreview = {
@@ -31,91 +34,6 @@ type RecordPreview = {
   base: AppState;
   baseRevision: number;
 };
-
-function hasSameDaySlice(a: AppState, b: AppState, date: string): boolean {
-  const workoutA = a.workouts.find((row) => row.local_date === date);
-  const workoutB = b.workouts.find((row) => row.local_date === date);
-
-  if (workoutA !== workoutB) {
-    return false;
-  }
-
-  if (!workoutA) {
-    return true;
-  }
-
-  const linksA = a.workout_exercises.filter(
-    (link) => link.session_id === workoutA.id,
-  );
-  const linksB = b.workout_exercises.filter(
-    (link) => link.session_id === workoutA.id,
-  );
-
-  if (
-    linksA.length !== linksB.length ||
-    linksA.some((link, index) => link !== linksB[index])
-  ) {
-    return false;
-  }
-
-  const linkIds = new Set(linksA.map((link) => link.id));
-  const setsA = a.sets.filter((set) => linkIds.has(set.workout_exercise_id));
-  const setsB = b.sets.filter((set) => linkIds.has(set.workout_exercise_id));
-
-  return (
-    setsA.length === setsB.length &&
-    setsA.every((set, index) => set === setsB[index])
-  );
-}
-
-function overlayDaySlice(
-  latest: AppState,
-  previewData: AppState,
-  date: string,
-): AppState {
-  const droppedWorkoutIds = new Set(
-    latest.workouts
-      .filter((row) => row.local_date === date)
-      .map((row) => row.id),
-  );
-  const droppedLinkIds = new Set(
-    latest.workout_exercises
-      .filter((link) => droppedWorkoutIds.has(link.session_id))
-      .map((link) => link.id),
-  );
-  const previewWorkout = previewData.workouts.find(
-    (row) => row.local_date === date,
-  );
-  const previewLinks = previewWorkout
-    ? previewData.workout_exercises.filter(
-        (link) => link.session_id === previewWorkout.id,
-      )
-    : [];
-  const previewLinkIds = new Set(previewLinks.map((link) => link.id));
-  const previewSets = previewData.sets.filter((set) =>
-    previewLinkIds.has(set.workout_exercise_id),
-  );
-
-  return {
-    ...latest,
-    workouts: [
-      ...latest.workouts.filter((row) => !droppedWorkoutIds.has(row.id)),
-      ...(previewWorkout ? [previewWorkout] : []),
-    ],
-    workout_exercises: [
-      ...latest.workout_exercises.filter(
-        (link) => !droppedLinkIds.has(link.id),
-      ),
-      ...previewLinks,
-    ],
-    sets: [
-      ...latest.sets.filter(
-        (set) => !droppedLinkIds.has(set.workout_exercise_id),
-      ),
-      ...previewSets,
-    ],
-  };
-}
 
 const previewAtom = atom<RecordPreview | null>(null);
 
@@ -277,7 +195,6 @@ export const updateSetAtom = atom(
 
     edited.is_completed = isSetRecorded(edited, exercise);
     const saved = set(replaceExistingSetAtom, edited);
-
     const next =
       saved?.previous.sets === displayed.sets
         ? { ...displayed, sets: saved.next.sets }
