@@ -28,13 +28,46 @@ const stripDemoManifestPlugin = {
   },
 };
 
+const promoteEarlyFetchPlugin = {
+  name: 'promote-early-fetch',
+  transformIndexHtml: {
+    order: 'post' as const,
+    handler(html: string) {
+      if (IS_DEMO_MODE) {
+        return html;
+      }
+
+      const match = html.match(
+        /^\s*<link rel="modulepreload" crossorigin href="([^"]*\/early-fetch-[^"]+\.js)">\r?\n/m,
+      );
+
+      if (!match) {
+        return html;
+      }
+
+      const href = match[1];
+      const withoutPreload = html.replace(match[0], '');
+
+      return withoutPreload.replace(
+        /^(\s*<script type="module" crossorigin src="[^"]+"><\/script>)/m,
+        `    <script type="module" crossorigin src="${href}"></script>\n$1`,
+      );
+    },
+  },
+};
+
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || '/',
   define: {
     __APP_VERSION__: JSON.stringify(APP_VERSION),
     __DEMO_MODE__: JSON.stringify(IS_DEMO_MODE),
   },
-  plugins: [react(), tailwindcss(), stripDemoManifestPlugin],
+  plugins: [
+    react(),
+    tailwindcss(),
+    stripDemoManifestPlugin,
+    promoteEarlyFetchPlugin,
+  ],
   root: 'frontend',
   build: {
     outDir: '../dist',
@@ -43,6 +76,10 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
+            {
+              name: 'early-fetch',
+              test: /[\\/]frontend[\\/]src[\\/]lib[\\/]earlyFetch\.ts$/,
+            },
             {
               name: 'vendor-react',
               test: /[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/,

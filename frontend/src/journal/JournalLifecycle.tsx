@@ -1,6 +1,7 @@
 import { useStore } from 'jotai';
 import { useEffect } from 'react';
 import { localDate } from '../../../shared/domain';
+import { DEFAULT_HISTORY_LIMIT } from '../lib/earlyFetch';
 import { isExpectedRequestError, logClassifiedError } from '../lib/logger';
 import {
   loadJournalAtom,
@@ -24,6 +25,10 @@ import {
 import type { JournalStatus } from './status';
 
 const AUTOSAVE_DELAY_MS = 700;
+const PRIMARY_WARMUP_TIMEOUT_MS = 2000;
+const PRIMARY_WARMUP_FALLBACK_MS = 600;
+const SECONDARY_WARMUP_TIMEOUT_MS = 4000;
+const SECONDARY_WARMUP_FALLBACK_MS = 1800;
 const BEFORE_UNLOAD_EVENT = 'beforeunload';
 const PAGE_HIDE_EVENT = 'pagehide';
 const ONLINE_EVENT = 'online';
@@ -72,7 +77,45 @@ export function JournalLifecycle() {
 
     const unsubscribe = store.sub(journalAutosaveAtom, scheduleSave);
     let cancelWarmup: (() => void) | undefined;
+    let cancelSecondaryWarmup: (() => void) | undefined;
     let warmedOnce = false;
+
+    function runSecondaryWarmup() {
+      const latestRevision = store.get(journalRevisionAtom);
+
+      void loadHistoryPageCached(
+        { completion: 'all', limit: DEFAULT_HISTORY_LIMIT },
+        latestRevision,
+      ).catch((error) => {
+        logClassifiedError(
+          '履歴一覧の事前読み込みに失敗しました',
+          error,
+          isExpectedRequestError,
+        );
+      });
+    }
+
+    function runPrimaryWarmup(revision: number) {
+      const today = localDate();
+
+      void loadHomeOverviewCached(today, today.slice(0, 7), revision).catch(
+        (error) => {
+          logClassifiedError(
+            'ホーム概要の事前読み込みに失敗しました',
+            error,
+            isExpectedRequestError,
+          );
+        },
+      );
+      void store.set(ensureRecordDayAtom, today);
+
+      // 履歴一覧はデータ量が大きいため、初期表示と軽いスライスが落ち着いてから温める
+      cancelSecondaryWarmup = scheduleIdleTask(
+        runSecondaryWarmup,
+        SECONDARY_WARMUP_TIMEOUT_MS,
+        SECONDARY_WARMUP_FALLBACK_MS,
+      );
+    }
 
     function scheduleInitialWarmup() {
       if (warmedOnce || !store.get(journalReadyAtom)) {
@@ -83,30 +126,12 @@ export function JournalLifecycle() {
       const revision = store.get(journalRevisionAtom);
 
       cancelWarmup?.();
-      cancelWarmup = scheduleIdleTask(() => {
-        const today = localDate();
-
-        void loadHomeOverviewCached(today, today.slice(0, 7), revision).catch(
-          (error) => {
-            logClassifiedError(
-              'ホーム概要の事前読み込みに失敗しました',
-              error,
-              isExpectedRequestError,
-            );
-          },
-        );
-        void store.set(ensureRecordDayAtom, today);
-        void loadHistoryPageCached(
-          { completion: 'all', limit: '40' },
-          revision,
-        ).catch((error) => {
-          logClassifiedError(
-            '履歴一覧の事前読み込みに失敗しました',
-            error,
-            isExpectedRequestError,
-          );
-        });
-      });
+      cancelSecondaryWarmup?.();
+      cancelWarmup = scheduleIdleTask(
+        () => runPrimaryWarmup(revision),
+        PRIMARY_WARMUP_TIMEOUT_MS,
+        PRIMARY_WARMUP_FALLBACK_MS,
+      );
     }
 
     const unsubscribeReady = store.sub(journalReadyAtom, scheduleInitialWarmup);
@@ -123,6 +148,7 @@ export function JournalLifecycle() {
       unsubscribe();
       unsubscribeReady();
       cancelWarmup?.();
+      cancelSecondaryWarmup?.();
       clearTimeout(timeout);
       flushSnapshotCache();
       window.removeEventListener(BEFORE_UNLOAD_EVENT, preventUnload);

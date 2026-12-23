@@ -181,6 +181,7 @@ test('PWAはAPIの別名をキャッシュせず、更新時にアプリの旧�
 
     online = false;
     assert.equal((await dispatchFetch('/settings', 'navigate'))?.status, 200);
+    assert.equal((await dispatchFetch('/templates', 'navigate'))?.status, 200);
     assert.equal(
       await dispatchFetch('/%61pi/v1/bootstrap', 'navigate'),
       undefined,

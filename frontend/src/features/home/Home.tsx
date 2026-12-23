@@ -28,6 +28,8 @@ import { TodayOverview } from './TodayOverview';
 const MONTH_PREFIX_LENGTH = 7;
 const NOON_SUFFIX = 'T12:00:00';
 const MONTH_FIRST_DAY_SUFFIX = '-01';
+const PREVIOUS_MONTH_PREFETCH_TIMEOUT_MS = 2500;
+const PREVIOUS_MONTH_PREFETCH_FALLBACK_MS = 900;
 
 function emptyOverview(today: string): HomeOverviewData {
   const week = Array.from({ length: OVERVIEW_DAYS }, (_, index) => ({
@@ -96,19 +98,23 @@ export default function Home({
 
   useEffect(
     () =>
-      scheduleIdleTask(() => {
-        const previousMonth = shiftMonth(month, -1);
+      scheduleIdleTask(
+        () => {
+          const previousMonth = shiftMonth(month, -1);
 
-        void loadHomeOverviewCached(today, previousMonth, revision).catch(
-          (error) => {
-            logClassifiedError(
-              '前月ホーム概要の事前取得に失敗しました',
-              error,
-              isExpectedRequestError,
-            );
-          },
-        );
-      }),
+          void loadHomeOverviewCached(today, previousMonth, revision).catch(
+            (error) => {
+              logClassifiedError(
+                '前月ホーム概要の事前取得に失敗しました',
+                error,
+                isExpectedRequestError,
+              );
+            },
+          );
+        },
+        PREVIOUS_MONTH_PREFETCH_TIMEOUT_MS,
+        PREVIOUS_MONTH_PREFETCH_FALLBACK_MS,
+      ),
     [today, month, revision],
   );
 

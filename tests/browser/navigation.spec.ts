@@ -346,6 +346,30 @@ test.describe('設定の初回表示', () => {
 
     await expect.poll(() => statuses).toEqual([304]);
   });
+
+  test('初回アクセス時はbootstrapとホーム概要を二重取得せずに描画する', async ({
+    page,
+  }) => {
+    const apiPaths: string[] = [];
+
+    page.on('request', (request) => {
+      const { pathname } = new URL(request.url());
+
+      if (pathname.startsWith('/api/v1/')) {
+        apiPaths.push(pathname);
+      }
+    });
+
+    await page.goto('/');
+    await expect(
+      page.getByRole('heading', { name: 'ホーム', exact: true }),
+    ).toBeVisible();
+
+    expect(
+      apiPaths.filter((path) => path === '/api/v1/bootstrap'),
+    ).toHaveLength(1);
+    expect(apiPaths.filter((path) => path === '/api/v1/home')).toHaveLength(1);
+  });
 });
 
 test('主要画面の巡回でCSP違反やコンソールエラーが発生しない', async ({

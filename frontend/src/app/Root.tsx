@@ -3,6 +3,7 @@ import { Provider, useAtomValue } from 'jotai';
 import { BrowserRouter, HashRouter } from 'react-router-dom';
 import { App as KonstaApp } from 'konsta/react';
 import { localDate } from '../../../shared/domain';
+import { preloadAnalysisChunks } from '../features/history';
 import { JournalLifecycle, preloadInitialJournal, themeAtom } from '../journal';
 import { DEMO_MODE } from '../lib/api';
 import {
@@ -45,11 +46,30 @@ function subscribeToSystemTheme(onChange: () => void) {
   return () => systemTheme.removeEventListener('change', onChange);
 }
 
+const INITIAL_CHUNK_PRELOADERS: Record<string, (search: string) => void> = {
+  '/history': (search) => {
+    if (new URLSearchParams(search).get('tab') !== 'analysis') {
+      return;
+    }
+
+    preloadAnalysisChunks();
+  },
+};
+
+function preloadInitialChunks(pathname: string, search: string) {
+  if (!Object.hasOwn(INITIAL_CHUNK_PRELOADERS, pathname)) {
+    return;
+  }
+
+  INITIAL_CHUNK_PRELOADERS[pathname](search);
+}
+
 /** 初期データの先行取得・グローバルエラー監視・Service Worker登録を行う。 */
 export function initializeApp() {
   const initial = initialLocation();
 
   preloadInitialJournal(initial.pathname, initial.search, localDate());
+  preloadInitialChunks(initial.pathname, initial.search);
 
   window.addEventListener(WINDOW_ERROR_EVENT, (event) => {
     logUnexpectedError(

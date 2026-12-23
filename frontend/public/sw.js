@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'workout-static-';
-const CACHE_VERSION = 'v8';
+const CACHE_VERSION = 'v9';
 const CACHE = `${CACHE_PREFIX}${CACHE_VERSION}`;
 const SHELL_CACHE_KEY = '/';
 const RECORD_URL = '/record';
@@ -35,6 +35,7 @@ const SHELL_PATHS = new Set([
   '/history',
   '/settings',
   '/exercises',
+  '/templates',
 ]);
 const PUBLIC_ASSETS = new Map([
   ['/manifest.webmanifest', 'application/manifest+json'],

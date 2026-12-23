@@ -1,7 +1,4 @@
-import {
-  demoTransport,
-  resetDemoData as resetDemoTransportData,
-} from './demoTransport';
+import type { ApiTransport } from './apiErrors';
 import { platformTransport } from './platformTransport';
 
 export { ApiError, NetworkError, type ConflictPayload } from './apiErrors';
@@ -9,18 +6,49 @@ export { ApiError, NetworkError, type ConflictPayload } from './apiErrors';
 export const DEMO_MODE = typeof __DEMO_MODE__ !== 'undefined' && __DEMO_MODE__;
 
 const DEFAULT_METHOD = 'POST';
-const activeTransport = DEMO_MODE ? demoTransport : platformTransport;
 
-export const api = <T>(path: string, body?: unknown, method = DEFAULT_METHOD) =>
-  activeTransport.request<T>(path, body, method);
+let demoTransportPromise: Promise<typeof import('./demoTransport')> | undefined;
 
-export const apiGet = <T>(path: string) => activeTransport.request<T>(path);
-
-export const apiIfModified = <T>(path: string, etag?: string) =>
-  activeTransport.getIfModified<T>(path, etag);
-
-export function resetDemoData() {
-  if (DEMO_MODE) {
-    resetDemoTransportData();
+async function resolveTransport(): Promise<ApiTransport> {
+  if (!DEMO_MODE) {
+    return platformTransport;
   }
+
+  demoTransportPromise ??= import('./demoTransport');
+  const { demoTransport } = await demoTransportPromise;
+
+  return demoTransport;
+}
+
+export async function api<T>(
+  path: string,
+  body?: unknown,
+  method = DEFAULT_METHOD,
+) {
+  const transport = await resolveTransport();
+
+  return transport.request<T>(path, body, method);
+}
+
+export async function apiGet<T>(path: string) {
+  const transport = await resolveTransport();
+
+  return transport.request<T>(path);
+}
+
+export async function apiIfModified<T>(path: string, etag?: string) {
+  const transport = await resolveTransport();
+
+  return transport.getIfModified<T>(path, etag);
+}
+
+export async function resetDemoData() {
+  if (!DEMO_MODE) {
+    return;
+  }
+
+  demoTransportPromise ??= import('./demoTransport');
+  const { resetDemoData: resetDemoTransportData } = await demoTransportPromise;
+
+  resetDemoTransportData();
 }

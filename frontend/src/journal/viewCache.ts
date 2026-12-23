@@ -12,6 +12,11 @@ import {
   type AnalyticsExerciseDetailData,
   type AnalyticsOverviewData,
 } from './journalPersistence';
+import {
+  CACHE_STORAGE_KEYS,
+  DEFAULT_HISTORY_LIMIT,
+  defaultAnalysisRange,
+} from '../lib/earlyFetch';
 import { isExpectedRequestError, logClassifiedError } from '../lib/logger';
 import {
   createViewResource,
@@ -25,13 +30,13 @@ import {
 
 export { scheduleIdleTask } from './viewResource';
 
-const HOME_STORAGE_KEY = 'workout-log-home:v2';
-const HISTORY_STORAGE_KEY = 'workout-log-history:v2';
-const RECORD_DAY_STORAGE_KEY = 'workout-log-record-day:v2';
+const HOME_STORAGE_KEY = CACHE_STORAGE_KEYS.home;
+const HISTORY_STORAGE_KEY = CACHE_STORAGE_KEYS.history;
+const RECORD_DAY_STORAGE_KEY = CACHE_STORAGE_KEYS.recordDay;
+const ANALYTICS_OVERVIEW_STORAGE_KEY = CACHE_STORAGE_KEYS.analyticsOverview;
 const MAX_HOME_ENTRIES = 12;
 const MAX_HISTORY_ENTRIES = 16;
 const MAX_ANALYTICS_ENTRIES = 16;
-const DEFAULT_HISTORY_LIMIT = '40';
 
 type HomeOverviewParams = {
   today: string;
@@ -48,6 +53,13 @@ type AnalyticsOverviewParams = {
   start?: string;
   end?: string;
   muscle?: string;
+};
+
+type StoredAnalyticsOverviewEntry = {
+  start: string;
+  end: string;
+  muscle: string;
+  data: AnalyticsOverviewData;
 };
 
 export function homeCacheKey(today: string, month: string) {
@@ -117,6 +129,31 @@ function isHistoryPageData(value: unknown): value is HistoryPageData {
   );
 }
 
+function isAnalyticsOverviewData(
+  value: unknown,
+): value is AnalyticsOverviewData {
+  return (
+    isRecord(value) &&
+    isNonNegativeInt(value.revision) &&
+    Array.isArray(value.daily) &&
+    Array.isArray(value.muscles) &&
+    Array.isArray(value.exercises) &&
+    Array.isArray(value.active_exercises)
+  );
+}
+
+function isStoredAnalyticsOverviewEntry(
+  value: unknown,
+): value is StoredAnalyticsOverviewEntry {
+  return (
+    isRecord(value) &&
+    typeof value.start === 'string' &&
+    typeof value.end === 'string' &&
+    typeof value.muscle === 'string' &&
+    isAnalyticsOverviewData(value.data)
+  );
+}
+
 function isRecordDayData(value: unknown): value is RecordDayData {
   return (
     isRecord(value) &&
@@ -173,13 +210,33 @@ const historyPageResource = createViewResource<
 
 const analyticsOverviewResource = createViewResource<
   AnalyticsOverviewParams,
-  AnalyticsOverviewData
+  AnalyticsOverviewData,
+  StoredAnalyticsOverviewEntry
 >({
   maxEntries: MAX_ANALYTICS_ENTRIES,
   cacheKey: historyCacheKey,
   getRevision: (data) => data.revision,
   fetch: (params, cachedRevision) =>
     fetchAnalyticsOverview(params, cachedRevision),
+  storage: {
+    key: ANALYTICS_OVERVIEW_STORAGE_KEY,
+    label: '分析概要キャッシュ',
+    shouldPersist: (params) =>
+      !params.muscle && Boolean(params.start && params.end),
+    isValid: isStoredAnalyticsOverviewEntry,
+    match: (stored, params) =>
+      stored.start === (params.start ?? '') &&
+      stored.end === (params.end ?? '') &&
+      stored.muscle === (params.muscle ?? '')
+        ? stored.data
+        : undefined,
+    serialize: (params, data) => ({
+      start: params.start ?? '',
+      end: params.end ?? '',
+      muscle: params.muscle ?? '',
+      data,
+    }),
+  },
 });
 
 const analyticsExerciseDetailResource = createViewResource<
@@ -228,7 +285,7 @@ export function getCachedAnalyticsOverview(params: AnalyticsOverviewParams) {
 
 export function loadAnalyticsOverviewCached(
   params: AnalyticsOverviewParams,
-  expectedRevision: number,
+  expectedRevision?: number,
 ) {
   return analyticsOverviewResource.load(params, expectedRevision);
 }
@@ -322,6 +379,35 @@ const preloadRecordRoute: RoutePreloader = (search, today) => {
   preloadRecordDay(date);
 };
 
+const HISTORY_TAB_PRELOADERS: Record<
+  'analysis' | 'history',
+  (today: string) => void
+> = {
+  analysis: (today) => {
+    void loadAnalyticsOverviewCached(defaultAnalysisRange(today)).catch(
+      (error) => {
+        logClassifiedError(
+          '初期ルートの分析概要プリロードに失敗しました',
+          error,
+          isExpectedRequestError,
+        );
+      },
+    );
+  },
+  history: () => {
+    void loadHistoryPageCached({
+      completion: 'all',
+      limit: DEFAULT_HISTORY_LIMIT,
+    }).catch((error) => {
+      logClassifiedError(
+        '初期ルートの履歴一覧プリロードに失敗しました',
+        error,
+        isExpectedRequestError,
+      );
+    });
+  },
+};
+
 const ROUTE_PRELOADERS: Record<string, RoutePreloader> = {
   '/': (_search, today) => {
     void loadHomeOverviewCached(today, today.slice(0, 7)).catch((error) => {
@@ -334,17 +420,13 @@ const ROUTE_PRELOADERS: Record<string, RoutePreloader> = {
   },
   '/record': preloadRecordRoute,
   '/record/exercises': preloadRecordRoute,
-  '/history': () => {
-    void loadHistoryPageCached({
-      completion: 'all',
-      limit: DEFAULT_HISTORY_LIMIT,
-    }).catch((error) => {
-      logClassifiedError(
-        '初期ルートの履歴一覧プリロードに失敗しました',
-        error,
-        isExpectedRequestError,
-      );
-    });
+  '/history': (search, today) => {
+    const tab =
+      new URLSearchParams(search).get('tab') === 'analysis'
+        ? 'analysis'
+        : 'history';
+
+    HISTORY_TAB_PRELOADERS[tab](today);
   },
 };
 

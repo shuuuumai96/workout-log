@@ -2,6 +2,7 @@ import { useAtomValue, useSetAtom } from 'jotai';
 import {
   lazy,
   Suspense,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -19,7 +20,15 @@ import { Record } from '../features/record';
 import { Settings } from '../features/settings';
 import { loadTemplateLibrary, MenuBoard } from '../features/templates';
 import { RestTimer } from '../features/timer';
-import { clearRecordPreviewAtom, journalReadyAtom } from '../journal';
+import {
+  clearRecordPreviewAtom,
+  ensureRecordDayAtom,
+  journalReadyAtom,
+  journalRevisionAtom,
+  loadHistoryPageCached,
+  loadHomeOverviewCached,
+} from '../journal';
+import { DEFAULT_HISTORY_LIMIT } from '../lib/earlyFetch';
 import { AppHeader } from './AppHeader';
 import { DraftNotice } from './DraftNotice';
 import { JournalFeedback } from './JournalFeedback';
@@ -35,6 +44,33 @@ const ExerciseLibrary = lazy(loadExerciseLibrary);
 const ExerciseSelection = lazy(loadExerciseSelection);
 const TemplateLibrary = lazy(loadTemplateLibrary);
 
+type RoutePrefetchContext = {
+  revision: number;
+  date: string;
+  ensureRecordDay: (date: string) => Promise<void>;
+};
+
+type RoutePrefetcher = (context: RoutePrefetchContext) => void;
+
+const ROUTE_PREFETCHERS: Record<string, RoutePrefetcher> = {
+  [ROUTE_PATHS.home]: ({ revision }) => {
+    const today = localDate();
+
+    void loadHomeOverviewCached(today, today.slice(0, 7), revision).catch(
+      () => undefined,
+    );
+  },
+  [ROUTE_PATHS.record]: ({ date, ensureRecordDay }) => {
+    void ensureRecordDay(date);
+  },
+  [ROUTE_PATHS.history]: ({ revision }) => {
+    void loadHistoryPageCached(
+      { completion: 'all', limit: DEFAULT_HISTORY_LIMIT },
+      revision,
+    ).catch(() => undefined);
+  },
+};
+
 const renderRestTimer = (props: {
   shown: boolean;
   exerciseId?: string;
@@ -46,7 +82,9 @@ const renderRestTimer = (props: {
 
 export default function App() {
   const ready = useAtomValue(journalReadyAtom);
+  const revision = useAtomValue(journalRevisionAtom);
   const clearPreview = useSetAtom(clearRecordPreviewAtom);
+  const ensureRecordDay = useSetAtom(ensureRecordDayAtom);
   const [rememberedDate, setDate] = useState(localDate);
   const location = useLocation();
   const { pathname } = location;
@@ -73,6 +111,17 @@ export default function App() {
     }
   }, [pathname, clearPreview]);
 
+  const prefetchRoute = useCallback(
+    (path: string) => {
+      if (!ready || !Object.hasOwn(ROUTE_PREFETCHERS, path)) {
+        return;
+      }
+
+      ROUTE_PREFETCHERS[path]({ revision, date, ensureRecordDay });
+    },
+    [ready, revision, date, ensureRecordDay],
+  );
+
   useLayoutEffect(() => {
     // 新しい画面を描画する前に位置を確定し、途中の位置が一瞬見えるのを防ぐ。
     const target = document.getElementById(location.hash.slice(1));
@@ -98,7 +147,11 @@ export default function App() {
 
   return (
     <>
-      <AppHeader pathname={pathname} date={date} />
+      <AppHeader
+        pathname={pathname}
+        date={date}
+        onPrefetchRoute={prefetchRoute}
+      />
       <main
         ref={scrollArea}
         className="app-scroll isolate overflow-x-hidden overflow-y-auto overscroll-y-none [scrollbar-gutter:stable]"

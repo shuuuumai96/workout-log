@@ -279,6 +279,33 @@ export function overlayDaySlice(
   });
 }
 
+/** 指定した日付集合に属するワークアウト・種目リンク・セットだけを保持する。 */
+export function retainDaySlices(
+  state: AppState,
+  keepDates: ReadonlySet<string>,
+): AppState {
+  if (keepDates.size === 0) {
+    return emptyState();
+  }
+
+  const workouts = state.workouts.filter((row) =>
+    keepDates.has(row.local_date),
+  );
+  const sessionIds = new Set(workouts.map((row) => row.id));
+  const workoutExercises = state.workout_exercises.filter((link) =>
+    sessionIds.has(link.session_id),
+  );
+  const linkIds = new Set(workoutExercises.map((link) => link.id));
+  const sets = state.sets.filter((set) => linkIds.has(set.workout_exercise_id));
+
+  return {
+    ...emptyState(),
+    workouts,
+    workout_exercises: workoutExercises,
+    sets,
+  };
+}
+
 /** キャッシュ済みマスターと当日スライスから初期スナップショットを構築する。 */
 export function hydrateInitialSnapshot(
   bootstrap: BootstrapData | undefined,

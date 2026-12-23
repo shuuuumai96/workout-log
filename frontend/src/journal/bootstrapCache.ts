@@ -1,4 +1,5 @@
 import type { BootstrapData } from '../../../shared/schemas';
+import { CACHE_STORAGE_KEYS } from '../lib/earlyFetch';
 import {
   isStorageConstraintError,
   logClassifiedError,
@@ -6,7 +7,7 @@ import {
 } from '../lib/logger';
 import { isNonNegativeInt, isRecord, scheduleIdleTask } from './viewResource';
 
-export const BOOTSTRAP_CACHE_KEY = 'workout-log-bootstrap:v2';
+export const BOOTSTRAP_CACHE_KEY = CACHE_STORAGE_KEYS.bootstrap;
 const IDLE_WRITE_TIMEOUT_MS = 1000;
 const FALLBACK_DEFER_DELAY_MS = 32;
 

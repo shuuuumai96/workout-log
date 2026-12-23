@@ -111,8 +111,7 @@ export default function Settings({
               </SettingsIcon>
             }
             onClick={() => {
-              resetDemoData();
-              window.location.reload();
+              void resetDemoData().then(() => window.location.reload());
             }}
           />
         )}

@@ -23,7 +23,13 @@ import {
 } from './historyIndex';
 import { HistoryList } from './HistoryList';
 
-const AnalysisPanel = lazy(() => import('./AnalysisPanel'));
+const loadAnalysisPanel = () => import('./AnalysisPanel');
+const AnalysisPanel = lazy(loadAnalysisPanel);
+
+function preloadAnalysisView() {
+  void loadAnalysisPanel();
+  void import('./HistoryChart');
+}
 
 export type Props = {
   onSelectDate: (date: string) => void;
@@ -213,7 +219,13 @@ export default function History({
           active={view === 'analysis'}
           aria-selected={view === 'analysis'}
           aria-controls="analysis-panel"
-          onClick={() => setView('analysis')}
+          onPointerEnter={preloadAnalysisView}
+          onFocus={preloadAnalysisView}
+          onTouchStart={preloadAnalysisView}
+          onClick={() => {
+            preloadAnalysisView();
+            setView('analysis');
+          }}
         >
           分析
         </SegmentedButton>

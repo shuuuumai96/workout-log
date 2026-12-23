@@ -18,6 +18,7 @@ import {
   apiIfModified,
   type ConflictPayload,
 } from '../lib/api';
+import { buildApiQueryPath } from '../lib/earlyFetch';
 import { isExpectedRequestError, logClassifiedError } from '../lib/logger';
 
 const ETAG_QUOTE = '"';
@@ -31,21 +32,6 @@ const toRevisionEtag = (revision?: number) =>
   revision !== undefined && revision > 0
     ? `${ETAG_QUOTE}${revision}${ETAG_QUOTE}`
     : undefined;
-
-function buildQueryPath(
-  basePath: string,
-  params: Record<string, string | undefined>,
-) {
-  const query = new URLSearchParams();
-
-  for (const [key, value] of Object.entries(params)) {
-    if (value) {
-      query.set(key, value);
-    }
-  }
-
-  return query.size > 0 ? `${basePath}?${query}` : basePath;
-}
 
 function fetchVersioned<T>(path: string, cachedRevision?: number) {
   const etag = toRevisionEtag(cachedRevision);
@@ -91,21 +77,21 @@ export function fetchHomeOverview(
   cachedRevision?: number,
 ) {
   return fetchVersioned<HomeOverviewData>(
-    buildQueryPath(API_PATHS.home, { today, month }),
+    buildApiQueryPath(API_PATHS.home, { today, month }),
     cachedRevision,
   );
 }
 
 export function fetchRecordDay(date: string, cachedRevision?: number) {
   return fetchVersioned<RecordDayData>(
-    buildQueryPath(API_PATHS.recordDay, { date }),
+    buildApiQueryPath(API_PATHS.recordDay, { date }),
     cachedRevision,
   );
 }
 
 export function fetchExerciseContext(date: string, exerciseId: string) {
   return apiGet<ExercisePreviousData>(
-    buildQueryPath(API_PATHS.exerciseContext, {
+    buildApiQueryPath(API_PATHS.exerciseContext, {
       date,
       exercise_id: exerciseId,
     }),
@@ -114,7 +100,7 @@ export function fetchExerciseContext(date: string, exerciseId: string) {
 
 export function fetchWorkoutCalendar(month: string) {
   return apiGet<WorkoutCalendarData>(
-    buildQueryPath(API_PATHS.workoutCalendar, { month }),
+    buildApiQueryPath(API_PATHS.workoutCalendar, { month }),
   );
 }
 
@@ -123,7 +109,7 @@ export function fetchHistoryPage(
   cachedRevision?: number,
 ) {
   return fetchVersioned<HistoryPageData>(
-    buildQueryPath(API_PATHS.history, params),
+    buildApiQueryPath(API_PATHS.history, params),
     cachedRevision,
   );
 }
@@ -133,7 +119,7 @@ export function fetchAnalyticsOverview(
   cachedRevision?: number,
 ) {
   return fetchVersioned<AnalyticsOverviewData>(
-    buildQueryPath(API_PATHS.analyticsOverview, params),
+    buildApiQueryPath(API_PATHS.analyticsOverview, params),
     cachedRevision,
   );
 }
@@ -143,7 +129,7 @@ export function fetchAnalyticsExerciseDetail(
   cachedRevision?: number,
 ) {
   return fetchVersioned<AnalyticsExerciseDetailData>(
-    buildQueryPath(API_PATHS.analyticsExerciseDetail, {
+    buildApiQueryPath(API_PATHS.analyticsExerciseDetail, {
       exercise_id: exerciseId,
     }),
     cachedRevision,

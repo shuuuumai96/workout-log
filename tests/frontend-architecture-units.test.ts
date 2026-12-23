@@ -7,8 +7,17 @@ import {
   hydrateInitialSnapshot,
   mergeDaySlice,
   overlayDaySlice,
+  retainDaySlices,
 } from '../frontend/src/journal/snapshotSlices';
 import { createViewResource } from '../frontend/src/journal/viewResource';
+import {
+  CACHE_STORAGE_KEYS,
+  consumeEarlyFetch,
+  defaultAnalysisRange,
+  resetEarlyFetches,
+  resolveInitialEarlyTargets,
+  startEarlyFetches,
+} from '../frontend/src/lib/earlyFetch';
 import { fixture } from './helpers/fixture';
 
 test('parseRouteLocationは日付・タブ・指標を安全に解釈し不正値は既定値へ戻す', () => {
@@ -184,5 +193,115 @@ test('snapshotSlicesは日別スライスの合成・プレビュー上書き・
   assert.equal(
     overlaid.workouts.find((row) => row.local_date === otherDate)?.notes,
     '別日の記録',
+  );
+
+  // retainDaySlicesは指定日だけのスライスを保持し古い日付を落とす
+  const retained = retainDaySlices(withOtherDay, new Set([otherDate]));
+
+  assert.deepEqual(
+    retained.workouts.map((row) => row.local_date),
+    [otherDate],
+  );
+  assert.equal(retained.workout_exercises.length, 0);
+  assert.equal(retained.sets.length, 0);
+});
+
+test('earlyFetchは初期URLとlocalStorageキャッシュから先行取得対象を解決しETag一致時のみ消費する', async (context) => {
+  const storage = new Map<string, string>();
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    },
+  });
+  context.after(() => {
+    resetEarlyFetches();
+    if (original) {
+      Object.defineProperty(globalThis, 'localStorage', original);
+    } else {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+  });
+
+  const today = '2026-12-23';
+  const analysisRange = defaultAnalysisRange(today);
+
+  storage.set(CACHE_STORAGE_KEYS.bootstrap, JSON.stringify({ revision: 12 }));
+  storage.set(
+    CACHE_STORAGE_KEYS.home,
+    JSON.stringify({ today, month: '2026-12', data: { revision: 12 } }),
+  );
+  storage.set(
+    CACHE_STORAGE_KEYS.recordDay,
+    JSON.stringify({ date: '2026-12-20', revision: 11 }),
+  );
+  storage.set(
+    CACHE_STORAGE_KEYS.analyticsOverview,
+    JSON.stringify({
+      start: analysisRange.start,
+      end: analysisRange.end,
+      muscle: '',
+      data: { revision: 12 },
+    }),
+  );
+
+  assert.deepEqual(resolveInitialEarlyTargets('/', '', today), [
+    { path: 'bootstrap', etag: '"12"' },
+    { path: 'home?today=2026-12-23&month=2026-12', etag: '"12"' },
+  ]);
+  assert.deepEqual(
+    resolveInitialEarlyTargets('/record', '?date=2026-12-20', today),
+    [
+      { path: 'bootstrap', etag: '"12"' },
+      { path: 'record-day?date=2026-12-20', etag: '"11"' },
+    ],
+  );
+  assert.deepEqual(
+    resolveInitialEarlyTargets('/history', '?tab=analysis', today),
+    [
+      { path: 'bootstrap', etag: '"12"' },
+      {
+        path: `analytics/overview?start=${analysisRange.start}&end=${analysisRange.end}`,
+        etag: '"12"',
+      },
+    ],
+  );
+
+  const requested: Array<{ url: string; etag?: string }> = [];
+  const fakeFetch = (async (
+    input: string | URL | Request,
+    init?: RequestInit,
+  ) => {
+    const headers = init?.headers as Record<string, string> | undefined;
+
+    requested.push({
+      url: String(input),
+      etag: headers?.['If-None-Match'],
+    });
+
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  }) as typeof fetch;
+
+  startEarlyFetches('/', '', today, fakeFetch);
+  assert.deepEqual(requested, [
+    { url: '/api/v1/bootstrap', etag: '"12"' },
+    { url: '/api/v1/home?today=2026-12-23&month=2026-12', etag: '"12"' },
+  ]);
+
+  // ETag一致時は1回だけ消費でき、2回目はundefinedになる
+  const consumed = consumeEarlyFetch('bootstrap', '"12"');
+
+  assert.ok(consumed);
+  assert.equal((await consumed).status, 200);
+  assert.equal(consumeEarlyFetch('bootstrap', '"12"'), undefined);
+
+  // ETag不一致時は破棄してundefinedを返す
+  assert.equal(
+    consumeEarlyFetch('home?today=2026-12-23&month=2026-12', '"99"'),
+    undefined,
   );
 });

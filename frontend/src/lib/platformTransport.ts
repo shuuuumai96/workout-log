@@ -6,6 +6,7 @@ import {
   type ApiTransport,
   type ConflictPayload,
 } from './apiErrors';
+import { consumeEarlyFetch } from './earlyFetch';
 
 const DEFAULT_METHOD = 'POST';
 const CONTENT_TYPE_HEADER = 'Content-Type';
@@ -16,9 +17,12 @@ const NETWORK_ERROR_MESSAGE =
 const DEFAULT_API_ERROR_MESSAGE =
   '保存できませんでした。もう一度お試しください。';
 
-async function fetchResponse(path: string, init?: RequestInit) {
+async function fetchResponse(path: string, init?: RequestInit, etag?: string) {
+  const isSimpleGet = !init || (!init.method && init.body === undefined);
+  const preloaded = isSimpleGet ? consumeEarlyFetch(path, etag) : undefined;
+
   try {
-    return await fetch(apiPath(path), init);
+    return await (preloaded ?? fetch(apiPath(path), init));
   } catch (error) {
     throw new NetworkError(NETWORK_ERROR_MESSAGE, { cause: error });
   }
@@ -64,6 +68,7 @@ export const platformTransport: ApiTransport = {
     const response = await fetchResponse(
       path,
       etag ? { headers: { [IF_NONE_MATCH_HEADER]: etag } } : undefined,
+      etag,
     );
 
     if (response.status === HTTP_STATUS.NOT_MODIFIED) {

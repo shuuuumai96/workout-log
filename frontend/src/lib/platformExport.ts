@@ -1,7 +1,6 @@
 import { apiPath, exportPath } from '../../../shared/apiPaths';
 import { EXPORT_FILES, type ExportKind } from '../../../shared/exportFiles';
 import { DEMO_MODE } from './api';
-import { exportDemoJson } from './demoTransport';
 
 const DOWNLOAD_URL_LIFETIME_MS = 60_000;
 /** Android共有シートのIPC上限を避け、分析用JSONをテキスト共有する上限サイズ。 */
@@ -57,32 +56,40 @@ async function prepareShare(
   };
 }
 
-export async function exportWorkoutFile(
+async function loadExportBlob(
   kind: ExportKind,
   { start, end }: ExportPeriodInput,
-): Promise<PreparedExport | null> {
-  const { filename, period } = EXPORT_FILES[kind];
-  let blob: Blob;
+): Promise<Blob> {
+  const { period } = EXPORT_FILES[kind];
 
   if (DEMO_MODE) {
+    const { exportDemoJson } = await import('./demoTransport');
     const json = exportDemoJson(kind, period ? { start, end } : {});
 
-    blob = new Blob([json], { type: 'application/json' });
-  } else {
-    const query = new URLSearchParams([
-      ...(period && start ? [[START_QUERY_KEY, start]] : []),
-      ...(period && end ? [[END_QUERY_KEY, end]] : []),
-    ]);
-    const response = await fetch(
-      `${apiPath(exportPath(kind))}${query.size ? `?${query}` : ''}`,
-    );
-
-    if (!response.ok) {
-      throw new Error(EXPORT_FETCH_ERROR_MESSAGE);
-    }
-
-    blob = await response.blob();
+    return new Blob([json], { type: 'application/json' });
   }
+
+  const query = new URLSearchParams([
+    ...(period && start ? [[START_QUERY_KEY, start]] : []),
+    ...(period && end ? [[END_QUERY_KEY, end]] : []),
+  ]);
+  const response = await fetch(
+    `${apiPath(exportPath(kind))}${query.size ? `?${query}` : ''}`,
+  );
+
+  if (!response.ok) {
+    throw new Error(EXPORT_FETCH_ERROR_MESSAGE);
+  }
+
+  return response.blob();
+}
+
+export async function exportWorkoutFile(
+  kind: ExportKind,
+  periodInput: ExportPeriodInput,
+): Promise<PreparedExport | null> {
+  const { filename } = EXPORT_FILES[kind];
+  const blob = await loadExportBlob(kind, periodInput);
 
   const file = new File([blob], filename, {
     type: blob.type.split(CONTENT_TYPE_SEPARATOR)[0],

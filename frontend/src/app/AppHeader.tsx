@@ -74,9 +74,11 @@ function SaveStatus() {
 export function AppHeader({
   pathname,
   date,
+  onPrefetchRoute,
 }: {
   pathname: string;
   date: string;
+  onPrefetchRoute?: (path: string) => void;
 }) {
   return (
     <>
@@ -116,6 +118,9 @@ export function AppHeader({
                 linkProps={{
                   to: path === '/record' ? `/record?date=${date}` : path,
                   end: path !== '/record',
+                  onPointerEnter: () => onPrefetchRoute?.(path),
+                  onFocus: () => onPrefetchRoute?.(path),
+                  onTouchStart: () => onPrefetchRoute?.(path),
                 }}
                 active={active}
                 data-active={active}

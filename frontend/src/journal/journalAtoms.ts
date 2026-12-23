@@ -54,6 +54,7 @@ import {
   extractBootstrap,
   extractRecordDaySlice,
   mergeServerScope,
+  retainDaySlices,
   type WorkingSnapshot,
 } from './snapshotSlices';
 import type { UpdateJournal } from './types';
@@ -181,6 +182,59 @@ export const clearJournalErrorAtom = atom(null, (_get, set) => {
   set(journalAtom, (state) => ({ ...state, error: '' }));
 });
 
+function collectRetainedLoadedDays(
+  loadedDays: ReadonlyMap<string, number>,
+  minRevision: number,
+) {
+  const nextLoaded = new Map<string, number>();
+  const retainedDates = new Set<string>();
+
+  for (const [date, dayRevision] of loadedDays) {
+    if (dayRevision < minRevision) {
+      continue;
+    }
+
+    nextLoaded.set(date, dayRevision);
+    retainedDates.add(date);
+  }
+
+  return { nextLoaded, retainedDates };
+}
+
+function filterMapByKeys<V>(
+  source: ReadonlyMap<string, V>,
+  keys: ReadonlySet<string>,
+) {
+  const filtered = new Map<string, V>();
+
+  for (const [key, value] of source) {
+    if (!keys.has(key)) {
+      continue;
+    }
+
+    filtered.set(key, value);
+  }
+
+  return filtered;
+}
+
+function resolvePreservedSlices(
+  revisionChanged: boolean,
+  startSaved: WorkingSnapshot | undefined,
+  currentSaved: WorkingSnapshot | undefined,
+  retainedDates: ReadonlySet<string>,
+) {
+  if (!revisionChanged) {
+    return startSaved?.data ?? emptyState();
+  }
+
+  if (!currentSaved || retainedDates.size === 0) {
+    return emptyState();
+  }
+
+  return retainDaySlices(currentSaved.data, retainedDates);
+}
+
 export const loadJournalAtom = atom(
   null,
   async (get, set, forceReloadSlices = false) => {
@@ -201,29 +255,27 @@ export const loadJournalAtom = atom(
     set(loadingAtom, false);
     const current = get(journalAtom);
 
-    if (current.edit || current.saved !== start.saved) {
-      return;
-    }
-
     if (typeof result === 'string') {
-      set(journalAtom, { ...current, failure: 'loadFailed', error: result });
+      if (!current.edit && current.saved === start.saved) {
+        set(journalAtom, { ...current, failure: 'loadFailed', error: result });
+      }
 
       return;
     }
 
-    if (forceReloadSlices) {
-      clearViewCaches();
+    if (
+      current.edit ||
+      (current.saved &&
+        current.saved !== start.saved &&
+        current.saved.revision > result.revision)
+    ) {
+      return;
     }
 
-    const revisionChanged =
-      forceReloadSlices || result.revision !== start.saved?.revision;
+    const revisionChanged: boolean =
+      Boolean(forceReloadSlices) || result.revision !== start.saved?.revision;
 
-    if (revisionChanged) {
-      bootstrapCache.write(result);
-      set(loadedDaysAtom, new Map());
-      set(dayLoadErrorsBaseAtom, new Map());
-      set(dayContextsAtom, new Map());
-    } else if (start.saved && result === cachedBootstrap) {
+    if (!revisionChanged && start.saved && result === cachedBootstrap) {
       if (current.failure || current.error) {
         set(journalAtom, { ...current, failure: undefined, error: '' });
       }
@@ -231,9 +283,35 @@ export const loadJournalAtom = atom(
       return;
     }
 
-    const preservedSlices = revisionChanged
-      ? emptyState()
-      : (start.saved?.data ?? emptyState());
+    const retained =
+      revisionChanged && !forceReloadSlices
+        ? collectRetainedLoadedDays(get(loadedDaysAtom), result.revision)
+        : {
+            nextLoaded: new Map<string, number>(),
+            retainedDates: new Set<string>(),
+          };
+
+    if (forceReloadSlices) {
+      clearViewCaches();
+    }
+
+    if (revisionChanged) {
+      bootstrapCache.write(result);
+      set(loadedDaysAtom, retained.nextLoaded);
+      set(dayLoadErrorsBaseAtom, new Map());
+      set(dayContextsAtom, (prev) =>
+        retained.retainedDates.size > 0
+          ? filterMapByKeys(prev, retained.retainedDates)
+          : new Map(),
+      );
+    }
+
+    const preservedSlices = resolvePreservedSlices(
+      revisionChanged,
+      start.saved,
+      current.saved,
+      retained.retainedDates,
+    );
 
     set(journalAtom, {
       ...current,

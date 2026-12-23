@@ -1,0 +1,274 @@
+import { API_PATHS, apiPath } from '../../../shared/apiPaths';
+import { localDate, shiftDate } from '../../../shared/domain';
+
+export const CACHE_STORAGE_KEYS = {
+  bootstrap: 'workout-log-bootstrap:v2',
+  home: 'workout-log-home:v2',
+  history: 'workout-log-history:v2',
+  recordDay: 'workout-log-record-day:v2',
+  analyticsOverview: 'workout-log-analytics-overview:v2',
+} as const;
+
+export const DEFAULT_HISTORY_LIMIT = '40';
+
+export const DEFAULT_ANALYSIS_PERIOD_DAYS = 90;
+
+const ETAG_QUOTE = '"';
+const IF_NONE_MATCH_HEADER = 'If-None-Match';
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+export type EarlyFetchTarget = {
+  path: string;
+  etag?: string;
+};
+
+type PendingEarlyFetch = {
+  etag?: string;
+  promise: Promise<Response>;
+};
+
+type RouteTargetResolver = (search: string, today: string) => EarlyFetchTarget;
+type HistoryTabKey = 'analysis' | 'history';
+
+const pendingEarlyFetches = new Map<string, PendingEarlyFetch>();
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function toEtag(revision: unknown, minimum: number): string | undefined {
+  if (
+    typeof revision !== 'number' ||
+    !Number.isInteger(revision) ||
+    revision < minimum
+  ) {
+    return undefined;
+  }
+
+  return `${ETAG_QUOTE}${revision}${ETAG_QUOTE}`;
+}
+
+function readStoredJson(key: string): unknown {
+  if (typeof localStorage === 'undefined') {
+    return undefined;
+  }
+
+  try {
+    const raw = localStorage.getItem(key);
+
+    return raw ? JSON.parse(raw) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function parseValidIsoDate(value: string | null): string | null {
+  if (!value || !ISO_DATE_PATTERN.test(value)) {
+    return null;
+  }
+
+  const parsed = new Date(`${value}T12:00:00Z`);
+
+  if (
+    !Number.isFinite(parsed.getTime()) ||
+    parsed.toISOString().slice(0, 10) !== value
+  ) {
+    return null;
+  }
+
+  return value;
+}
+
+/** 分析概要の既定表示期間（直近3か月）を算出する。 */
+export function defaultAnalysisRange(today: string) {
+  return {
+    start: shiftDate(today, -(DEFAULT_ANALYSIS_PERIOD_DAYS - 1)),
+    end: today,
+  };
+}
+
+/** クエリパラメータ付きの相対APIパスを組み立てる。 */
+export function buildApiQueryPath(
+  basePath: string,
+  params: Record<string, string | undefined>,
+) {
+  const query = new URLSearchParams();
+
+  for (const [key, value] of Object.entries(params)) {
+    if (value) {
+      query.set(key, value);
+    }
+  }
+
+  return query.size > 0 ? `${basePath}?${query}` : basePath;
+}
+
+function resolveBootstrapTarget(): EarlyFetchTarget {
+  const stored = readStoredJson(CACHE_STORAGE_KEYS.bootstrap);
+  const etag = isRecord(stored) ? toEtag(stored.revision, 0) : undefined;
+
+  return { path: API_PATHS.bootstrap, etag };
+}
+
+function readDataRevisionEtag(
+  stored: unknown,
+  matches: (record: Record<string, unknown>) => boolean,
+): string | undefined {
+  if (!isRecord(stored) || !matches(stored) || !isRecord(stored.data)) {
+    return undefined;
+  }
+
+  return toEtag(stored.data.revision, 1);
+}
+
+const resolveHomeTarget: RouteTargetResolver = (_search, today) => {
+  const month = today.slice(0, 7);
+  const stored = readStoredJson(CACHE_STORAGE_KEYS.home);
+
+  return {
+    path: buildApiQueryPath(API_PATHS.home, { today, month }),
+    etag: readDataRevisionEtag(
+      stored,
+      (record) => record.today === today && record.month === month,
+    ),
+  };
+};
+
+const resolveRecordTarget: RouteTargetResolver = (search, today) => {
+  const date =
+    parseValidIsoDate(new URLSearchParams(search).get('date')) ?? today;
+  const stored = readStoredJson(CACHE_STORAGE_KEYS.recordDay);
+  const etag =
+    isRecord(stored) && stored.date === date
+      ? toEtag(stored.revision, 1)
+      : undefined;
+
+  return {
+    path: buildApiQueryPath(API_PATHS.recordDay, { date }),
+    etag,
+  };
+};
+
+const resolveAnalyticsTarget: RouteTargetResolver = (_search, today) => {
+  const range = defaultAnalysisRange(today);
+  const stored = readStoredJson(CACHE_STORAGE_KEYS.analyticsOverview);
+
+  return {
+    path: buildApiQueryPath(API_PATHS.analyticsOverview, range),
+    etag: readDataRevisionEtag(
+      stored,
+      (record) =>
+        record.start === range.start &&
+        record.end === range.end &&
+        !record.muscle,
+    ),
+  };
+};
+
+const resolveHistoryListTarget: RouteTargetResolver = () => {
+  const stored = readStoredJson(CACHE_STORAGE_KEYS.history);
+  const etag = isRecord(stored) ? toEtag(stored.revision, 1) : undefined;
+
+  return {
+    path: buildApiQueryPath(API_PATHS.history, {
+      completion: 'all',
+      limit: DEFAULT_HISTORY_LIMIT,
+    }),
+    etag,
+  };
+};
+
+const HISTORY_TAB_TARGET_RESOLVERS: Record<HistoryTabKey, RouteTargetResolver> =
+  {
+    analysis: resolveAnalyticsTarget,
+    history: resolveHistoryListTarget,
+  };
+
+const resolveHistoryTarget: RouteTargetResolver = (search, today) => {
+  const tab: HistoryTabKey =
+    new URLSearchParams(search).get('tab') === 'analysis'
+      ? 'analysis'
+      : 'history';
+
+  return HISTORY_TAB_TARGET_RESOLVERS[tab](search, today);
+};
+
+const EARLY_ROUTE_RESOLVERS: Record<string, RouteTargetResolver> = {
+  '/': resolveHomeTarget,
+  '/record': resolveRecordTarget,
+  '/record/exercises': resolveRecordTarget,
+  '/history': resolveHistoryTarget,
+};
+
+/** 初期URLに対応する先行取得対象（APIパスとキャッシュ済みETag）を解決する。 */
+export function resolveInitialEarlyTargets(
+  pathname: string,
+  search: string,
+  today: string,
+): EarlyFetchTarget[] {
+  const bootstrapTarget = resolveBootstrapTarget();
+
+  if (!Object.hasOwn(EARLY_ROUTE_RESOLVERS, pathname)) {
+    return [bootstrapTarget];
+  }
+
+  return [bootstrapTarget, EARLY_ROUTE_RESOLVERS[pathname](search, today)];
+}
+
+/** 初期HTML読み込み段階でbootstrapと初期ルートAPIのfetchを並列開始する。 */
+export function startEarlyFetches(
+  pathname: string,
+  search: string,
+  today = localDate(),
+  fetcher: typeof fetch = fetch,
+) {
+  for (const { path, etag } of resolveInitialEarlyTargets(
+    pathname,
+    search,
+    today,
+  )) {
+    if (pendingEarlyFetches.has(path)) {
+      continue;
+    }
+
+    const promise = fetcher(
+      apiPath(path),
+      etag ? { headers: { [IF_NONE_MATCH_HEADER]: etag } } : undefined,
+    );
+
+    // 消費前にネットワーク失敗しても未処理rejectionにならないよう抑止する
+    void promise.catch(() => undefined);
+    pendingEarlyFetches.set(path, { etag, promise });
+  }
+}
+
+/** 先行開始済みのfetchが条件一致すれば消費して返す。 */
+export function consumeEarlyFetch(
+  path: string,
+  etag?: string,
+): Promise<Response> | undefined {
+  const entry = pendingEarlyFetches.get(path);
+
+  if (!entry) {
+    return undefined;
+  }
+
+  pendingEarlyFetches.delete(path);
+
+  return entry.etag === etag ? entry.promise : undefined;
+}
+
+/** テスト用に先行fetchレジストリを初期化する。 */
+export function resetEarlyFetches() {
+  pendingEarlyFetches.clear();
+}
+
+const isDemoMode = typeof __DEMO_MODE__ !== 'undefined' && __DEMO_MODE__;
+
+if (
+  !isDemoMode &&
+  typeof window !== 'undefined' &&
+  typeof fetch === 'function'
+) {
+  startEarlyFetches(window.location.pathname, window.location.search);
+}
