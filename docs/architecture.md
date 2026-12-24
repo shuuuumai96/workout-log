@@ -16,7 +16,7 @@ frontend/src/
 │   ├── templates/          テンプレート管理・メニュー表・スケジュールメモ
 │   └── settings/           設定・データ管理
 ├── journal/                Jotai状態管理（記録・表示テーマ）・自動保存・下書き・キャッシュ（index.ts経由で公開）
-├── lib/                    HTTP/デモクライアント（api.ts経由で公開）・日付表示・共通ラベル・ID生成（Jotai/UI非依存）
+├── lib/                    HTTP/デモクライアント（api.ts経由・デモは遅延読込）・初期先行取得（earlyFetch.ts）・日付表示・共通ラベル・ID生成（Jotai/UI非依存）
 └── styles/index.css        TailwindとKonstaテーマの読み込み・最小限の共通設定
 
 backend/
@@ -63,4 +63,4 @@ tests/
 
 ### 日常の保存とスコープ付き取得
 
-ブラウザは起動時に `GET /api/v1/bootstrap` で軽量な種目・テンプレート・設定マスターのみを取得し、ホーム（`/api/v1/home`）、日別記録（`/api/v1/record-day`）、履歴一覧（`/api/v1/history` のカーソルページネーション）、分析（`/api/v1/analytics/overview` および `/api/v1/analytics/exercise-detail` のSQL集計）はそれぞれ表示範囲だけをSQLから取得する。編集時は変更行の旧値・新値と冪等キー `mutation_id` を `POST /api/v1/mutations` へ送り、1つの即時トランザクションで対象行だけを検証・更新して `revision` を進める。競合（HTTP 409）時は `POST /api/v1/mutations/inspect` で対象ID・日付の最新値だけを取得して比較・再適用できる。全データの置換はバックアップ復元（`POST /api/v1/import/backup`）のみが行う。
+ブラウザはHTML読み込み段階の独立チャンク（`lib/earlyFetch.ts`）で `GET /api/v1/bootstrap` と初期ルートAPIを先行取得し、種目・テンプレート・設定マスターと表示範囲データ（`/api/v1/home`・`/api/v1/record-day`・`/api/v1/history`・`/api/v1/analytics/overview`・`/api/v1/analytics/exercise-detail`）を並列ロードする。初期表示後は2段階のアイドルウォームアップとナビゲーション時の事前取得で遷移待ちを抑える。編集時は変更行の旧値・新値と冪等キー `mutation_id` を `POST /api/v1/mutations` へ送り、1つの即時トランザクションで対象行だけを検証・更新して `revision` を進める。競合（HTTP 409）時は `POST /api/v1/mutations/inspect` で対象ID・日付の最新値だけを取得して比較・再適用できる。全データの置換はバックアップ復元（`POST /api/v1/import/backup`）のみが行う。

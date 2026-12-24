@@ -79,7 +79,8 @@ flowchart TB
 | `localStorage`   | `workout-log-bootstrap:v2`           | `bootstrapCache.ts`     | `/bootstrap` の ETag 付きキャッシュ（アイドル時遅延書込、容量逼迫時は下書き優先で退避削除）。                                                  |
 | `localStorage`   | `workout-log-home:v2`                | `viewCache.ts`          | `/home` の ETag 付きキャッシュ。                                                                                                               |
 | `localStorage`   | `workout-log-history:v2`             | `viewCache.ts`          | `/history` の ETag 付きキャッシュ。                                                                                                            |
-| `localStorage`   | `workout-log-record-day:v2`          | `viewCache.ts`          | `/record-day` の ETag 付きキャッシュ（最大14日分の作業キャッシュと併用）。                                                                     |
+| `localStorage`   | `workout-log-record-day:v2`          | `viewCache.ts`          | `/record-day` の ETag 付きキャッシュ（最大30日分の作業キャッシュと併用）。                                                                     |
+| `localStorage`   | `workout-log-analytics-overview:v2`  | `viewCache.ts`          | `/analytics/overview` の既定3か月分 ETag 付きキャッシュ。                                                                                      |
 | `localStorage`   | `workout-log.theme`                  | `journal/themeAtoms.ts` | 表示テーマ（`system` / `light` / `dark`）。                                                                                                    |
 | `localStorage`   | `workout-log-rest-seconds:v1`        | `useRestTimer.ts`       | 休憩タイマーの設定秒数（1〜86,400、既定 180）。                                                                                                |
 | `sessionStorage` | `workout-log-chunk-reload`           | `app/Root.tsx`          | `vite:preloadError` 発生時の単発リロード抑止フラグ。                                                                                           |
@@ -337,9 +338,9 @@ flowchart TB
 
 ### 4.1 起動・スコープ付きデータ取得
 
-1. `app/Root.tsx`（`initializeApp`）が React マウント前に `localStorage` の `workout-log-bootstrap:v2` を読み出し、並行して初期ルートに必要なビュー（`/home`, `/record-day`, `/history`）をプリロードする。
-2. `JournalLifecycle` が `GET /api/v1/bootstrap` を送信する（キャッシュ存在時は `If-None-Match` を付与し、`304` ならローカルキャッシュを維持）。
-3. 各画面は必要範囲だけをオンデマンド取得する（記録画面は `/record-day` と最大14日分の LRU キャッシュ、履歴画面は `/history` のカーソルページネーション、分析画面は全体概況 `/analytics/overview` と種目別詳細 `/analytics/exercise-detail`）。
+1. HTML 読み込み段階の独立チャンク（`lib/earlyFetch.ts`、ビルド時に `index.html` 先頭へ昇格）が `localStorage` のキャッシュ済みリビジョンから `If-None-Match` を組み立て、`GET /api/v1/bootstrap` と初期ルート API（`/home`, `/record-day`, `/history`, `/analytics/overview`）を React/UI バンドル読込と並列で先行開始する。
+2. `app/Root.tsx`（`initializeApp`）が先行 fetch を引き継ぎつつ初期ルートのビュー・チャンク（分析タブ時は `AnalysisPanel` / `HistoryChart`）をプリロードする。デモ用トランスポート（`demoTransport.ts`）は動的 `import()` で本番初期バンドルから分離する。
+3. `JournalLifecycle` が `GET /api/v1/bootstrap` を同期（`304` ならローカルキャッシュ維持、更新時は新しい日別スライスを保持）し、初期表示後に2段階のアイドルウォームアップ（ホーム・当日記録 → 履歴一覧）を実行する。各画面はナビゲーション時の事前取得とオンデマンド取得を組み合わせる（記録画面は `/record-day` と最大30日分の LRU キャッシュ、履歴画面は `/history` のカーソルページネーション、分析画面は全体概況 `/analytics/overview` と種目別詳細 `/analytics/exercise-detail`）。
 
 ### 4.2 編集・自動保存・行単位楽観ロック・冪等性
 
@@ -439,8 +440,8 @@ sequenceDiagram
   - `fireAtMs` は `[now - 5s, now + 24h + 60s]` の整数に制限。`push_timers` は最大 32 件（超過時は最古を削除）。サーバー起動時に 60 秒以上過去の予約を破棄し、残りを再スケジュールする。
   - クライアント側は SW からの `{ type: 'workout-rest-timer-pushed' }` メッセージを監視し、Push 予約済み時は 1,500 ms 待機して未着の場合のみローカル通知へフォールバックする（重複通知防止）。
 - **Service Worker キャッシュ戦略（`frontend/public/sw.js`）**:
-  - キャッシュ名 `workout-static-v8`（本番ビルドのみ登録）。同一オリジン `GET` のみ対象とし、`/api/*` は対象外。
-  - アプリシェル（`/`, `/record`, `/record/exercises`, `/history`, `/settings`, `/exercises`）および公開アイコン・マニフェスト：Stale-While-Revalidate。
+  - キャッシュ名 `workout-static-v9`（本番ビルドのみ登録）。同一オリジン `GET` のみ対象とし、`/api/*` は対象外。
+  - アプリシェル（`/`, `/record`, `/record/exercises`, `/history`, `/settings`, `/exercises`, `/templates`）および公開アイコン・マニフェスト：Stale-While-Revalidate。
   - ハッシュ付きビルド資材（`/assets/*.(js|css|wasm)`）：Cache-First。
 
 ---
