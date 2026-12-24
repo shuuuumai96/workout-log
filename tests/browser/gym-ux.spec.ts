@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 import { localDate } from '../../shared/domain';
 import type { AppState } from '../../shared/schemas';
 import { emptyState } from '../../shared/state';

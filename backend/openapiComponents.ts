@@ -1,4 +1,3 @@
-import type { FastifyInstance } from 'fastify';
 import type { TSchema } from '@sinclair/typebox';
 import { AnalysisExport } from '../shared/analysisExport.js';
 import {
@@ -195,11 +194,14 @@ function replaceSchemasInTree(
   return next;
 }
 
-/** 共有TypeBoxスキーマをFastifyへ登録し、OpenAPIのcomponents.schemasへ出力させる。 */
-export function registerOpenApiSchemas(app: FastifyInstance) {
-  for (const [name, schema] of SHARED_OPENAPI_SCHEMAS) {
-    app.addSchema({ ...schema, $id: name });
-  }
+/** 共有TypeBoxスキーマをOpenAPIのcomponents.schemas向けオブジェクトとして返す。 */
+export function buildOpenApiComponentSchemas(): Record<string, TSchema> {
+  return Object.fromEntries(
+    SHARED_OPENAPI_SCHEMAS.map(([name, schema]) => [
+      name,
+      structuredClone(schema),
+    ]),
+  );
 }
 
 /** Fastifyがインライン展開した重複スキーマをcomponents.schemasへの$refへ統一する。 */

@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext } from '@playwright/test';
+import { test, expect, type APIRequestContext } from './fixtures';
 import { readFile } from 'node:fs/promises';
 import type { Static } from '@sinclair/typebox';
 import { decodeAnalysisSet } from '../helpers/analysisExport';

@@ -1,10 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {
-  test,
-  expect,
-  type APIRequestContext,
-  type Page,
-} from '@playwright/test';
+import { test, expect, type APIRequestContext, type Page } from './fixtures';
 import type { AppState } from '../../shared/schemas';
 import { emptyState } from '../../shared/state';
 import { localDate } from '../../shared/domain';
@@ -15,7 +10,17 @@ const MOBILE_WIDTH = 390;
 const DESKTOP_VIEWPORT = { width: 1280, height: 900 };
 const EXERCISE_NAME = 'スクワット';
 const CUSTOM_EXERCISE_NAME = '自分用スクワット';
-const AUTOSAVE_OBSERVATION_MS = 1100;
+const AUTOSAVE_OBSERVATION_MS = 250;
+const SHOULD_CAPTURE_SCREENSHOTS = process.env.CAPTURE_SCREENSHOTS === '1';
+
+async function maybeScreenshot(
+  page: Page,
+  options: Parameters<Page['screenshot']>[0],
+) {
+  if (SHOULD_CAPTURE_SCREENSHOTS) {
+    await page.screenshot(options);
+  }
+}
 
 async function replaceTestState(request: APIRequestContext, data: AppState) {
   await replaceTestDatabase(request, data);
@@ -132,6 +137,8 @@ test.describe('タッチ操作', () => {
       await fingerDown(x, y);
       await fingerMove(x - 24, y);
       await expect(content).toHaveCSS('translate', '-24px');
+      // 閾値(0.11px/ms)未満のゆっくりした引き戻しとして離す。
+      await page.waitForTimeout(240);
       await fingerUp();
       await expect(content).toHaveCSS('translate', '0px');
       await expect(remove).toHaveCount(0);
@@ -858,10 +865,13 @@ test('ホームから種目を作成し、その場で3セットを記録・保�
     page.viewportSize()!.height,
   );
   await expectNoHorizontalScroll(page);
-  await page.screenshot({ path: 'docs/mobile-record.png', fullPage: true });
+  await maybeScreenshot(page, {
+    path: 'docs/mobile-record.png',
+    fullPage: true,
+  });
   await page.getByRole('button', { name: '今日の成果を見る' }).click();
   await expect(page.locator('.receipt-count strong')).toHaveText('3');
-  await page.screenshot({
+  await maybeScreenshot(page, {
     path: 'docs/mobile-session-summary.png',
     animations: 'disabled',
     fullPage: true,
@@ -878,7 +888,10 @@ test('ホームから種目を作成し、その場で3セットを記録・保�
     page.locator('.history-chart .recharts-surface').first(),
   ).toBeVisible();
   await expectNoHorizontalScroll(page);
-  await page.screenshot({ path: 'docs/mobile-history.png', fullPage: true });
+  await maybeScreenshot(page, {
+    path: 'docs/mobile-history.png',
+    fullPage: true,
+  });
 });
 
 test('通信失敗で入力が残り、再試行で保存できる', async ({ page, request }) => {
@@ -957,7 +970,7 @@ test('空の記録から部位別の種目一覧を開き、選んだ種目だ�
   expect(before.exercises).toHaveLength(0);
   expect(before.workouts).toHaveLength(0);
   await expectNoHorizontalScroll(page);
-  await page.screenshot({
+  await maybeScreenshot(page, {
     path: 'docs/mobile-exercise-selection.png',
     fullPage: false,
   });
@@ -1232,7 +1245,10 @@ test('カレンダーの曜日位置と月移動が正しい', async ({ page, re
     String(today.getDate()),
   );
   await expectNoHorizontalScroll(page);
-  await page.screenshot({ path: 'docs/mobile-home.png', fullPage: true });
+  await maybeScreenshot(page, {
+    path: 'docs/mobile-home.png',
+    fullPage: true,
+  });
 });
 
 test('デスクトップ幅でも記録と履歴を操作できる', async ({ page, request }) => {
@@ -1244,7 +1260,10 @@ test('デスクトップ幅でも記録と履歴を操作できる', async ({ pa
   ).toBeVisible();
   await expect(page.getByLabel('重量 kg', { exact: true })).toHaveValue('42.5');
   await expectNoHorizontalScroll(page, DESKTOP_VIEWPORT.width);
-  await page.screenshot({ path: 'docs/desktop-record.png', fullPage: true });
+  await maybeScreenshot(page, {
+    path: 'docs/desktop-record.png',
+    fullPage: true,
+  });
   await page.getByRole('link', { name: '履歴', exact: true }).click();
   await page
     .getByRole('tab', { name: '分析', exact: true })
@@ -1254,7 +1273,10 @@ test('デスクトップ幅でも記録と履歴を操作できる', async ({ pa
   await expect(
     page.locator('.history-chart .recharts-surface').first(),
   ).toBeVisible();
-  await page.screenshot({ path: 'docs/desktop-history.png', fullPage: true });
+  await maybeScreenshot(page, {
+    path: 'docs/desktop-history.png',
+    fullPage: true,
+  });
 });
 
 test('以前に保存された空セットを実施記録として表示せず、データ自体は保持する', async ({

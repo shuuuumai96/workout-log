@@ -1,15 +1,18 @@
 import { expect, type APIRequestContext } from '@playwright/test';
 import { BACKUP_SCHEMA_VERSION, type AppState } from '../../shared/schemas';
 
-const expectedPort = process.env.PLAYWRIGHT_PORT || '3100';
+const basePort = Number(process.env.PLAYWRIGHT_PORT || '3100');
+const MAX_WORKER_PORT_OFFSET = 64;
 
 export async function replaceTestDatabase(
   request: APIRequestContext,
   data: AppState,
 ) {
   const bootstrap = await request.get('/api/v1/bootstrap');
+  const actualPort = Number(new URL(bootstrap.url()).port);
 
-  expect(new URL(bootstrap.url()).port).toBe(expectedPort);
+  expect(actualPort).toBeGreaterThanOrEqual(basePort);
+  expect(actualPort).toBeLessThan(basePort + MAX_WORKER_PORT_OFFSET);
   const { revision } = (await bootstrap.json()) as { revision: number };
   const result = await request.post('/api/v1/import/backup', {
     data: {

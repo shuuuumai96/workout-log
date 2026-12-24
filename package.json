@@ -22,9 +22,9 @@
     "format:check": "prettier --check .",
     "backup": "bun backend/backup.ts",
     "lint:correctness": "oxlint --type-aware --deny-warnings --report-unused-disable-directives .",
-    "lint:readability": "eslint . --max-warnings 0",
+    "lint:readability": "eslint . --cache --cache-location node_modules/.cache/eslint --max-warnings 0",
     "lint:deps": "depcruise backend frontend/src shared --config .dependency-cruiser.mjs",
-    "check": "bun run lint && bun run format:check && bun run typecheck && bun run test"
+    "check": "bun tools/run-check.mjs"
   },
   "keywords": [],
   "license": "AGPL-3.0-only",

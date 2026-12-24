@@ -24,7 +24,20 @@ import {
 } from './viewCache';
 import type { JournalStatus } from './status';
 
-const AUTOSAVE_DELAY_MS = 700;
+const DEFAULT_AUTOSAVE_DELAY_MS = 700;
+
+function resolveAutosaveDelayMs(): number {
+  const override = (
+    window as Window & { __WORKOUT_AUTOSAVE_DELAY_MS__?: unknown }
+  ).__WORKOUT_AUTOSAVE_DELAY_MS__;
+
+  return typeof override === 'number' &&
+    Number.isFinite(override) &&
+    override >= 0
+    ? override
+    : DEFAULT_AUTOSAVE_DELAY_MS;
+}
+
 const PRIMARY_WARMUP_TIMEOUT_MS = 2000;
 const PRIMARY_WARMUP_FALLBACK_MS = 600;
 const SECONDARY_WARMUP_TIMEOUT_MS = 4000;
@@ -47,7 +60,7 @@ export function JournalLifecycle() {
       if (store.get(journalAutosaveAtom)) {
         timeout = setTimeout(
           () => void store.set(saveJournalAtom),
-          AUTOSAVE_DELAY_MS,
+          resolveAutosaveDelayMs(),
         );
       }
     }

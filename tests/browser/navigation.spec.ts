@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { emptyState } from '../../shared/state';
 import { replaceTestDatabase } from './helpers';
 
@@ -115,6 +115,15 @@ test('スクロールした画面から切り替えた最初の描画で先頭�
   await expect(
     page.getByRole('heading', { name: '設定', exact: true }),
   ).toBeVisible();
+  await page.waitForFunction(() =>
+    (
+      window as unknown as {
+        navigationFrames: { path: string; heading: string }[];
+      }
+    ).navigationFrames.some(
+      (frame) => frame.path === '/settings' && frame.heading === '設定',
+    ),
+  );
   const frames = await page.evaluate(() =>
     (
       window as unknown as {
@@ -403,8 +412,8 @@ test('主要画面の巡回でCSP違反やコンソールエラーが発生し�
   });
 
   for (const path of ['/', '/record', '/history', '/settings', '/exercises']) {
-    await page.goto(path, { waitUntil: 'networkidle' });
-    await expect(page.locator('#root')).not.toBeEmpty();
+    await page.goto(path, { waitUntil: 'load' });
+    await expect(page.locator('.app-main h1').first()).toBeVisible();
   }
 
   expect(cspViolations).toEqual([]);

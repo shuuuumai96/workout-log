@@ -79,7 +79,7 @@ React / Vite、Konsta UI / Tailwind CSSで画面を作り、Fastify 5 / TypeBox�
 
 機能と受入条件は[要件定義書](requirements.md)、画面と外部仕様は[基本設計書](basic-design.md)、内部処理とデータ形式は[詳細設計書](detailed-design.md)を参照してください。モジュールの責務は[ソース構成](architecture.md)、変更時の約束は[開発ガイド](../AGENTS.md)に記載しています。アプリのバージョンは `package.json` を正本とし、APIの `/api/v1/` とバックアップの `schema_version` は別に管理します。
 
-`test:ui` は Docker の `e2e` サービスでは同梱の Chromium、ホスト実行時は既定でインストール済み Microsoft Edge を使います（環境変数 `PLAYWRIGHT_CHANNEL` で切り替え可能）。テスト用ポート3100とテスト用DB（Docker 内はボリューム上の `/app/data/browser-test.db`、ホスト実行時は `data/browser-test.db`）を使用し、テスト用DBの内容を初期化します。通常のDBは対象外です。
+`test:ui` は Docker の `e2e` サービスでは同梱の Chromium、ホスト実行時は既定でインストール済み Microsoft Edge を使います（環境変数 `PLAYWRIGHT_CHANNEL` で切り替え可能）。ワーカーごとに独立したポート（既定 3100 起点、環境変数 `PLAYWRIGHT_PORT` / `PLAYWRIGHT_WORKERS` で変更可能）とテスト用DB（Docker 内は `/app/data/browser-test.db`、ホスト実行時は `data/browser-test.db` およびワーカー別一時ファイル）を使用して並列実行し、通常のDBは対象外です。記録画面の参考スクリーンショット（`docs/mobile-*.png` 等）を再生成する場合は `CAPTURE_SCREENSHOTS=1` を付けて実行します。
 
 `bun run build` は型チェック、Webビルド、静的アセットの事前圧縮、`docs/openapi.json` の生成を行います。Fastifyはブラウザの `Accept-Encoding` に応じて Brotli、gzip、または元のファイルを配信します。稼働中の仕様は `/api/v1/openapi.json`、ヘルスチェックは `/api/v1/health` です。個別リソースAPIに加え、スコープ取得API（`/api/v1/bootstrap`・`/home`・`/record-day`・`/history`・`/analytics/summary`・`/analytics/overview`・`/analytics/exercise-detail`）と行単位楽観ロック更新API（`/api/v1/mutations`）を提供しています。
 

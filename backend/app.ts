@@ -1,5 +1,9 @@
 import { API_PATHS, apiPath } from '../shared/apiPaths.js';
-import Fastify from 'fastify';
+import Fastify, {
+  type FastifySchema,
+  type FastifySchemaCompiler,
+} from 'fastify';
+import type { FastifySerializerCompiler } from 'fastify/types/schema.js';
 import swagger from '@fastify/swagger';
 import staticFiles from '@fastify/static';
 import { existsSync } from 'node:fs';
@@ -13,8 +17,8 @@ import {
 } from './requestSecurity.js';
 import { registerRoutes } from './routes/index.js';
 import {
+  buildOpenApiComponentSchemas,
   deduplicateOpenApiObject,
-  registerOpenApiSchemas,
 } from './openapiComponents.js';
 import {
   createBackendServices,
@@ -65,13 +69,117 @@ const LOG_REDACT_PATHS = [
   '*.d',
 ];
 
+const AJV_CUSTOM_OPTIONS = {
+  coerceTypes: false,
+  removeAdditional: false,
+} as const;
+
+type CachedSchemaCompilers = {
+  validatorCompiler: FastifySchemaCompiler<FastifySchema>;
+  serializerCompiler: FastifySerializerCompiler<FastifySchema>;
+};
+
+const schemaKeyCache = new WeakMap<object, string>();
+let cachedCompilersPromise: Promise<CachedSchemaCompilers> | undefined;
+
+function schemaCacheKey(schema: unknown): string {
+  if (schema && typeof schema === 'object') {
+    const cached = schemaKeyCache.get(schema);
+
+    if (cached !== undefined) {
+      return cached;
+    }
+
+    const serialized = JSON.stringify(schema);
+
+    schemaKeyCache.set(schema, serialized);
+
+    return serialized;
+  }
+
+  return JSON.stringify(schema);
+}
+
+/**
+ * Fastify標準のバリデータ・シリアライザコンパイラをプロセス内で再利用し、
+ * 同一スキーマの重複コンパイルとテストごとの再生成コストを削減する。
+ */
+async function buildCachedSchemaCompilers(): Promise<CachedSchemaCompilers> {
+  const probe = Fastify({
+    ajv: { customOptions: AJV_CUSTOM_OPTIONS },
+    logger: false,
+  });
+
+  probe.get(
+    '/__schema_probe',
+    {
+      schema: {
+        querystring: { type: 'object', properties: { p: { type: 'string' } } },
+        response: {
+          200: { type: 'object', properties: { ok: { type: 'boolean' } } },
+        },
+      },
+    },
+    async () => ({ ok: true }),
+  );
+  await probe.ready();
+  const baseValidator = probe.validatorCompiler;
+  const baseSerializer = probe.serializerCompiler;
+
+  await probe.close();
+
+  if (!baseValidator || !baseSerializer) {
+    throw new Error('Fastify schema compilers could not be initialized');
+  }
+
+  const validatorCache = new Map<string, ReturnType<typeof baseValidator>>();
+  const serializerCache = new Map<string, ReturnType<typeof baseSerializer>>();
+
+  return {
+    validatorCompiler(routeSchema) {
+      const key = `${routeSchema.httpPart ?? ''}:${schemaCacheKey(routeSchema.schema)}`;
+      const cached = validatorCache.get(key);
+
+      if (cached) {
+        return cached;
+      }
+
+      const compiled = baseValidator(routeSchema);
+
+      validatorCache.set(key, compiled);
+
+      return compiled;
+    },
+    serializerCompiler(routeSchema) {
+      const key = schemaCacheKey(routeSchema.schema);
+      const cached = serializerCache.get(key);
+
+      if (cached) {
+        return cached;
+      }
+
+      const compiled = baseSerializer(routeSchema);
+
+      serializerCache.set(key, compiled);
+
+      return compiled;
+    },
+  };
+}
+
+function getCachedSchemaCompilers(): Promise<CachedSchemaCompilers> {
+  cachedCompilersPromise ??= buildCachedSchemaCompilers();
+
+  return cachedCompilersPromise;
+}
+
 export async function createApp(
   path = process.env.DATABASE_PATH || 'data/workout.db',
   allowedOrigins = process.env.WORKOUT_ALLOWED_ORIGINS || '',
   pushDispatcher?: PushDispatcher,
 ) {
   const app = Fastify({
-    ajv: { customOptions: { coerceTypes: false, removeAdditional: false } },
+    ajv: { customOptions: AJV_CUSTOM_OPTIONS },
     logger:
       process.env.NODE_ENV !== 'test'
         ? { redact: { paths: LOG_REDACT_PATHS, censor: '[REDACTED]' } }
@@ -80,6 +188,11 @@ export async function createApp(
     requestTimeout: REQUEST_TIMEOUT_MS,
     connectionTimeout: CONNECTION_TIMEOUT_MS,
   });
+
+  const compilers = await getCachedSchemaCompilers();
+
+  app.setValidatorCompiler(compilers.validatorCompiler);
+  app.setSerializerCompiler(compilers.serializerCompiler);
 
   app.server.headersTimeout = HEADERS_TIMEOUT_MS;
   registerErrorHandler(app);
@@ -96,10 +209,8 @@ export async function createApp(
   await app.register(swagger, {
     openapi: {
       info: { title: 'Workout Log API', version: APPLICATION_VERSION },
-    },
-    refResolver: {
-      buildLocalReference(json) {
-        return String(json.$id);
+      components: {
+        schemas: buildOpenApiComponentSchemas(),
       },
     },
     transformObject(documentObject) {
@@ -110,7 +221,6 @@ export async function createApp(
       return documentObject.swaggerObject;
     },
   });
-  registerOpenApiSchemas(app);
   registerRoutes(app, services);
   app.get(apiPath(API_PATHS.openapi), async () => app.swagger());
   if (existsSync(resolve('dist/index.html'))) {
