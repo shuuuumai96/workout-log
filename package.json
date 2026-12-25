@@ -17,6 +17,7 @@
     "build:pages": "bun run typecheck && bun tools/build-pages.mjs",
     "build:android": "bun run typecheck && bun tools/build-android.mjs",
     "android:apk": "bun run typecheck && bun tools/build-android.mjs --apk",
+    "android:release": "bun run typecheck && bun tools/build-android.mjs --release",
     "android:open": "bun --bun x cap open android",
     "openapi": "bun backend/openapi.ts",
     "test": "bun test .test.ts",

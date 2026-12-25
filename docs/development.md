@@ -171,11 +171,15 @@ bun run build:android
 # 上記に加えて Debug APK を生成（android/app/build/outputs/apk/debug/app-debug.apk）
 bun run android:apk
 
+# 署名済み Release APK を生成（android/app/build/outputs/apk/release/app-release.apk）
+bun run android:release
+
 # Android Studio で android/ プロジェクトを開く
 bun run android:open
 ```
 
-- `tools/build-android.mjs` は `VITE_ANDROID_APP=true`・`VITE_BASE_PATH=./` でフロントエンドをビルドし、`cap sync android` を実行します。`--apk` 指定時は `ANDROID_HOME` / `JAVA_HOME` を補完して Gradle の `assembleDebug` を実行します。
+- `tools/build-android.mjs` は `VITE_ANDROID_APP=true`・`VITE_BASE_PATH=./` でフロントエンドをビルドし、`cap sync android` を実行します。`--apk` で `assembleDebug`、`--release` で `assembleRelease`（R8 最適化・リソース縮小・署名）を実行します。
+- Release 署名には `android/keystore.properties`（Git 管理外）または環境変数 `ANDROID_KEYSTORE_PATH` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD` を使用します。秘密鍵（`.jks`）とパスワードはリポジトリへ含めず、手元の安全な場所へバックアップしてください。
 - サーバー接続モードでは `CapacitorHttp` 経由でリクエストするため、既存サーバー側の `WORKOUT_ALLOWED_ORIGINS` 設定やセキュリティ制約を緩める必要はありません。
 - Web 本番ビルド（`bun run build`）や GitHub Pages デモ版ビルド（`bun run build:pages`）へ影響を与えないため、Android ビルド後にローカルサーバーをそのまま起動する場合は `bun run build` で Web 向け `dist/` を再生成してください。
 

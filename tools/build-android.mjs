@@ -2,7 +2,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const buildApk = process.argv.includes('--apk');
+const buildRelease = process.argv.includes('--release');
+const buildDebug = process.argv.includes('--apk');
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
@@ -29,7 +30,7 @@ for (const filename of ['manifest.webmanifest', 'sw.js']) {
 
 run('bun', ['--bun', 'x', 'cap', 'sync', 'android']);
 
-if (buildApk) {
+if (buildDebug || buildRelease) {
   const sdkRoot =
     process.env.ANDROID_HOME ||
     process.env.ANDROID_SDK_ROOT ||
@@ -59,8 +60,9 @@ if (buildApk) {
     process.platform === 'win32'
       ? resolve('android', 'gradlew.bat')
       : './gradlew';
+  const task = buildRelease ? 'assembleRelease' : 'assembleDebug';
 
-  run(gradleCmd, ['assembleDebug'], {
+  run(gradleCmd, [task], {
     cwd: resolve('android'),
     env,
     shell: process.platform === 'win32',
