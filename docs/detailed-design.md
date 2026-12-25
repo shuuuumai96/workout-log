@@ -16,9 +16,9 @@ flowchart TB
   subgraph Frontend["Frontend (React 19 / Vite / Jotai / Konsta UI / Recharts)"]
     App["app/\nルーティング・遷移制御・保存/下書きフィードバック"]
     Features["features/\nhome / record / exercises / history / timer / templates / settings"]
-    Components["components/\n共有プレゼンテーションUI部品"]
+    Components["components/\n共有プレゼンテーションUI部品（物理スプリング・ボトムシートドラッグ含む）"]
     Journal["journal/ (index.ts 経由で公開)\nJotai Atom・テーマ・自動保存・下書き・競合・キャッシュ"]
-    Lib["lib/\nHTTP/デモクライアント・日付・共通ラベル・OS共有・ID生成・ログ"]
+    Lib["lib/\nHTTP/ローカル/デモトランスポート・接続設定・移行・ネイティブブリッジ・日付・ラベル・OS共有・ID生成・ログ"]
   end
 
   subgraph Shared["Shared (純粋 TypeScript / 外部I/O非依存)"]
@@ -71,19 +71,29 @@ flowchart TB
 | 画面固有状態   | 各 `features/*` コンポーネント               | 入力途中の文字列・フォーカス（`NumberInput`）、重量/時間表示単位（`Record`）、検索文字列・フィルタ等はコンポーネント内に閉じる。          |
 | 記録画面常駐   | `frontend/src/app/App.tsx`                   | `/record` を初回表示後に `<div hidden={!recordVisible}>` でマウント維持し、画面遷移中も `RestTimer` / `useRestTimer` の計測を継続させる。 |
 
-#### `localStorage` / `sessionStorage` キー一覧
+#### 端末ストレージキー一覧（`localStorage` / `sessionStorage` / `IndexedDB`）
 
-| ストレージ       | キー                                 | モジュール              | 用途・フォーマット                                                                                                                             |
-| ---------------- | ------------------------------------ | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `localStorage`   | `workout-log-draft:<ISO8601>:<uuid>` | `draftStorage.ts`       | 未送信下書き（`version: 3`, `updatedAt`, `mutationId`, `changes`, `sent?`, `sentMutationId?`）。通常 250ms デバウンス、異常/離脱時は即時書込。 |
-| `localStorage`   | `workout-log-bootstrap:v2`           | `bootstrapCache.ts`     | `/bootstrap` の ETag 付きキャッシュ（アイドル時遅延書込、容量逼迫時は下書き優先で退避削除）。                                                  |
-| `localStorage`   | `workout-log-home:v2`                | `viewCache.ts`          | `/home` の ETag 付きキャッシュ。                                                                                                               |
-| `localStorage`   | `workout-log-history:v2`             | `viewCache.ts`          | `/history` の ETag 付きキャッシュ。                                                                                                            |
-| `localStorage`   | `workout-log-record-day:v2`          | `viewCache.ts`          | `/record-day` の ETag 付きキャッシュ（最大30日分の作業キャッシュと併用）。                                                                     |
-| `localStorage`   | `workout-log-analytics-overview:v2`  | `viewCache.ts`          | `/analytics/overview` の既定3か月分 ETag 付きキャッシュ。                                                                                      |
-| `localStorage`   | `workout-log.theme`                  | `journal/themeAtoms.ts` | 表示テーマ（`system` / `light` / `dark`）。                                                                                                    |
-| `localStorage`   | `workout-log-rest-seconds:v1`        | `useRestTimer.ts`       | 休憩タイマーの設定秒数（1〜86,400、既定 180）。                                                                                                |
-| `sessionStorage` | `workout-log-chunk-reload`           | `app/Root.tsx`          | `vite:preloadError` 発生時の単発リロード抑止フラグ。                                                                                           |
+| ストレージ       | キー / DB 名                         | モジュール                | 用途・フォーマット                                                                                                                             |
+| ---------------- | ------------------------------------ | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `localStorage`   | `workout-log-draft:<ISO8601>:<uuid>` | `draftStorage.ts`         | 未送信下書き（`version: 3`, `updatedAt`, `mutationId`, `changes`, `sent?`, `sentMutationId?`）。通常 250ms デバウンス、異常/離脱時は即時書込。 |
+| `localStorage`   | `workout-log-bootstrap:v2`           | `bootstrapCache.ts`       | `/bootstrap` の ETag 付きキャッシュ（アイドル時遅延書込、容量逼迫時は下書き優先で退避削除）。                                                  |
+| `localStorage`   | `workout-log-home:v2`                | `viewCache.ts`            | `/home` の ETag 付きキャッシュ。                                                                                                               |
+| `localStorage`   | `workout-log-history:v2`             | `viewCache.ts`            | `/history` の ETag 付きキャッシュ。                                                                                                            |
+| `localStorage`   | `workout-log-record-day:v2`          | `viewCache.ts`            | `/record-day` の ETag 付きキャッシュ（最大30日分の作業キャッシュと併用）。                                                                     |
+| `localStorage`   | `workout-log-analytics-overview:v2`  | `viewCache.ts`            | `/analytics/overview` の既定3か月分 ETag 付きキャッシュ。                                                                                      |
+| `localStorage`   | `workout-log.theme`                  | `journal/themeAtoms.ts`   | 表示テーマ（`system` / `light` / `dark`）。                                                                                                    |
+| `localStorage`   | `workout-log-rest-seconds:v1`        | `useRestTimer.ts`         | 休憩タイマーの設定秒数（1〜86,400、既定 180）。                                                                                                |
+| `localStorage`   | `workout-log-connection-config:v1`   | `lib/connectionConfig.ts` | Android アプリ版の保存先設定（`mode: 'local' \| 'server'`, `serverUrl`）。メモリキャッシュ併用。                                               |
+| `IndexedDB`      | `workout-log-local-v1`               | `lib/localStore.ts`       | Android オフライン完結モードの全データスナップショット（`{ revision, state }`）。参照整合性検証および直列書込キュー付き。                      |
+| `sessionStorage` | `workout-log-chunk-reload`           | `app/Root.tsx`            | `vite:preloadError` 発生時の単発リロード抑止フラグ。                                                                                           |
+
+### 1.3 Android アプリ版（Capacitor）の内部設計
+
+- **トランスポート切替（`lib/api.ts`）**: `DEMO_MODE` 時は `demoTransport`、Android の `local` モード時は `localTransport`（`inMemoryApiEngine.ts` + IndexedDB `localStore.ts`）、`server` モードおよび Web 版では `platformTransport` へ動的に切り替える。`localTransport` と `demoTransport` は `inMemoryApiEngine.ts` を共有し、ストレージバックエンドのみ差し替える。
+- **ネイティブ HTTP 通信（`lib/platformTransport.ts`）**: Android から外部サーバー URL へ接続する際は `CapacitorHttp` 経由でリクエストすることで、WebView の `Origin` / `Sec-Fetch-Site` 自動付与を避け、既存サーバー（`backend/requestSecurity.ts`）のセキュリティ設定を緩めずに通信する。
+- **保存先切替とデータ移行（`lib/connectionTransfer.ts` / `features/settings/ConnectionSheet.tsx`）**: 「今の記録をコピーして移行」時は、移行元の全期間バックアップ JSON 取得と移行先の `GET /api/v1/bootstrap` による最新リビジョン取得を並列実行し、`POST /api/v1/import/backup`（`confirm: false`）で事前検証・件数確認後、`confirm: true` でトランザクション置換してから接続設定と全キャッシュを切り替えて再読込する。
+- **ネイティブ機能ブリッジ（`lib/nativeBridge.ts`）**: ローカル通知（`@capacitor/local-notifications`、チャンネル `workout-rest-timer`）、ハプティクス（`@capacitor/haptics`）、キャッシュ書出＋共有シート（`@capacitor/filesystem` + `@capacitor/share`）、テーマ連動ステータスバー（`@capacitor/status-bar`）、Android 戻るボタン（`@capacitor/app`）を集約し、Web 環境では安全に no-op またはフォールバックする。
+- **流体ボトムシート（`components/springPhysics.ts` / `components/useSheetDrag.ts`）**: Pointer Events の 1:1 ドラッグ追従、境界ラバーバンド、指数減衰プロジェクション、速度引き継ぎ・割り込み対応の解析的スプリングを `requestAnimationFrame` で駆動する（`prefers-reduced-motion: reduce` 時はクロスフェードへフォールバック）。
 
 ---
 
