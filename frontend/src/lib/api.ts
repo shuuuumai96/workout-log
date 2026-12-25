@@ -1,13 +1,33 @@
 import type { ApiTransport } from './apiErrors';
-import { platformTransport } from './platformTransport';
+import { isLocalStorageMode } from './connectionConfig';
+import {
+  commitConnectionTransfer,
+  prepareConnectionTransfer,
+  type PreparedConnectionTransfer,
+} from './connectionTransfer';
+import {
+  platformTransport,
+  testServerConnection,
+  type ServerConnectionTestResult,
+} from './platformTransport';
 
 export { ApiError, NetworkError, type ConflictPayload } from './apiErrors';
+
+export {
+  commitConnectionTransfer,
+  prepareConnectionTransfer,
+  testServerConnection,
+  type PreparedConnectionTransfer,
+  type ServerConnectionTestResult,
+};
 
 export const DEMO_MODE = typeof __DEMO_MODE__ !== 'undefined' && __DEMO_MODE__;
 
 const DEFAULT_METHOD = 'POST';
 
 let demoTransportPromise: Promise<typeof import('./demoTransport')> | undefined;
+let localTransportPromise:
+  Promise<typeof import('./localTransport')> | undefined;
 
 function loadDemoTransport() {
   demoTransportPromise ??= import('./demoTransport').catch((error: unknown) => {
@@ -18,14 +38,31 @@ function loadDemoTransport() {
   return demoTransportPromise;
 }
 
+function loadLocalTransport() {
+  localTransportPromise ??= import('./localTransport').catch(
+    (error: unknown) => {
+      localTransportPromise = undefined;
+      throw error;
+    },
+  );
+
+  return localTransportPromise;
+}
+
 async function resolveTransport(): Promise<ApiTransport> {
-  if (!DEMO_MODE) {
-    return platformTransport;
+  if (DEMO_MODE) {
+    const { demoTransport } = await loadDemoTransport();
+
+    return demoTransport;
   }
 
-  const { demoTransport } = await loadDemoTransport();
+  if (isLocalStorageMode()) {
+    const { localTransport } = await loadLocalTransport();
 
-  return demoTransport;
+    return localTransport;
+  }
+
+  return platformTransport;
 }
 
 export async function api<T>(

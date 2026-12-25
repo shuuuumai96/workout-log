@@ -3,6 +3,12 @@ import { useState } from 'react';
 import { EXPORT_FILES, type ExportKind } from '../../../../shared/exportFiles';
 import { BottomSheet } from '../../components/BottomSheet';
 import {
+  ANDROID_APP,
+  formatConnectionSummary,
+  isLocalStorageMode,
+  readConnectionConfig,
+} from '../../lib/connectionConfig';
+import {
   isExpectedRequestError,
   isExpectedRuntimeConstraintError,
   logClassifiedError,
@@ -11,6 +17,7 @@ import {
   exportWorkoutFile,
   type PreparedExport,
 } from '../../lib/platformExport';
+import { ConnectionSheet } from './ConnectionSheet';
 import { ImportPanel } from './ImportPanel';
 import {
   SETTINGS_ITEM_PROPS,
@@ -19,7 +26,7 @@ import {
   SettingsIcon,
 } from './SettingsIcon';
 
-type ActiveSheet = 'analysis' | 'restore' | null;
+type ActiveSheet = 'connection' | 'analysis' | 'restore' | null;
 
 const ABORT_ERROR_NAME = 'AbortError';
 const EXPORT_ERROR_MESSAGE = 'ファイルを書き出せませんでした。';
@@ -102,10 +109,36 @@ export default function DataManagement() {
     </p>
   );
 
+  const connectionLabel = ANDROID_APP
+    ? formatConnectionSummary(readConnectionConfig())
+    : '';
+  const localMode = isLocalStorageMode();
+
   return (
     <>
       <BlockTitle className={SETTINGS_TITLE_CLASS}>データ</BlockTitle>
       <List strong inset className={SETTINGS_LIST_CLASS}>
+        {ANDROID_APP && (
+          <ListItem
+            {...SETTINGS_ITEM_PROPS}
+            link
+            linkComponent="button"
+            contentClassName="w-full text-left"
+            linkProps={{ type: 'button' }}
+            title="保存先"
+            after={
+              <span className="max-w-44 truncate text-[15px] text-app-ink/50">
+                {connectionLabel}
+              </span>
+            }
+            media={
+              <SettingsIcon tone="blue">
+                <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
+              </SettingsIcon>
+            }
+            onClick={() => setActiveSheet('connection')}
+          />
+        )}
         <ListItem
           {...SETTINGS_ITEM_PROPS}
           link
@@ -168,8 +201,20 @@ export default function DataManagement() {
         </div>
       )}
       <BlockFooter className="px-4! mt-2! mb-0! text-xs! leading-relaxed text-app-ink/50!">
-        オフライン中の入力は端末に下書き保存されます。
+        {localMode
+          ? '記録はこの端末内に保存されます。'
+          : 'オフライン中の入力は端末に下書き保存されます。'}
       </BlockFooter>
+
+      {activeSheet === 'connection' && (
+        <BottomSheet
+          title="保存先"
+          closeLabel="閉じる"
+          onClose={() => setActiveSheet(null)}
+        >
+          <ConnectionSheet />
+        </BottomSheet>
+      )}
 
       {activeSheet === 'analysis' && (
         <BottomSheet

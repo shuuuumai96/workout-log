@@ -166,10 +166,10 @@ export default {
       name: 'no-frontend-external-to-api-internals',
       severity: 'error',
       comment:
-        'HTTP/デモトランスポート内部（apiErrors/platformTransport/demoTransport/demoQueries/demoStore）への直接参照を禁止し、lib/api.ts経由に統一する',
+        'HTTP/ローカル/デモトランスポート内部への直接参照を禁止し、lib/api.ts経由に統一する',
       from: { path: '^frontend/src/(?!lib/)' },
       to: {
-        path: '^frontend/src/lib/(apiErrors|platformTransport|demoTransport|demoQueries|demoStore)\\.ts$',
+        path: '^frontend/src/lib/(apiErrors|platformTransport|demoTransport|demoQueries|demoStore|localTransport|localStore|inMemoryApiEngine|connectionTransfer)\\.ts$',
       },
     },
 

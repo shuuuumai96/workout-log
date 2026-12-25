@@ -1,6 +1,6 @@
 {
   "name": "workout-log",
-  "version": "1.4.2",
+  "version": "1.5.0",
   "description": "筋トレ・有酸素運動を記録し、前回の実績を見ながら入力できる個人用トレーニング記録アプリ。",
   "main": "index.js",
   "directories": {
@@ -15,6 +15,9 @@
     "lint:fix": "oxlint --type-aware --deny-warnings --report-unused-disable-directives --fix . && eslint . --fix --max-warnings 0 && prettier --write .",
     "build": "bun run typecheck && vite build && bun tools/compress-web-assets.mjs && bun run openapi",
     "build:pages": "bun run typecheck && bun tools/build-pages.mjs",
+    "build:android": "bun run typecheck && bun tools/build-android.mjs",
+    "android:apk": "bun run typecheck && bun tools/build-android.mjs --apk",
+    "android:open": "bun --bun x cap open android",
     "openapi": "bun backend/openapi.ts",
     "test": "bun test .test.ts",
     "test:ui": "playwright test",
@@ -39,6 +42,15 @@
   "devDependencies": {
     "@babel/core": "8.0.10",
     "@babel/eslint-parser": "8.0.7",
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/local-notifications": "^9.0.1",
+    "@capacitor/share": "^9.0.3",
+    "@capacitor/status-bar": "^9.0.3",
     "@playwright/test": "^1.64.1",
     "@stylistic/eslint-plugin": "5.10.0",
     "@swc/core": "^1.16.30",

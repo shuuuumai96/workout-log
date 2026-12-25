@@ -17,4 +17,10 @@ const STATUS = {
 
 export type JournalStatus = keyof typeof STATUS;
 
-export const journalStatus = (status: JournalStatus) => STATUS[status];
+export const journalStatus = (status: JournalStatus, localMode = false) => {
+  if (localMode && status === 'saved') {
+    return { label: '端末に保存済み', error: false, tone: 'saved' as const };
+  }
+
+  return STATUS[status];
+};

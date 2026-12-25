@@ -6,6 +6,8 @@ import { localDate } from '../../../shared/domain';
 import { preloadAnalysisChunks } from '../features/history';
 import { JournalLifecycle, preloadInitialJournal, themeAtom } from '../journal';
 import { DEMO_MODE } from '../lib/api';
+import { ANDROID_APP } from '../lib/connectionConfig';
+import { syncNativeStatusBar } from '../lib/nativeBridge';
 import {
   isStorageConstraintError,
   logClassifiedError,
@@ -23,8 +25,10 @@ const UNHANDLED_REJECTION_EVENT = 'unhandledrejection';
 
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
 
+const USE_HASH_ROUTER = DEMO_MODE || ANDROID_APP;
+
 function initialLocation() {
-  if (!DEMO_MODE) {
+  if (!USE_HASH_ROUTER) {
     return {
       pathname: window.location.pathname,
       search: window.location.search,
@@ -115,7 +119,12 @@ export function initializeApp() {
     }
   });
 
-  if (!DEMO_MODE && 'serviceWorker' in navigator && import.meta.env.PROD) {
+  if (
+    !DEMO_MODE &&
+    !ANDROID_APP &&
+    'serviceWorker' in navigator &&
+    import.meta.env.PROD
+  ) {
     void navigator.serviceWorker.register('/sw.js');
   }
 }
@@ -135,9 +144,10 @@ function AppShell() {
     document
       .querySelectorAll('meta[name="theme-color"]')
       .forEach((meta) => meta.setAttribute('content', themeColor));
+    syncNativeStatusBar(dark);
   }, [dark]);
 
-  const Router = DEMO_MODE ? HashRouter : BrowserRouter;
+  const Router = USE_HASH_ROUTER ? HashRouter : BrowserRouter;
 
   return (
     <Router>

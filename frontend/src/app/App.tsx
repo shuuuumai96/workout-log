@@ -29,6 +29,7 @@ import {
   loadHomeOverviewCached,
 } from '../journal';
 import { DEFAULT_HISTORY_LIMIT } from '../lib/earlyFetch';
+import { registerAndroidBackHandler } from '../lib/nativeBridge';
 import { AppHeader } from './AppHeader';
 import { DraftNotice } from './DraftNotice';
 import { JournalFeedback } from './JournalFeedback';
@@ -100,6 +101,29 @@ export default function App() {
   const pageContent = usePageMotion(pathname);
   const scrollArea = useRef<HTMLElement>(null);
   const navigate = useNavigate();
+
+  useEffect(
+    () =>
+      registerAndroidBackHandler(() => {
+        const openDialog =
+          document.querySelector<HTMLDialogElement>('dialog[open]');
+
+        if (openDialog) {
+          openDialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+
+          return true;
+        }
+
+        if (pathname !== ROUTE_PATHS.home) {
+          navigate(-1);
+
+          return true;
+        }
+
+        return false;
+      }),
+    [navigate, pathname],
+  );
   const { date, historyView, historyMetric } = parseRouteLocation(
     location.search,
     rememberedDate,

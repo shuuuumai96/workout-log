@@ -5,6 +5,13 @@ import {
   isExpectedRuntimeConstraintError,
   logClassifiedError,
 } from '../../lib/logger';
+import {
+  cancelNativeTimerNotification,
+  isNativeApp,
+  scheduleNativeTimerNotification,
+  showNativeTestNotification,
+  triggerHaptic,
+} from '../../lib/nativeBridge';
 
 export const NOTIFICATION_TAG = 'workout-rest-timer';
 
@@ -122,6 +129,8 @@ function scheduleNote(
 }
 
 export function playTimerCompletionFeedback() {
+  triggerHaptic('success');
+
   try {
     navigator.vibrate?.(FOREGROUND_VIBRATE_PATTERN);
   } catch (error) {
@@ -196,6 +205,14 @@ export async function dismissTimerNotifications() {
 }
 
 export async function showTimerNotification(kind: keyof typeof NOTIFICATIONS) {
+  if (isNativeApp()) {
+    if (kind === 'test') {
+      await showNativeTestNotification();
+    }
+
+    return;
+  }
+
   const { title, options } = NOTIFICATIONS[kind];
   const registration = await getActiveRegistration();
 
@@ -276,6 +293,10 @@ export async function ensurePushSubscriptionEndpoint(): Promise<string | null> {
 export async function scheduleServerTimerPush(
   fireAtMs: number,
 ): Promise<boolean> {
+  if (isNativeApp()) {
+    return scheduleNativeTimerNotification(fireAtMs);
+  }
+
   const endpoint = await ensurePushSubscriptionEndpoint();
 
   if (!endpoint) {
@@ -298,6 +319,12 @@ export async function scheduleServerTimerPush(
 }
 
 export async function cancelServerTimerPush(): Promise<void> {
+  if (isNativeApp()) {
+    await cancelNativeTimerNotification();
+
+    return;
+  }
+
   try {
     const registration = await getActiveRegistration();
     const existing = await registration?.pushManager?.getSubscription();

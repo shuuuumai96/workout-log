@@ -1,6 +1,9 @@
-import { localStorageBootstrapCache } from './bootstrapCache';
+import {
+  evictBootstrapCache,
+  localStorageBootstrapCache,
+} from './bootstrapCache';
 import { preloadBootstrap } from './journalPersistence';
-import { preloadInitialRoute } from './viewCache';
+import { clearViewCaches, preloadInitialRoute } from './viewCache';
 
 export { JournalLifecycle } from './JournalLifecycle';
 
@@ -99,4 +102,10 @@ export function preloadInitialJournal(
 ) {
   preloadBootstrap(localStorageBootstrapCache.read());
   preloadInitialRoute(pathname, search, today);
+}
+
+/** 接続モード切替時に全キャッシュを消去し、別データソースとの混在を防ぐ。 */
+export function resetJournalCaches() {
+  evictBootstrapCache();
+  clearViewCaches();
 }

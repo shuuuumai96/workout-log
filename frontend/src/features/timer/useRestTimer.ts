@@ -4,6 +4,11 @@ import {
   logClassifiedError,
 } from '../../lib/logger';
 import {
+  isNativeApp,
+  requestNativeNotificationPermission,
+  triggerHaptic,
+} from '../../lib/nativeBridge';
+import {
   cancelServerTimerPush,
   dismissTimerNotifications,
   ensurePushSubscriptionEndpoint,
@@ -122,7 +127,7 @@ export function useRestTimer(options?: {
   }, [effectiveExerciseRest]);
 
   const syncPushForRunningTimer = useCallback((targetEnd: number) => {
-    if (notificationPermission() !== 'granted') {
+    if (!isNativeApp() && notificationPermission() !== 'granted') {
       pushArmedEndRef.current = null;
 
       return;
@@ -204,6 +209,30 @@ export function useRestTimer(options?: {
   }, []);
 
   async function enableNotifications() {
+    if (isNativeApp()) {
+      const granted = await requestNativeNotificationPermission();
+
+      setPermissionState(granted ? 'granted' : 'denied');
+      if (!granted) {
+        setNotificationStatus(
+          '通知が許可されていません。Androidのアプリ設定から通知を有効にしてください。',
+        );
+
+        return;
+      }
+
+      if (timer.phase === 'running') {
+        syncPushForRunningTimer(timer.end);
+      }
+
+      await showTimerNotification('test');
+      setNotificationStatus(
+        'テスト通知を送信しました。オフラインやスリープ中でも休憩終了をお知らせします。',
+      );
+
+      return;
+    }
+
     const current = notificationPermission();
 
     setPermissionState(current);
@@ -397,6 +426,7 @@ export function useRestTimer(options?: {
   }
 
   function toggle() {
+    triggerHaptic('light');
     const strategies: Record<Timer['phase'], () => void> = {
       running: () => {
         if (timer.phase !== 'running') {
@@ -417,6 +447,7 @@ export function useRestTimer(options?: {
   }
 
   function reset() {
+    triggerHaptic('light');
     clearFallbackTimeout();
     pushArmedEndRef.current = null;
     void cancelServerTimerPush();
@@ -428,6 +459,8 @@ export function useRestTimer(options?: {
     if (!Number.isFinite(deltaSeconds) || deltaSeconds === 0) {
       return;
     }
+
+    triggerHaptic('selection');
 
     const strategies: Record<Timer['phase'], () => void> = {
       running: () => {

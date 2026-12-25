@@ -6,18 +6,20 @@
 frontend/src/
 ├── main.tsx                Reactの起動（app/Root.tsxのみ参照）
 ├── app/                    Root起動・画面の組み立て・ナビゲーション・保存/下書きフィードバック
-├── components/             複数機能で共有する純粋なプレゼンテーションUI部品
+├── components/             複数機能で共有する純粋なプレゼンテーションUI部品（物理スプリング・ボトムシートドラッグ含む）
 ├── features/               各機能の公開窓口は index.ts に統一
 │   ├── home/               ホーム・カレンダー
 │   ├── record/             日別記録・セット入力・成果表示
 │   ├── exercises/          種目選択・登録・管理・標準種目
 │   ├── history/            履歴・分析・グラフ
-│   ├── timer/              休憩タイマー・通知
+│   ├── timer/              休憩タイマー・通知（Web Push / Androidローカル通知）
 │   ├── templates/          テンプレート管理・メニュー表・スケジュールメモ
-│   └── settings/           設定・データ管理
+│   └── settings/           設定・データ管理・保存先切替シート（Android）
 ├── journal/                Jotai状態管理（記録・表示テーマ）・自動保存・下書き・キャッシュ（index.ts経由で公開）
-├── lib/                    HTTP/デモクライアント（api.ts経由・デモは遅延読込）・初期先行取得（earlyFetch.ts）・日付表示・共通ラベル・ID生成（Jotai/UI非依存）
+├── lib/                    HTTP/ローカル/デモトランスポート（api.ts経由）・接続設定・データ移行・ネイティブブリッジ・初期先行取得・日付表示・共通ラベル・ID生成（Jotai/UI非依存）
 └── styles/index.css        TailwindとKonstaテーマの読み込み・最小限の共通設定
+
+android/                    Capacitor Android プロジェクト（アダプティブアイコン・権限・ネットワーク設定・Gradle）
 
 backend/
 ├── server.ts               サーバー起動（app.tsのみ参照）
@@ -55,11 +57,15 @@ tests/
 
 共通CSSは `styles/index.css` だけに置く。フレームワークの読み込み、ネイティブHTML要素の既定値、固定ヘッダーを避けるスクロール位置、スクロール抑止、動きを減らす設定に限る。追加CSSで標準部品を上書きする前に、その部品のpropsとTailwindユーティリティで対応できるか確認する。
 
-セット詳細は `components/BottomSheet` のネイティブ `dialog` で開く。モーダル中の背景操作・フォーカス移動の抑止、Escape・背景タップによる終了、元のボタンへのフォーカス復帰を担当する。外観はTailwindの配置とKonstaの部品を使う。
+セット詳細は `components/BottomSheet` のネイティブ `dialog` で開く。モーダル中の背景操作・フォーカス移動の抑止、Escape・背景タップによる終了、元のボタンへのフォーカス復帰に加え、`components/useSheetDrag`・`components/springPhysics` による 1:1 ドラッグ追従・境界ラバーバンド・慣性投影・割り込み可能スプリングを担当する（`prefers-reduced-motion: reduce` 時はクロスフェードへフォールバック）。外観はTailwindの配置とKonstaの部品を使う。
 
-`dist/`、`test-results/`、`data/`、`backups/` は生成物・実行時データであり、ソースへ混ぜない。既存のDBやバックアップはファイル整理の対象にしない。`docs/openapi.json` はAPI仕様の生成成果物として管理する。
+`dist/`、`test-results/`、`data/`、`backups/`、`android/app/build/` は生成物・実行時データであり、ソースへ混ぜない。既存のDBやバックアップはファイル整理の対象にしない。`docs/openapi.json` はAPI仕様の生成成果物として管理する。
 
-初回の起動は [README](../README.md)、開発・テストコマンドは [開発・運用ガイド](development.md) を参照する。
+初回の起動は [README](../README.md)、開発・テスト・Androidビルドコマンドは [開発・運用ガイド](development.md) を参照する。
+
+### Android アプリ版（オフライン完結とサーバー接続）
+
+Android アプリ版（`VITE_ANDROID_APP=true` + Capacitor）は `lib/connectionConfig.ts` で保存先モード（`local` 既定 / `server`）とサーバー URL を管理する。`local` モードでは `lib/inMemoryApiEngine.ts` と IndexedDB ストア（`lib/localStore.ts`）を用いてサーバーなしで全 API をインプロセス完結させ、`server` モードでは `CapacitorHttp` 経由で既存 Fastify API へ接続する。保存先切替時のデータコピーは `lib/connectionTransfer.ts` が移行先の現在リビジョン照合と事前件数確認を経て `POST /api/v1/import/backup` で実行する。ネイティブ機能（ローカル通知・ハプティクス・共有シート・ステータスバー・Android 戻るボタン）は `lib/nativeBridge.ts` に集約し、Web 版では安全にフォールバックする。
 
 ### 日常の保存とスコープ付き取得
 

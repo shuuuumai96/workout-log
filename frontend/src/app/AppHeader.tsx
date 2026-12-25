@@ -7,6 +7,8 @@ import {
   type JournalStatusTone,
 } from '../journal';
 import { DEMO_MODE } from '../lib/api';
+import { isLocalStorageMode } from '../lib/connectionConfig';
+import { triggerHaptic } from '../lib/nativeBridge';
 
 const navItems = [
   ['/', 'ホーム'],
@@ -54,7 +56,7 @@ const STATUS_TONE_STYLES: Record<
 
 function SaveStatus() {
   const status = useAtomValue(journalStatusAtom);
-  const presentation = journalStatus(status);
+  const presentation = journalStatus(status, isLocalStorageMode());
   const style = STATUS_TONE_STYLES[presentation.tone];
 
   return (
@@ -121,6 +123,11 @@ export function AppHeader({
                   onPointerEnter: () => onPrefetchRoute?.(path),
                   onFocus: () => onPrefetchRoute?.(path),
                   onTouchStart: () => onPrefetchRoute?.(path),
+                  onClick: () => {
+                    if (!active) {
+                      triggerHaptic('selection');
+                    }
+                  },
                 }}
                 active={active}
                 data-active={active}

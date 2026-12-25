@@ -1,6 +1,9 @@
 import { apiPath, exportPath } from '../../../shared/apiPaths';
 import { EXPORT_FILES, type ExportKind } from '../../../shared/exportFiles';
 import { DEMO_MODE } from './api';
+import { getConfiguredServerUrl, isLocalStorageMode } from './connectionConfig';
+import { isNativeApp, shareNativeTextFile } from './nativeBridge';
+import { fetchServerExportText } from './platformTransport';
 
 const DOWNLOAD_URL_LIFETIME_MS = 60_000;
 /** Android共有シートのIPC上限を避け、分析用JSONをテキスト共有する上限サイズ。 */
@@ -56,26 +59,53 @@ async function prepareShare(
   };
 }
 
-async function loadExportBlob(
+function buildExportUrl(
   kind: ExportKind,
   { start, end }: ExportPeriodInput,
-): Promise<Blob> {
+): string {
   const { period } = EXPORT_FILES[kind];
-
-  if (DEMO_MODE) {
-    const { exportDemoJson } = await import('./demoTransport');
-    const json = exportDemoJson(kind, period ? { start, end } : {});
-
-    return new Blob([json], { type: 'application/json' });
-  }
-
   const query = new URLSearchParams([
     ...(period && start ? [[START_QUERY_KEY, start]] : []),
     ...(period && end ? [[END_QUERY_KEY, end]] : []),
   ]);
-  const response = await fetch(
-    `${apiPath(exportPath(kind))}${query.size ? `?${query}` : ''}`,
-  );
+  const baseUrl = getConfiguredServerUrl();
+  const path = `${apiPath(exportPath(kind))}${query.size ? `?${query}` : ''}`;
+
+  return baseUrl ? `${baseUrl}${path}` : path;
+}
+
+async function loadExportText(
+  kind: ExportKind,
+  periodInput: ExportPeriodInput,
+): Promise<string> {
+  const { period } = EXPORT_FILES[kind];
+
+  if (DEMO_MODE) {
+    const { exportDemoJson } = await import('./demoTransport');
+
+    return exportDemoJson(kind, period ? periodInput : {});
+  }
+
+  if (isLocalStorageMode()) {
+    const { exportLocalJson } = await import('./localTransport');
+
+    return exportLocalJson(kind, period ? periodInput : {});
+  }
+
+  return fetchServerExportText(buildExportUrl(kind, periodInput));
+}
+
+async function loadExportBlob(
+  kind: ExportKind,
+  periodInput: ExportPeriodInput,
+): Promise<Blob> {
+  if (DEMO_MODE || isLocalStorageMode() || isNativeApp()) {
+    const json = await loadExportText(kind, periodInput);
+
+    return new Blob([json], { type: 'application/json' });
+  }
+
+  const response = await fetch(buildExportUrl(kind, periodInput));
 
   if (!response.ok) {
     throw new Error(EXPORT_FETCH_ERROR_MESSAGE);
@@ -89,6 +119,19 @@ export async function exportWorkoutFile(
   periodInput: ExportPeriodInput,
 ): Promise<PreparedExport | null> {
   const { filename } = EXPORT_FILES[kind];
+
+  if (isNativeApp()) {
+    const text = await loadExportText(kind, periodInput);
+
+    await shareNativeTextFile(
+      filename,
+      text,
+      kind === 'backup' ? 'バックアップを保存・共有' : ANALYSIS_SHARE_LABEL,
+    );
+
+    return null;
+  }
+
   const blob = await loadExportBlob(kind, periodInput);
 
   const file = new File([blob], filename, {

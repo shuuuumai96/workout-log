@@ -16,11 +16,13 @@ const APP_VERSION =
     : '0.0.0';
 
 const IS_DEMO_MODE = process.env.VITE_DEMO_MODE === 'true';
+const IS_ANDROID_APP = process.env.VITE_ANDROID_APP === 'true';
+const SKIP_WEB_HTML_ENHANCEMENTS = IS_DEMO_MODE || IS_ANDROID_APP;
 
 const stripDemoManifestPlugin = {
   name: 'strip-demo-manifest',
   transformIndexHtml(html: string) {
-    if (!IS_DEMO_MODE) {
+    if (!SKIP_WEB_HTML_ENHANCEMENTS) {
       return html;
     }
 
@@ -34,7 +36,7 @@ const promoteEarlyFetchPlugin = {
   transformIndexHtml: {
     order: 'post' as const,
     handler(html: string) {
-      if (IS_DEMO_MODE) {
+      if (SKIP_WEB_HTML_ENHANCEMENTS) {
         return html;
       }
 
@@ -67,10 +69,11 @@ const promoteEarlyFetchPlugin = {
 };
 
 export default defineConfig({
-  base: process.env.VITE_BASE_PATH || '/',
+  base: process.env.VITE_BASE_PATH || (IS_ANDROID_APP ? './' : '/'),
   define: {
     __APP_VERSION__: JSON.stringify(APP_VERSION),
     __DEMO_MODE__: JSON.stringify(IS_DEMO_MODE),
+    __ANDROID_APP__: JSON.stringify(IS_ANDROID_APP),
   },
   plugins: [
     react(),

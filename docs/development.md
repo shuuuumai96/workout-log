@@ -160,6 +160,25 @@ tailscale serve --bg --https=8443 http://127.0.0.1:3000
 
 本番環境への反映や設定変更は、事前の確認と承認を行ってから実施してください。
 
+## Android アプリをビルドする
+
+既存のフロントエンドを Capacitor でパッケージ化した Android アプリ版をビルドできます。ホスト環境に Bun（1.4 以上）、JDK（21 以上、または Android Studio 同梱 JBR）、および Android SDK が必要です。
+
+```sh
+# 型チェック・Android向けWebビルド・Capacitor同期
+bun run build:android
+
+# 上記に加えて Debug APK を生成（android/app/build/outputs/apk/debug/app-debug.apk）
+bun run android:apk
+
+# Android Studio で android/ プロジェクトを開く
+bun run android:open
+```
+
+- `tools/build-android.mjs` は `VITE_ANDROID_APP=true`・`VITE_BASE_PATH=./` でフロントエンドをビルドし、`cap sync android` を実行します。`--apk` 指定時は `ANDROID_HOME` / `JAVA_HOME` を補完して Gradle の `assembleDebug` を実行します。
+- サーバー接続モードでは `CapacitorHttp` 経由でリクエストするため、既存サーバー側の `WORKOUT_ALLOWED_ORIGINS` 設定やセキュリティ制約を緩める必要はありません。
+- Web 本番ビルド（`bun run build`）や GitHub Pages デモ版ビルド（`bun run build:pages`）へ影響を与えないため、Android ビルド後にローカルサーバーをそのまま起動する場合は `bun run build` で Web 向け `dist/` を再生成してください。
+
 ## 依存関係とファイル形式
 
 - DockerのBunは1.4.5を指定しています。ホストで起動する場合も、利用する版のセキュリティ更新を適用してください。
