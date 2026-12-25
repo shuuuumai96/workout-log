@@ -26,7 +26,7 @@ const SETTLE_VELOCITY_EPSILON = 5;
 const MAX_STEP_SECONDS = 1 / 120;
 
 /**
- * Apple "Designing Fluid Interfaces" の指数減衰プロジェクション関数。
+ * 指数減衰に基づく慣性プロジェクション関数。
  * リリース時の速度（px/s）から自然な停止予測距離（px）を算出する。
  */
 export function projectMomentum(
