@@ -40,6 +40,8 @@
 
 **[デモ版を試す（GitHub Pages）](https://shuuuumai96.github.io/workout-log/)** — インストール不要。サンプルデータ入りで、入力内容はブラウザ内にのみ保存されます。
 
+**[Android アプリ（APK）をダウンロード](https://github.com/shuuuumai96/workout-log/releases/latest)** — 最新の GitHub Releases から `workout-log-v*.apk` を端末へダウンロードしてインストールできます（サーバー不要でオフライン完結／既存サーバーへの接続切替に対応）。
+
 **[ソース依存関係グラフを見る](https://shuuuumai96.github.io/workout-log/architecture/)** — フロントエンド・バックエンド・共有層のモジュール構成と依存制約をブラウザで探索できます。
 
 ## 記録から振り返りまで
@@ -114,13 +116,13 @@ flowchart LR
 
 ## Android アプリ版（オフライン完結／サーバー接続切替）
 
-既存の画面と業務ロジックを Capacitor でパッケージ化した Android アプリ版もビルドできます。
+[GitHub Releases（最新版）](https://github.com/shuuuumai96/workout-log/releases/latest) の Assets から署名済み APK（`workout-log-v*.apk`）をダウンロードし、Android 端末でタップしてインストールできます（初回のみブラウザやファイルアプリからの「不明なアプリのインストール」を許可してください）。
 
 - **オフライン完結モード（初期設定）**: サーバーなしで端末内の IndexedDB に全記録を保存し、記録・履歴・分析・テンプレート・休憩タイマーのローカル通知・Android 共有シートからの JSON 書き出しまで単体で完結します。
 - **サーバー接続モード**: **設定 → データ → 保存先** から任意のサーバー URL（Tailscale HTTPS やローカル LAN 等）を入力・疎通確認して既存サーバーへ接続できます。
 - **データ引き継ぎ**: 保存先を切り替える際、「今の記録をコピーして移行」を有効にすると、件数確認のうえローカル ⇄ サーバー間で全記録を安全にコピーできます。
 
-ビルド・APK 生成手順は [開発・運用ガイド（Android アプリをビルドする）](docs/development.md#android-アプリをビルドする) を参照してください。
+自分でビルドする場合は [開発・運用ガイド（Android アプリをビルドする）](docs/development.md#android-アプリをビルドする) を参照してください。
 
 ## 保存と利用上の注意
 
