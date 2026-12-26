@@ -7,6 +7,7 @@ import {
 } from '../../lib/logger';
 import {
   cancelNativeTimerNotification,
+  dismissNativeTimerNotifications,
   isNativeApp,
   scheduleNativeTimerNotification,
   showNativeTestNotification,
@@ -188,6 +189,12 @@ async function getActiveRegistration() {
 }
 
 export async function dismissTimerNotifications() {
+  if (isNativeApp()) {
+    await dismissNativeTimerNotifications();
+
+    return;
+  }
+
   try {
     const registration = await getActiveRegistration();
     const notifications = await registration?.getNotifications?.({
@@ -204,13 +211,15 @@ export async function dismissTimerNotifications() {
   }
 }
 
-export async function showTimerNotification(kind: keyof typeof NOTIFICATIONS) {
+export async function showTimerNotification(
+  kind: keyof typeof NOTIFICATIONS,
+): Promise<boolean> {
   if (isNativeApp()) {
     if (kind === 'test') {
-      await showNativeTestNotification();
+      return showNativeTestNotification();
     }
 
-    return;
+    return true;
   }
 
   const { title, options } = NOTIFICATIONS[kind];
@@ -226,7 +235,7 @@ export async function showTimerNotification(kind: keyof typeof NOTIFICATIONS) {
       void timer;
     }
 
-    return;
+    return true;
   }
 
   const notification = new Notification(title, options);
@@ -234,6 +243,8 @@ export async function showTimerNotification(kind: keyof typeof NOTIFICATIONS) {
   if (kind === 'test') {
     setTimeout(() => notification.close(), TEST_AUTO_DISMISS_MS);
   }
+
+  return true;
 }
 
 function base64UrlToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {

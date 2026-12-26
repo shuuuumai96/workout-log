@@ -4,6 +4,7 @@ import {
   logClassifiedError,
 } from '../../lib/logger';
 import {
+  checkNativeNotificationPermission,
   isNativeApp,
   requestNativeNotificationPermission,
   triggerHaptic,
@@ -49,6 +50,22 @@ const idle = (remaining: number): Timer => ({ phase: 'idle', remaining });
 const secondsUntil = (end: number) =>
   Math.max(0, Math.ceil((end - Date.now()) / MS_PER_SECOND));
 
+const NATIVE_PERMISSION_LABEL: Record<PermissionCapability, string> = {
+  ...PERMISSION_LABEL,
+  denied:
+    '通知が許可されていません。Androidのアプリ設定から通知を有効にしてください。',
+};
+
+function initialPermissionState(): PermissionCapability {
+  return isNativeApp() ? 'default' : notificationPermission();
+}
+
+function labelForPermission(permission: PermissionCapability): string {
+  return (isNativeApp() ? NATIVE_PERMISSION_LABEL : PERMISSION_LABEL)[
+    permission
+  ];
+}
+
 export type AutoStartTrigger = {
   id: number;
   seconds: number;
@@ -77,14 +94,15 @@ export function useRestTimer(options?: {
   );
   const [autoStart, setAutoStartState] = useState(readStoredAutoStart);
   const [permissionState, setPermissionState] = useState<PermissionCapability>(
-    notificationPermission,
+    initialPermissionState,
   );
-  const [notificationStatus, setNotificationStatus] = useState<string>(
-    () => PERMISSION_LABEL[notificationPermission()],
+  const [notificationStatus, setNotificationStatus] = useState<string>(() =>
+    labelForPermission(initialPermissionState()),
   );
   const durationRef = useRef(duration);
   const exerciseIdRef = useRef(exerciseId);
   const autoStartRef = useRef(autoStart);
+  const permissionStateRef = useRef(permissionState);
   const lastAutoStartIdRef = useRef(autoStartTrigger?.id ?? 0);
   const notifiedEndRef = useRef<number | null>(null);
   const pushArmedEndRef = useRef<number | null>(null);
@@ -103,6 +121,7 @@ export function useRestTimer(options?: {
   durationRef.current = duration;
   exerciseIdRef.current = exerciseId;
   autoStartRef.current = autoStart;
+  permissionStateRef.current = permissionState;
   const end = timer.phase === 'running' ? timer.end : null;
   const finishedAt = timer.phase === 'finished' ? timer.finishedAt : null;
 
@@ -208,15 +227,50 @@ export function useRestTimer(options?: {
     };
   }, []);
 
+  useEffect(() => {
+    if (!isNativeApp()) {
+      return;
+    }
+
+    let active = true;
+    const syncNativePermission = () => {
+      void checkNativeNotificationPermission().then((next) => {
+        if (!active) {
+          return;
+        }
+
+        if (permissionStateRef.current !== next) {
+          setPermissionState(next);
+          setNotificationStatus(labelForPermission(next));
+        }
+      });
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === VISIBLE_VISIBILITY_STATE) {
+        syncNativePermission();
+      }
+    };
+
+    syncNativePermission();
+    document.addEventListener(VISIBILITY_CHANGE_EVENT, handleVisibilityChange);
+
+    return () => {
+      active = false;
+      document.removeEventListener(
+        VISIBILITY_CHANGE_EVENT,
+        handleVisibilityChange,
+      );
+    };
+  }, []);
+
   async function enableNotifications() {
     if (isNativeApp()) {
       const granted = await requestNativeNotificationPermission();
 
       setPermissionState(granted ? 'granted' : 'denied');
       if (!granted) {
-        setNotificationStatus(
-          '通知が許可されていません。Androidのアプリ設定から通知を有効にしてください。',
-        );
+        setNotificationStatus(NATIVE_PERMISSION_LABEL.denied);
 
         return;
       }
@@ -225,9 +279,12 @@ export function useRestTimer(options?: {
         syncPushForRunningTimer(timer.end);
       }
 
-      await showTimerNotification('test');
+      const sent = await showTimerNotification('test');
+
       setNotificationStatus(
-        'テスト通知を送信しました。オフラインやスリープ中でも休憩終了をお知らせします。',
+        sent
+          ? 'テスト通知を送信しました。オフラインやスリープ中でも休憩終了をお知らせします。'
+          : 'テスト通知を表示できませんでした。Androidのアプリ設定から通知を確認してください。',
       );
 
       return;
@@ -374,7 +431,10 @@ export function useRestTimer(options?: {
     };
 
     const refreshOnVisible = () => {
-      setPermissionState(notificationPermission());
+      if (!isNativeApp()) {
+        setPermissionState(notificationPermission());
+      }
+
       if (document.visibilityState === VISIBLE_VISIBILITY_STATE) {
         clearTimeout(timeout);
         tick();

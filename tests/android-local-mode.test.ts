@@ -27,6 +27,12 @@ import {
   localTransport,
   resetLocalTransportCache,
 } from '../frontend/src/lib/localTransport';
+import {
+  buildNativeTestNotification,
+  buildNativeTimerNotification,
+  mapNativePermissionState,
+  REST_TIMER_CHANNEL,
+} from '../frontend/src/lib/nativeBridge';
 
 describe('normalizeServerUrl', () => {
   test('有効なHTTP/HTTPS URLを正規化し不正なURLを拒否する', () => {
@@ -166,5 +172,36 @@ describe('springPhysics', () => {
     const momentumStep = stepSpring(0, 100, 1200, 1 / 60, MOMENTUM_SPRING);
 
     expect(momentumStep.value).toBeGreaterThan(0);
+  });
+});
+
+describe('Androidローカル通知ペイロード', () => {
+  test('テスト通知はAlarmManagerを経由せず即時高優先度で通知する', () => {
+    const notification = buildNativeTestNotification();
+
+    expect('schedule' in notification).toBe(false);
+    expect(notification.isExactNotification).toBe(false);
+    expect(notification.foreground).toBe(true);
+    expect(notification.autoCancel).toBe(true);
+    expect(notification.channelId).toBe(REST_TIMER_CHANNEL.id);
+    expect(REST_TIMER_CHANNEL.importance).toBe(4);
+  });
+
+  test('休憩タイマー終了通知は指定時刻でスリープ中も発火する予約を作る', () => {
+    const fireAtMs = Date.UTC(2026, 11, 26, 14, 0, 0);
+    const notification = buildNativeTimerNotification(fireAtMs);
+
+    expect(notification.schedule?.at?.getTime()).toBe(fireAtMs);
+    expect(notification.schedule?.allowWhileIdle).toBe(true);
+    expect(notification.isExactNotification).toBe(true);
+    expect(notification.foreground).toBe(true);
+    expect(notification.channelId).toBe(REST_TIMER_CHANNEL.id);
+  });
+
+  test('ネイティブ通知の権限状態をUI表示用の状態へ正しく変換する', () => {
+    expect(mapNativePermissionState('granted')).toBe('granted');
+    expect(mapNativePermissionState('denied')).toBe('denied');
+    expect(mapNativePermissionState('prompt')).toBe('default');
+    expect(mapNativePermissionState('prompt-with-rationale')).toBe('default');
   });
 });

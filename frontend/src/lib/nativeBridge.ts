@@ -1,8 +1,12 @@
 import { App as CapacitorApp } from '@capacitor/app';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, type PermissionState } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
-import { LocalNotifications } from '@capacitor/local-notifications';
+import {
+  LocalNotifications,
+  type Channel,
+  type LocalNotificationSchema,
+} from '@capacitor/local-notifications';
 import { Share } from '@capacitor/share';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { isExpectedRuntimeConstraintError, logClassifiedError } from './logger';
@@ -12,12 +16,76 @@ export type HapticKind =
 
 const REST_TIMER_NOTIFICATION_ID = 1001;
 const TEST_TIMER_NOTIFICATION_ID = 1002;
-const TEST_NOTIFICATION_DELAY_MS = 500;
-const REST_TIMER_CHANNEL_ID = 'workout-rest-timer';
+const ANDROID_IMPORTANCE_HIGH = 4;
 const STATUS_BAR_DARK_COLOR = '#000000';
 const STATUS_BAR_LIGHT_COLOR = '#efeff4';
 
+const NATIVE_PERMISSION_MAP: Record<PermissionState, NotificationPermission> = {
+  granted: 'granted',
+  denied: 'denied',
+  prompt: 'default',
+  'prompt-with-rationale': 'default',
+};
+
+const HAPTIC_HANDLERS: Record<HapticKind, () => Promise<void>> = {
+  selection: () => Haptics.selectionChanged(),
+  light: () => Haptics.impact({ style: ImpactStyle.Light }),
+  medium: () => Haptics.impact({ style: ImpactStyle.Medium }),
+  success: () => Haptics.notification({ type: NotificationType.Success }),
+  warning: () => Haptics.notification({ type: NotificationType.Warning }),
+};
+
+export const REST_TIMER_CHANNEL = {
+  id: 'workout-rest-timer',
+  name: '休憩タイマー',
+  description: '休憩終了時にサウンドとバイブレーションで通知します。',
+  importance: ANDROID_IMPORTANCE_HIGH,
+  vibration: true,
+  visibility: 1,
+} as const satisfies Channel;
+
 let channelInitialized = false;
+
+export function mapNativePermissionState(
+  display: PermissionState,
+): NotificationPermission {
+  return NATIVE_PERMISSION_MAP[display];
+}
+
+export function buildNativeTimerNotification(
+  fireAtMs: number,
+): LocalNotificationSchema {
+  return {
+    id: REST_TIMER_NOTIFICATION_ID,
+    title: '休憩終了',
+    body: '次のセットを始めましょう！',
+    channelId: REST_TIMER_CHANNEL.id,
+    autoCancel: true,
+    foreground: true,
+    isExactNotification: true,
+    schedule: {
+      at: new Date(fireAtMs),
+      allowWhileIdle: true,
+    },
+  };
+}
+
+/**
+ * テスト通知は AlarmManager を経由せず即時表示する。
+ * Android では短い遅延の schedule 指定でも AlarmManager の最小遅延や省電力制御で
+ * 数秒〜数十秒以上のラグが生じるため、schedule と exact alarm を付けない。
+ */
+export function buildNativeTestNotification(): LocalNotificationSchema {
+  return {
+    id: TEST_TIMER_NOTIFICATION_ID,
+    title: '通知のテスト',
+    body: 'バックグラウンドやスリープ中でも休憩終了をお知らせします。',
+    channelId: REST_TIMER_CHANNEL.id,
+    autoCancel: true,
+    foreground: true,
+    isExactNotification: false,
+  };
+}
 
 export function isNativeAndroid(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
@@ -34,14 +102,7 @@ async function ensureTimerChannel() {
 
   channelInitialized = true;
   try {
-    await LocalNotifications.createChannel({
-      id: REST_TIMER_CHANNEL_ID,
-      name: '休憩タイマー',
-      description: '休憩終了時にサウンドとバイブレーションで通知します。',
-      importance: 5,
-      vibration: true,
-      visibility: 1,
-    });
+    await LocalNotifications.createChannel(REST_TIMER_CHANNEL);
   } catch (error) {
     channelInitialized = false;
     logClassifiedError(
@@ -49,6 +110,26 @@ async function ensureTimerChannel() {
       error,
       isExpectedRuntimeConstraintError,
     );
+  }
+}
+
+export async function checkNativeNotificationPermission(): Promise<NotificationPermission> {
+  if (!isNativeApp()) {
+    return 'default';
+  }
+
+  try {
+    const current = await LocalNotifications.checkPermissions();
+
+    return mapNativePermissionState(current.display);
+  } catch (error) {
+    logClassifiedError(
+      'ネイティブ通知権限の確認に失敗しました',
+      error,
+      isExpectedRuntimeConstraintError,
+    );
+
+    return 'default';
   }
 }
 
@@ -91,20 +172,17 @@ export async function scheduleNativeTimerNotification(
     await LocalNotifications.cancel({
       notifications: [{ id: REST_TIMER_NOTIFICATION_ID }],
     });
-    await LocalNotifications.schedule({
-      notifications: [
-        {
-          id: REST_TIMER_NOTIFICATION_ID,
-          title: '休憩終了',
-          body: '次のセットを始めましょう！',
-          channelId: REST_TIMER_CHANNEL_ID,
-          schedule: {
-            at: new Date(fireAtMs),
-            allowWhileIdle: true,
-          },
-        },
-      ],
+    const result = await LocalNotifications.schedule({
+      notifications: [buildNativeTimerNotification(fireAtMs)],
     });
+
+    if (result.warning) {
+      logClassifiedError(
+        'ネイティブ休憩タイマー通知が非厳密アラームで予約されました',
+        new Error(`${result.warning.code}: ${result.warning.message}`),
+        () => true,
+      );
+    }
 
     return true;
   } catch (error) {
@@ -136,6 +214,24 @@ export async function cancelNativeTimerNotification(): Promise<void> {
   }
 }
 
+export async function dismissNativeTimerNotifications(): Promise<void> {
+  if (!isNativeApp()) {
+    return;
+  }
+
+  try {
+    await LocalNotifications.removeDeliveredNotificationsById({
+      ids: [REST_TIMER_NOTIFICATION_ID],
+    });
+  } catch (error) {
+    logClassifiedError(
+      'ネイティブタイマー通知の消去に失敗しました',
+      error,
+      isExpectedRuntimeConstraintError,
+    );
+  }
+}
+
 export async function showNativeTestNotification(): Promise<boolean> {
   if (!isNativeApp() || !(await requestNativeNotificationPermission())) {
     return false;
@@ -145,18 +241,7 @@ export async function showNativeTestNotification(): Promise<boolean> {
 
   try {
     await LocalNotifications.schedule({
-      notifications: [
-        {
-          id: TEST_TIMER_NOTIFICATION_ID,
-          title: '通知のテスト',
-          body: 'バックグラウンドやスリープ中でも休憩終了をお知らせします。',
-          channelId: REST_TIMER_CHANNEL_ID,
-          schedule: {
-            at: new Date(Date.now() + TEST_NOTIFICATION_DELAY_MS),
-            allowWhileIdle: true,
-          },
-        },
-      ],
+      notifications: [buildNativeTestNotification()],
     });
 
     return true;
@@ -171,33 +256,13 @@ export async function showNativeTestNotification(): Promise<boolean> {
   }
 }
 
-async function runHaptic(kind: HapticKind) {
-  switch (kind) {
-    case 'selection':
-      await Haptics.selectionChanged();
-      break;
-    case 'light':
-      await Haptics.impact({ style: ImpactStyle.Light });
-      break;
-    case 'medium':
-      await Haptics.impact({ style: ImpactStyle.Medium });
-      break;
-    case 'success':
-      await Haptics.notification({ type: NotificationType.Success });
-      break;
-    case 'warning':
-      await Haptics.notification({ type: NotificationType.Warning });
-      break;
-  }
-}
-
 /** 意味のある操作確定時に触覚フィードバックを返す。 */
 export function triggerHaptic(kind: HapticKind) {
   if (!isNativeApp()) {
     return;
   }
 
-  void runHaptic(kind).catch(() => undefined);
+  void HAPTIC_HANDLERS[kind]().catch(() => undefined);
 }
 
 /** 書き出したJSONファイルを端末キャッシュへ一時保存し、Android共有シートで保存・共有する。 */
