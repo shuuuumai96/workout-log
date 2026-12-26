@@ -3,292 +3,978 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Workout Log — ソース依存関係グラフ</title>
-    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <title>Workout Log ソース依存関係グラフ</title>
     <style>
       :root {
-        --background: #f5f5f7;
-        --foreground: #111827;
-        --card: #ffffff;
-        --card-border: #e5e7eb;
-        --border: #d1d5db;
-        --muted-foreground: #6b7280;
-        --placeholder: #9ca3af;
-        --primary: #2563eb;
-        --primary-foreground: #ffffff;
-        --success: #16a34a;
-        --error: #dc2626;
-        --code-foreground: #1e293b;
-        --chart-1: #2563eb;
-        --chart-2: #0d9488;
-        --chart-3: #d97706;
-        --chart-4: #7c3aed;
-        --chart-5: #e11d48;
-        --chart-6: #0284c7;
+        --bg: #f6f7f9;
+        --surface: #ffffff;
+        --surface-subtle: #f0f2f5;
+        --border: #d8dde6;
+        --border-subtle: #e7ebf0;
+        --ink: #111318;
+        --ink-secondary: #4a5160;
+        --ink-muted: #646c7d;
+        --accent-out: #1d4ed8;
+        --accent-out-soft: rgba(29, 78, 216, 0.08);
+        --accent-in: #b45309;
+        --accent-in-soft: rgba(180, 83, 9, 0.08);
+        --accent-facade: #0f766e;
+        --accent-facade-soft: rgba(15, 118, 110, 0.08);
+        --accent-boundary: #be123c;
+        --font-sans:
+          'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Meiryo', system-ui,
+          -apple-system, sans-serif;
+        --font-mono:
+          'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas,
+          ui-monospace, monospace;
+        --text-base: 0.875rem;
+        --text-sm: 0.8125rem;
+        --ease: cubic-bezier(0.22, 1, 0.36, 1);
       }
+
       @media (prefers-color-scheme: dark) {
         :root {
-          --background: #0d1117;
-          --foreground: #f3f4f6;
-          --card: #161b22;
-          --card-border: #21262d;
-          --border: #30363d;
-          --muted-foreground: #9ca3af;
-          --placeholder: #6b7280;
-          --primary: #3b82f6;
-          --primary-foreground: #ffffff;
-          --success: #4ade80;
-          --error: #f87171;
-          --code-foreground: #e5e7eb;
-          --chart-1: #60a5fa;
-          --chart-2: #2dd4bf;
-          --chart-3: #fbbf24;
-          --chart-4: #a78bfa;
-          --chart-5: #fb7185;
-          --chart-6: #38bdf8;
+          --bg: #0c0e12;
+          --surface: #13161d;
+          --surface-subtle: #1a1f29;
+          --border: #2a303d;
+          --border-subtle: #1f2430;
+          --ink: #f1f3f7;
+          --ink-secondary: #b5bccb;
+          --ink-muted: #8b94a6;
+          --accent-out: #60a5fa;
+          --accent-out-soft: rgba(96, 165, 250, 0.14);
+          --accent-in: #f59e0b;
+          --accent-in-soft: rgba(245, 158, 11, 0.14);
+          --accent-facade: #2dd4bf;
+          --accent-facade-soft: rgba(45, 212, 191, 0.12);
+          --accent-boundary: #fb7185;
         }
       }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        min-height: 100%;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--font-sans);
+        font-size: var(--text-base);
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      button,
+      input,
+      select {
+        font: inherit;
+        color: inherit;
+      }
+
+      button {
+        background: none;
+        border: none;
+        padding: 0;
+        cursor: pointer;
+      }
+
+      button:focus-visible,
+      a:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      [tabindex='0']:focus-visible {
+        outline: 2px solid var(--accent-out);
+        outline-offset: 2px;
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      .mono {
+        font-family: var(--font-mono);
+      }
+
+      .tabular {
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Top Masthead */
+      .masthead {
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .masthead-inner {
+        max-width: 1560px;
+        margin: 0 auto;
+        padding: 14px 24px 0;
+      }
+
+      .masthead-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px 24px;
+        padding-bottom: 12px;
+      }
+
+      .brand-block {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 8px 16px;
+        min-width: 0;
+      }
+
+      .brand-title {
+        margin: 0;
+        font-size: 1.1875rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        line-height: 1.25;
+        color: var(--ink);
+      }
+
+      .brand-summary {
+        margin: 0;
+        font-size: var(--text-sm);
+        color: var(--ink-muted);
+      }
+
+      .masthead-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 20px;
+        font-size: var(--text-sm);
+      }
+
+      .metrics-line {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 6px 14px;
+        color: var(--ink-muted);
+      }
+
+      .metric-item strong {
+        color: var(--ink);
+        font-weight: 600;
+        margin-right: 3px;
+      }
+
+      .nav-links {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding-left: 16px;
+        border-left: 1px solid var(--border);
+      }
+
+      .nav-link {
+        color: var(--ink-secondary);
+        font-weight: 500;
+        transition: color 160ms var(--ease);
+      }
+
+      .nav-link:hover {
+        color: var(--accent-out);
+      }
+
+      /* Navigation Tabs & Controls Bar */
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px 20px;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .tablist {
+        display: flex;
+        align-items: stretch;
+        gap: 4px;
+        overflow-x: auto;
+        max-width: 100%;
+      }
+
+      .tab-btn {
+        position: relative;
+        padding: 10px 14px;
+        font-size: var(--text-sm);
+        font-weight: 500;
+        color: var(--ink-muted);
+        white-space: nowrap;
+        transition: color 160ms var(--ease);
+      }
+
+      .tab-btn:hover {
+        color: var(--ink);
+      }
+
+      .tab-btn[aria-selected='true'] {
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      .tab-btn[aria-selected='true']::after {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 2px;
+        background: var(--accent-out);
+      }
+
+      .controls-group {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 18px;
+        padding: 6px 0;
+        font-size: var(--text-sm);
+      }
+
+      .check-control {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--ink-secondary);
+        cursor: pointer;
+        user-select: none;
+      }
+
+      .check-control input {
+        width: 15px;
+        height: 15px;
+        margin: 0;
+        accent-color: var(--accent-out);
+        cursor: pointer;
+      }
+
+      .text-action {
+        color: var(--accent-out);
+        font-size: var(--text-sm);
+        font-weight: 500;
+        padding: 3px 8px;
+        border-radius: 4px;
+        transition: background-color 160ms var(--ease);
+      }
+
+      .text-action:hover {
+        background: var(--accent-out-soft);
+      }
+
+      .field-input,
+      .field-select {
+        height: 32px;
+        padding: 0 10px;
+        background: var(--surface-subtle);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        font-size: var(--text-sm);
+        color: var(--ink);
+        transition: border-color 160ms var(--ease);
+      }
+
+      .field-input {
+        width: 220px;
+      }
+
+      .field-input:focus,
+      .field-select:focus {
+        outline: none;
+        border-color: var(--accent-out);
+      }
+
+      /* Main Workspace Container */
+      .workspace {
+        max-width: 1560px;
+        margin: 0 auto;
+        padding: 20px 24px 40px;
+      }
+
+      /* View 1: Architecture Layers */
+      .layers-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 336px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        overflow: hidden;
+      }
+
+      .canvas-pane {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        border-right: 1px solid var(--border);
+      }
+
+      .canvas-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 16px;
+        padding: 10px 18px;
+        border-bottom: 1px solid var(--border-subtle);
+        font-size: var(--text-sm);
+        color: var(--ink-muted);
+      }
+
+      .legend-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 18px;
+      }
+
+      .legend-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+      }
+
+      .legend-line {
+        width: 16px;
+        height: 2px;
+        display: inline-block;
+      }
+
+      .legend-facade {
+        width: 12px;
+        height: 12px;
+        border-left: 3px solid var(--accent-facade);
+        border-top: 1px solid var(--border);
+        border-right: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+        background: var(--surface);
+        display: inline-block;
+      }
+
+      .svg-scroll {
+        width: 100%;
+        overflow-x: auto;
+        padding: 16px 14px 18px;
+      }
+
+      #arch-svg {
+        display: block;
+        width: 100%;
+        min-width: 860px;
+        height: auto;
+        user-select: none;
+      }
+
+      .node-card {
+        cursor: pointer;
+        transition: opacity 180ms var(--ease);
+      }
+
+      .node-card .node-bg {
+        transition:
+          stroke 160ms var(--ease),
+          fill 160ms var(--ease);
+      }
+
+      .edge-path {
+        fill: none;
+        stroke-linecap: round;
+        transition:
+          opacity 180ms var(--ease),
+          stroke 180ms var(--ease),
+          stroke-width 180ms var(--ease);
+      }
+
       @keyframes flowDash {
         to {
-          stroke-dashoffset: -24;
+          stroke-dashoffset: -20;
         }
       }
+
       .edge-animated {
-        stroke-dasharray: 6 6;
-        animation: flowDash 0.9s linear infinite;
+        stroke-dasharray: 5 5;
+        animation: flowDash 0.85s linear infinite;
       }
+
       @media (prefers-reduced-motion: reduce) {
         .edge-animated {
           animation: none;
           stroke-dasharray: none;
         }
+        .node-card,
+        .node-card .node-bg,
+        .edge-path,
+        .focus-node {
+          transition: none;
+        }
       }
-      .node-card {
-        transition:
-          opacity 180ms ease,
-          transform 180ms ease;
-        cursor: pointer;
+
+      /* Inspector Pane */
+      .inspector-pane {
+        padding: 18px 20px;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
       }
-      .edge-path {
-        transition:
-          opacity 180ms ease,
-          stroke-width 180ms ease;
-        fill: none;
-        stroke-linecap: round;
+
+      .inspector-section {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
       }
+
+      .inspector-section + .inspector-section {
+        padding-top: 16px;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .inspector-title {
+        margin: 0;
+        font-size: var(--text-base);
+        font-weight: 600;
+        color: var(--ink);
+        line-height: 1.35;
+      }
+
+      .inspector-subtitle {
+        margin: 0;
+        font-size: var(--text-sm);
+        color: var(--ink-secondary);
+        line-height: 1.55;
+      }
+
+      .section-heading {
+        margin: 0;
+        font-size: var(--text-sm);
+        font-weight: 600;
+        color: var(--ink);
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+
+      .dot-indicator {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+
+      .kv-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 14px;
+        font-size: var(--text-sm);
+        color: var(--ink-muted);
+      }
+
+      .facade-note {
+        font-size: var(--text-sm);
+        color: var(--accent-facade);
+        font-weight: 500;
+      }
+
+      .plain-list {
+        margin: 0;
+        padding-left: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        font-size: var(--text-sm);
+        color: var(--ink-secondary);
+        line-height: 1.5;
+      }
+
+      .plain-list strong {
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      .bar-list {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .bar-row {
+        width: 100%;
+        text-align: left;
+        padding: 6px 8px;
+        margin: 0 -8px;
+        border-radius: 4px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        transition: background-color 150ms var(--ease);
+      }
+
+      .bar-row:hover {
+        background: var(--surface-subtle);
+      }
+
+      .bar-row-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 8px;
+        font-size: var(--text-sm);
+      }
+
+      .bar-row-name {
+        color: var(--ink);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .bar-row-stat {
+        color: var(--ink-muted);
+        flex-shrink: 0;
+      }
+
+      .bar-track {
+        height: 3px;
+        background: var(--border-subtle);
+        overflow: hidden;
+      }
+
+      .bar-fill {
+        height: 100%;
+        background: var(--accent-out);
+      }
+
+      .link-list {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .link-list-scroll {
+        max-height: 220px;
+        overflow-y: auto;
+        padding-right: 4px;
+      }
+
+      .link-row {
+        width: 100%;
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 5px 8px;
+        margin: 0 -8px;
+        border-radius: 4px;
+        font-size: var(--text-sm);
+        text-align: left;
+        color: var(--ink);
+        transition: background-color 150ms var(--ease);
+      }
+
+      .link-row:hover {
+        background: var(--surface-subtle);
+      }
+
+      .link-row-label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+      }
+
+      .link-row-meta {
+        color: var(--ink-muted);
+        flex-shrink: 0;
+      }
+
+      .inline-deps {
+        font-size: var(--text-sm);
+        color: var(--ink-secondary);
+        line-height: 1.65;
+        word-break: break-word;
+      }
+
+      .empty-note {
+        font-size: var(--text-sm);
+        color: var(--ink-muted);
+      }
+
+      /* View 2: File Focus Explorer */
+      .focus-layout {
+        display: grid;
+        grid-template-columns: 276px minmax(0, 1fr) 308px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        overflow: hidden;
+      }
+
+      .file-list-pane {
+        border-right: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+
+      .pane-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--border-subtle);
+        font-size: var(--text-sm);
+        color: var(--ink-muted);
+      }
+
+      .file-list-scroll {
+        max-height: 600px;
+        overflow-y: auto;
+        padding: 6px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .file-item {
+        width: 100%;
+        text-align: left;
+        padding: 7px 10px;
+        border-radius: 4px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: var(--text-sm);
+        color: var(--ink);
+        transition: background-color 140ms var(--ease);
+      }
+
+      .file-item:hover {
+        background: var(--surface-subtle);
+      }
+
+      .file-item.is-active {
+        background: var(--accent-out-soft);
+        color: var(--accent-out);
+      }
+
+      .file-item-text {
+        min-width: 0;
+      }
+
+      .file-item-name {
+        font-weight: 500;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .file-item-group {
+        font-size: 0.75rem;
+        color: var(--ink-muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .file-item.is-active .file-item-group {
+        color: var(--accent-out);
+        opacity: 0.85;
+      }
+
+      #focus-svg {
+        display: block;
+        width: 100%;
+        min-width: 620px;
+        height: auto;
+        user-select: none;
+      }
+
       .focus-node {
-        transition: opacity 160ms ease;
         cursor: pointer;
+        transition: opacity 150ms var(--ease);
       }
+
       .focus-node:hover rect {
-        stroke-width: 2;
+        stroke-width: 1.8;
+      }
+
+      /* View 3: Dependency Rules */
+      .rules-shell {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        overflow: hidden;
+      }
+
+      .rules-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px 20px;
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .rules-header h2 {
+        margin: 0;
+        font-size: var(--text-base);
+        font-weight: 600;
+      }
+
+      .rules-header p {
+        margin: 4px 0 0;
+        font-size: var(--text-sm);
+        color: var(--ink-muted);
+      }
+
+      .rules-filter {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+        font-size: var(--text-sm);
+      }
+
+      .rules-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .rule-cell {
+        text-align: left;
+        padding: 14px 18px;
+        border-right: 1px solid var(--border-subtle);
+        border-bottom: 1px solid var(--border-subtle);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        transition: background-color 150ms var(--ease);
+      }
+
+      .rule-cell:hover {
+        background: var(--surface-subtle);
+      }
+
+      .rule-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: var(--text-sm);
+        color: var(--ink-muted);
+      }
+
+      .rule-target-hint {
+        color: var(--accent-out);
+      }
+
+      .rule-name {
+        font-size: var(--text-sm);
+        font-weight: 600;
+        color: var(--ink);
+        word-break: break-all;
+      }
+
+      .rule-desc {
+        margin: 0;
+        font-size: var(--text-sm);
+        color: var(--ink-secondary);
+        line-height: 1.5;
+      }
+
+      @media (max-width: 1180px) {
+        .layers-layout {
+          grid-template-columns: 1fr;
+        }
+        .canvas-pane {
+          border-right: none;
+          border-bottom: 1px solid var(--border);
+        }
+        .focus-layout {
+          grid-template-columns: 1fr;
+        }
+        .file-list-pane {
+          border-right: none;
+          border-bottom: 1px solid var(--border);
+        }
+        .file-list-scroll {
+          max-height: 240px;
+        }
+        .rules-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      @media (max-width: 720px) {
+        .masthead-inner {
+          padding: 12px 16px 0;
+        }
+        .workspace {
+          padding: 14px 16px 32px;
+        }
+        .nav-links {
+          padding-left: 0;
+          border-left: none;
+        }
+        .field-input {
+          width: 100%;
+        }
+        .rules-grid {
+          grid-template-columns: 1fr;
+        }
       }
     </style>
   </head>
-  <body
-    class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0 min-h-screen"
-  >
-    <div class="max-w-[1520px] mx-auto px-3 sm:px-5 py-4 space-y-4">
-      <!-- Header -->
-      <header
-        class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-3 border-b border-[var(--border)]"
-      >
-        <div class="space-y-1 min-w-0">
-          <div class="flex flex-wrap items-center gap-2">
-            <h1
-              class="text-lg sm:text-xl font-semibold tracking-tight text-[var(--foreground)]"
-            >
-              Workout Log — ソース依存関係グラフ
-            </h1>
-            <span
-              class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--success)]"
-            >
-              <span class="w-2 h-2 rounded-full bg-[var(--success)]"></span>
-              循環依存 0
-            </span>
-            <a
-              href="../"
-              class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-              >← デモ版</a
-            >
-            <a
-              href="https://github.com/shuuuumai96/workout-log"
-              class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-              >GitHub</a
-            >
+  <body>
+    <header class="masthead">
+      <div class="masthead-inner">
+        <div class="masthead-top">
+          <div class="brand-block">
+            <h1 class="brand-title">Workout Log ソース依存関係</h1>
+            <p class="brand-summary">
+              循環依存なし・単方向アーキテクチャの静的解析マップ
+            </p>
           </div>
-          <p class="text-xs text-[var(--muted-foreground)]">
-            全__FILE_COUNT__ソースファイル・__EDGE_COUNT__本の内部importを静的解析。ノードをクリックまたはホバーして依存方向を探索できます。
-          </p>
-        </div>
-
-        <!-- Summary Stats -->
-        <div class="flex flex-wrap items-center gap-2 text-xs">
-          <div
-            class="px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] flex items-center gap-2"
-          >
-            <span class="text-[var(--muted-foreground)]">ファイル</span>
-            <span id="stat-files" class="font-mono font-semibold tabular-nums"
-              >__FILE_COUNT__</span
-            >
-          </div>
-          <div
-            class="px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] flex items-center gap-2"
-          >
-            <span class="text-[var(--muted-foreground)]">コード行</span>
-            <span id="stat-lines" class="font-mono font-semibold tabular-nums"
-              >__LINE_COUNT__</span
-            >
-          </div>
-          <div
-            class="px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] flex items-center gap-2"
-          >
-            <span class="text-[var(--muted-foreground)]">依存エッジ</span>
-            <span id="stat-edges" class="font-mono font-semibold tabular-nums"
-              >__EDGE_COUNT__</span
-            >
-          </div>
-          <div
-            class="px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] flex items-center gap-2"
-          >
-            <span class="text-[var(--muted-foreground)]">制約ルール</span>
-            <span class="font-mono font-semibold tabular-nums"
-              >__RULE_COUNT__</span
-            >
+          <div class="masthead-meta">
+            <div class="metrics-line tabular">
+              <span class="metric-item"
+                ><strong id="stat-files">__FILE_COUNT__</strong>ファイル</span
+              >
+              <span class="metric-item"
+                ><strong id="stat-lines">__LINE_COUNT__</strong>行</span
+              >
+              <span class="metric-item"
+                ><strong id="stat-edges">__EDGE_COUNT__</strong>依存</span
+              >
+              <span class="metric-item"
+                ><strong>__RULE_COUNT__</strong>制約</span
+              >
+            </div>
+            <nav class="nav-links" aria-label="外部リンク">
+              <a href="../" class="nav-link">デモ版</a>
+              <a
+                href="https://github.com/shuuuumai96/workout-log"
+                class="nav-link"
+                >GitHub</a
+              >
+            </nav>
           </div>
         </div>
-      </header>
 
-      <!-- View Tabs & Controls -->
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div
-          class="inline-flex p-1 rounded-lg bg-[var(--card)] border border-[var(--border)] overflow-x-auto max-w-full"
-          role="tablist"
-        >
-          <button
-            id="tab-layers"
-            role="tab"
-            aria-selected="true"
-            class="px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap bg-[var(--primary)] text-[var(--primary-foreground)]"
-          >
-            アーキテクチャ層
-          </button>
-          <button
-            id="tab-focus"
-            role="tab"
-            aria-selected="false"
-            class="px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-          >
-            ファイルフォーカス探索
-          </button>
-          <button
-            id="tab-rules"
-            role="tab"
-            aria-selected="false"
-            class="px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-          >
-            依存制約ルール (__RULE_COUNT__)
-          </button>
-        </div>
+        <div class="toolbar">
+          <div class="tablist" role="tablist" aria-label="表示モード">
+            <button
+              id="tab-layers"
+              class="tab-btn"
+              role="tab"
+              aria-selected="true"
+            >
+              アーキテクチャ図
+            </button>
+            <button
+              id="tab-focus"
+              class="tab-btn"
+              role="tab"
+              aria-selected="false"
+            >
+              ファイル探索
+            </button>
+            <button
+              id="tab-rules"
+              class="tab-btn"
+              role="tab"
+              aria-selected="false"
+            >
+              依存制約 (__RULE_COUNT__)
+            </button>
+          </div>
 
-        <!-- Layer view specific controls -->
-        <div
-          id="layer-controls"
-          class="flex flex-wrap items-center gap-3 text-xs"
-        >
-          <label
-            class="inline-flex items-center gap-1.5 cursor-pointer select-none text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-          >
+          <div id="layer-controls" class="controls-group">
+            <label class="check-control">
+              <input id="toggle-shared" type="checkbox" checked />
+              <span>shared/ への依存線</span>
+            </label>
+            <label class="check-control">
+              <input id="toggle-facades" type="checkbox" checked />
+              <span>ファサード境界</span>
+            </label>
+            <button id="btn-clear-selection" class="text-action hidden">
+              選択を解除
+            </button>
+          </div>
+
+          <div id="focus-controls" class="controls-group hidden">
             <input
-              id="toggle-shared"
-              type="checkbox"
-              checked
-              class="accent-[var(--primary)] rounded"
+              id="file-search"
+              type="search"
+              class="field-input"
+              placeholder="ファイル名で絞り込み"
+              aria-label="ファイル名で絞り込み"
             />
-            <span>shared/ への依存線を表示</span>
-          </label>
-          <label
-            class="inline-flex items-center gap-1.5 cursor-pointer select-none text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-          >
-            <input
-              id="toggle-facades"
-              type="checkbox"
-              checked
-              class="accent-[var(--primary)] rounded"
-            />
-            <span>ファサード境界を強調</span>
-          </label>
-          <button
-            id="btn-clear-selection"
-            class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hidden"
-          >
-            選択を解除
-          </button>
-        </div>
-
-        <!-- Focus view specific controls -->
-        <div
-          id="focus-controls"
-          class="hidden flex-wrap items-center gap-2 text-xs w-full sm:w-auto"
-        >
-          <input
-            id="file-search"
-            type="search"
-            placeholder="ファイル名で絞り込み..."
-            class="px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] placeholder-[var(--placeholder)] text-xs w-full sm:w-56 focus:outline-none focus:border-[var(--primary)]"
-          />
-          <select
-            id="group-filter"
-            class="px-2.5 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] text-xs focus:outline-none focus:border-[var(--primary)]"
-          >
-            <option value="all">すべてのモジュール (__FILE_COUNT__)</option>
-          </select>
+            <select
+              id="group-filter"
+              class="field-select"
+              aria-label="モジュールで絞り込み"
+            >
+              <option value="all">すべてのモジュール (__FILE_COUNT__)</option>
+            </select>
+          </div>
         </div>
       </div>
+    </header>
 
-      <!-- Main Workspace -->
-      <div
-        id="view-layers"
-        class="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-4 items-start"
-      >
-        <!-- Architecture SVG Canvas -->
-        <section
-          class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3 sm:p-4 overflow-hidden"
-        >
-          <!-- Legend -->
-          <div
-            class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-2 border-b border-[var(--card-border)] text-xs text-[var(--muted-foreground)]"
-          >
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span class="inline-flex items-center gap-1.5">
+    <main class="workspace">
+      <!-- View 1: Architecture Layer Graph -->
+      <div id="view-layers" class="layers-layout">
+        <section class="canvas-pane" aria-label="アーキテクチャ依存関係図">
+          <div class="canvas-header">
+            <div class="legend-row">
+              <span class="legend-item">
                 <span
-                  class="w-3 h-0.5 rounded bg-[var(--chart-1)] inline-block"
+                  class="legend-line"
+                  style="background: var(--accent-out)"
                 ></span>
                 依存先 (Imports)
               </span>
-              <span class="inline-flex items-center gap-1.5">
+              <span class="legend-item">
                 <span
-                  class="w-3 h-0.5 rounded bg-[var(--chart-3)] inline-block"
+                  class="legend-line"
+                  style="background: var(--accent-in)"
                 ></span>
                 被依存元 (Imported by)
               </span>
-              <span class="inline-flex items-center gap-1.5">
-                <span
-                  class="w-2.5 h-2.5 rounded-sm border border-[var(--chart-2)] inline-block"
-                ></span>
-                ファサード公開境界
+              <span class="legend-item">
+                <span class="legend-facade"></span>
+                公開ファサード境界
               </span>
             </div>
-            <span class="text-xs text-[var(--muted-foreground)]"
-              >クリックで固定・再クリックで解除</span
-            >
+            <span>ホバーで確認・クリックで固定</span>
           </div>
 
-          <div class="w-full overflow-x-auto">
+          <div class="svg-scroll">
             <svg
               id="arch-svg"
-              viewBox="0 0 1120 730"
-              class="w-full min-w-[760px] h-auto select-none"
+              viewBox="0 0 1200 760"
               role="img"
               aria-label="Workout Log アーキテクチャ依存関係図"
             >
@@ -296,39 +982,39 @@
                 <marker
                   id="arrow-default"
                   viewBox="0 0 10 10"
-                  refX="8"
+                  refX="8.5"
                   refY="5"
                   markerWidth="5"
                   markerHeight="5"
-                  orient="auto-start-reverse"
+                  orient="auto"
                 >
                   <path
-                    d="M 0 1.5 L 9 5 L 0 8.5 z"
-                    fill="var(--muted-foreground)"
-                    opacity="0.55"
+                    d="M 1 1.5 L 9 5 L 1 8.5 z"
+                    fill="var(--ink-muted)"
+                    opacity="0.65"
                   />
                 </marker>
                 <marker
                   id="arrow-out"
                   viewBox="0 0 10 10"
-                  refX="8"
+                  refX="8.5"
                   refY="5"
                   markerWidth="6"
                   markerHeight="6"
-                  orient="auto-start-reverse"
+                  orient="auto"
                 >
-                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--chart-1)" />
+                  <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--accent-out)" />
                 </marker>
                 <marker
                   id="arrow-in"
                   viewBox="0 0 10 10"
-                  refX="8"
+                  refX="8.5"
                   refY="5"
                   markerWidth="6"
                   markerHeight="6"
-                  orient="auto-start-reverse"
+                  orient="auto"
                 >
-                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--chart-3)" />
+                  <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--accent-in)" />
                 </marker>
               </defs>
               <g id="arch-zones"></g>
@@ -339,104 +1025,83 @@
           </div>
         </section>
 
-        <!-- Inspector Sidebar -->
         <aside
           id="layer-inspector"
-          class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-4"
-        >
-          <!-- Populated dynamically -->
-        </aside>
+          class="inspector-pane"
+          aria-label="モジュール詳細"
+        ></aside>
       </div>
 
       <!-- View 2: File Focus Explorer -->
-      <div
-        id="view-focus"
-        class="hidden grid-cols-1 lg:grid-cols-[270px_1fr_300px] gap-4 items-start"
-      >
-        <!-- File List -->
-        <aside
-          class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3 space-y-2"
-        >
-          <div
-            class="flex items-center justify-between text-xs text-[var(--muted-foreground)] pb-1 border-b border-[var(--card-border)]"
-          >
-            <span>ソースファイル一覧</span>
-            <span id="file-list-count" class="font-mono tabular-nums"
+      <div id="view-focus" class="focus-layout hidden">
+        <aside class="file-list-pane" aria-label="ソースファイル一覧">
+          <div class="pane-header">
+            <span>ソースファイル</span>
+            <span id="file-list-count" class="mono tabular"
               >__FILE_COUNT__</span
             >
           </div>
-          <div
-            id="file-list"
-            class="max-h-[540px] overflow-y-auto space-y-1 pr-1"
-          ></div>
+          <div id="file-list" class="file-list-scroll"></div>
         </aside>
 
-        <!-- Focus SVG -->
-        <section
-          class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3 sm:p-4 overflow-hidden"
-        >
-          <div
-            class="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-[var(--card-border)] text-xs text-[var(--muted-foreground)]"
-          >
-            <div class="flex items-center gap-3">
-              <span class="inline-flex items-center gap-1.5">
+        <section class="canvas-pane" aria-label="ファイル依存グラフ">
+          <div class="canvas-header">
+            <div class="legend-row">
+              <span class="legend-item">
                 <span
-                  class="w-2.5 h-2.5 rounded-full bg-[var(--chart-3)]"
+                  class="dot-indicator"
+                  style="background: var(--accent-in)"
                 ></span>
                 左: 被依存元 (Imported by)
               </span>
-              <span class="inline-flex items-center gap-1.5">
+              <span class="legend-item">
                 <span
-                  class="w-2.5 h-2.5 rounded-full bg-[var(--chart-1)]"
+                  class="dot-indicator"
+                  style="background: var(--accent-out)"
                 ></span>
                 右: 依存先 (Imports)
               </span>
             </div>
-            <span>ノードクリックで中心を移動</span>
+            <span>ノードをクリックして移動</span>
           </div>
-          <div class="w-full overflow-x-auto">
-            <svg
-              id="focus-svg"
-              viewBox="0 0 820 560"
-              class="w-full min-w-[600px] h-auto select-none"
-            ></svg>
+          <div class="svg-scroll">
+            <svg id="focus-svg" viewBox="0 0 840 540"></svg>
           </div>
         </section>
 
-        <!-- File Inspector -->
         <aside
           id="file-inspector"
-          class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-4"
+          class="inspector-pane"
+          aria-label="ファイル詳細"
         ></aside>
       </div>
 
       <!-- View 3: Dependency Rules -->
-      <div id="view-rules" class="hidden space-y-4">
-        <div
-          class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4"
-        >
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div>
-              <h2 class="text-sm font-semibold text-[var(--foreground)]">
-                .dependency-cruiser.mjs による機械検証ルール
-              </h2>
-              <p class="text-xs text-[var(--muted-foreground)]">
-                単方向の依存構造とモジュール境界を自動検証しています。ルールをクリックすると対象レイヤーをグラフで表示します。
-              </p>
-            </div>
-            <span
-              class="px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--background)] border border-[var(--border)] text-[var(--success)]"
-            >
-              全__RULE_COUNT__ルール・違反ゼロ
-            </span>
+      <section
+        id="view-rules"
+        class="rules-shell hidden"
+        aria-label="依存制約ルール一覧"
+      >
+        <div class="rules-header">
+          <div>
+            <h2>.dependency-cruiser.mjs による自動検証ルール</h2>
+            <p>
+              単方向の依存構造とモジュール境界を機械検証しています。ルールを選択すると対象モジュールをアーキテクチャ図で表示します。
+            </p>
           </div>
-          <div
-            id="rules-grid"
-            class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"
-          ></div>
+          <div class="rules-filter">
+            <select
+              id="rule-category-filter"
+              class="field-select"
+              aria-label="ルールカテゴリで絞り込み"
+            >
+              <option value="all">すべてのカテゴリ (__RULE_COUNT__)</option>
+            </select>
+          </div>
         </div>
-      </div>
-    </div>
+        <div id="rules-grid" class="rules-grid"></div>
+      </section>
+    </main>
 
     <script>
       // === Extracted Source Dependency Dataset (generated at build time) ===
@@ -448,33 +1113,30 @@
           label: 'main.tsx',
           sub: 'React 起動',
           domain: 'frontend',
-          x: 255,
-          y: 58,
-          w: 150,
-          h: 52,
-          color: 'var(--chart-1)',
+          x: 294,
+          y: 64,
+          w: 180,
+          h: 58,
           desc: 'Reactアプリの起動エントリーのみ。app/Root.tsx と styles/ のみを参照し、他層へは一切依存しない。',
         },
         'frontend/app': {
           label: 'app/',
           sub: '画面構成・ナビ',
           domain: 'frontend',
-          x: 245,
-          y: 156,
-          w: 170,
-          h: 54,
-          color: 'var(--chart-1)',
+          x: 284,
+          y: 164,
+          w: 200,
+          h: 60,
           desc: 'Root起動・Provider・Router・テーマDOM反映・共通ヘッダー・下書き通知・エラー境界を担当。各featureのindex.ts経由で接続。',
         },
         'frontend/features/home': {
           label: 'home',
           sub: 'ホーム',
           domain: 'frontend',
-          x: 38,
-          y: 280,
-          w: 82,
-          h: 58,
-          color: 'var(--chart-4)',
+          x: 34,
+          y: 306,
+          w: 94,
+          h: 66,
           facade: 'index.ts',
           desc: 'ホーム画面・カレンダー・今日のサマリー・アクティビティスパークライン。外部へは index.ts のみ公開。',
         },
@@ -482,11 +1144,10 @@
           label: 'record',
           sub: '日別記録',
           domain: 'frontend',
-          x: 126,
-          y: 280,
-          w: 82,
-          h: 58,
-          color: 'var(--chart-4)',
+          x: 136,
+          y: 306,
+          w: 94,
+          h: 66,
           facade: 'index.ts',
           desc: '日別トレーニング記録・セット入力・スワイプ操作・日付移動。外部へは index.ts のみ公開。',
         },
@@ -494,11 +1155,10 @@
           label: 'exercises',
           sub: '種目管理',
           domain: 'frontend',
-          x: 214,
-          y: 280,
-          w: 82,
-          h: 58,
-          color: 'var(--chart-4)',
+          x: 238,
+          y: 306,
+          w: 94,
+          h: 66,
           facade: 'index.ts',
           desc: '種目の選択・新規登録・ライブラリ管理・標準種目カタログ。index.ts から遅延ローダーのみ公開。',
         },
@@ -506,11 +1166,10 @@
           label: 'history',
           sub: '履歴・分析',
           domain: 'frontend',
-          x: 302,
-          y: 280,
-          w: 82,
-          h: 58,
-          color: 'var(--chart-4)',
+          x: 340,
+          y: 306,
+          w: 94,
+          h: 66,
           facade: 'index.ts',
           desc: '日付別履歴一覧・ノートブック索引・Rechartsによる推移グラフ。外部へは index.ts のみ公開。',
         },
@@ -518,11 +1177,10 @@
           label: 'timer',
           sub: 'タイマー',
           domain: 'frontend',
-          x: 390,
-          y: 280,
-          w: 82,
-          h: 58,
-          color: 'var(--chart-4)',
+          x: 442,
+          y: 306,
+          w: 94,
+          h: 66,
           facade: 'index.ts',
           desc: '休憩タイマーの計時・時間編集・Web Push / 音声アラート。外部へは index.ts のみ公開。',
         },
@@ -530,11 +1188,10 @@
           label: 'templates',
           sub: 'メニュー表',
           domain: 'frontend',
-          x: 478,
-          y: 280,
-          w: 82,
-          h: 58,
-          color: 'var(--chart-4)',
+          x: 544,
+          y: 306,
+          w: 94,
+          h: 66,
           facade: 'index.ts',
           desc: 'ルーティン／テンプレート管理・メニュー表・全体方針＆スケジュールメモ。外部へは index.ts のみ公開。',
         },
@@ -542,11 +1199,10 @@
           label: 'settings',
           sub: '設定・移行',
           domain: 'frontend',
-          x: 566,
-          y: 280,
-          w: 82,
-          h: 58,
-          color: 'var(--chart-4)',
+          x: 646,
+          y: 306,
+          w: 94,
+          h: 66,
           facade: 'index.ts',
           desc: 'テーマ切替・JSONエクスポート・インポート＆バックアップ復元。外部へは index.ts のみ公開。',
         },
@@ -554,22 +1210,20 @@
           label: 'components/',
           sub: '共通UI部品',
           domain: 'frontend',
-          x: 48,
-          y: 446,
-          w: 170,
-          h: 58,
-          color: 'var(--chart-2)',
+          x: 44,
+          y: 486,
+          w: 204,
+          h: 68,
           desc: 'BottomSheet・Icons・ItemMenu・PageHeading・RetryAlert。Jotai/Router/lib/sharedに一切依存しない純粋UI部品。',
         },
         'frontend/journal': {
           label: 'journal/',
           sub: '状態・自動保存',
           domain: 'frontend',
-          x: 246,
-          y: 446,
-          w: 186,
-          h: 58,
-          color: 'var(--chart-2)',
+          x: 276,
+          y: 486,
+          w: 216,
+          h: 68,
           facade: 'index.ts',
           desc: 'Jotai状態管理（記録・表示テーマ）・自動保存・下書き退避・競合検知・ビューキャッシュ。外部からは index.ts 経由のみ公開。',
         },
@@ -577,11 +1231,10 @@
           label: 'lib/',
           sub: 'HTTP・日付・汎用',
           domain: 'frontend',
-          x: 460,
-          y: 446,
-          w: 180,
-          h: 58,
-          color: 'var(--chart-2)',
+          x: 520,
+          y: 486,
+          w: 212,
+          h: 68,
           facade: 'api.ts',
           desc: 'HTTP/デモ通信(api.ts・デモは遅延読込)・初期先行取得(earlyFetch.ts)・日付表示・共通ラベル・ID生成・ロガー・スワイプHook。UIフレームワーク・Jotai・Router非依存。',
         },
@@ -590,22 +1243,20 @@
           label: 'server / app',
           sub: 'Fastify 起動・構成',
           domain: 'backend',
-          x: 810,
-          y: 58,
-          w: 176,
-          h: 52,
-          color: 'var(--chart-5)',
+          x: 882,
+          y: 64,
+          w: 204,
+          h: 58,
           desc: 'server.ts / app.ts / openapi.ts / openapiComponents.ts / backup.ts / errorHandler.ts / requestSecurity.ts。routes/・services/の公開ファサードのみを参照し、DB層には依存しない。',
         },
         'backend/routes': {
           label: 'routes/',
           sub: 'HTTP API',
           domain: 'backend',
-          x: 810,
-          y: 156,
-          w: 176,
-          h: 54,
-          color: 'var(--chart-5)',
+          x: 882,
+          y: 164,
+          w: 204,
+          h: 64,
           facade: 'index.ts',
           desc: 'TypeBoxによる入力検証・REST API定義・ETag/Gzipキャッシュ。外部へは index.ts のみ公開し、services/index.ts 経由のみ参照。DB/domain依存は全面禁止。',
         },
@@ -613,11 +1264,10 @@
           label: 'services/',
           sub: '業務ロジック',
           domain: 'backend',
-          x: 810,
-          y: 280,
-          w: 176,
-          h: 58,
-          color: 'var(--chart-5)',
+          x: 882,
+          y: 306,
+          w: 204,
+          h: 66,
           facade: 'index.ts',
           desc: '記録・分析・個別CRUD・バックアップ移行・Web Pushタイマー。外部へは index.ts のみ公開。HTTP/TypeBox/ORM非依存で、domain/repositories.ts のポート経由でDBと接続。',
         },
@@ -625,11 +1275,10 @@
           label: 'db/',
           sub: 'SQLite / Drizzle',
           domain: 'backend',
-          x: 702,
-          y: 446,
-          w: 148,
-          h: 58,
-          color: 'var(--chart-2)',
+          x: 792,
+          y: 486,
+          w: 146,
+          h: 68,
           facade: 'store.ts',
           desc: 'SQLiteスキーマ・マイグレーション・責務別クエリ/更新モジュール（viewQueries / historyQueries / analyticsQueries / patchMutation / backupStore / resourceStore）。外部へは store.ts のみ公開。',
         },
@@ -637,34 +1286,31 @@
           label: 'domain/',
           sub: '整合性検証',
           domain: 'backend',
-          x: 862,
-          y: 446,
+          x: 948,
+          y: 486,
           w: 112,
-          h: 58,
-          color: 'var(--chart-3)',
+          h: 68,
           desc: 'validateState.ts / repositories.ts。状態と参照整合性の純粋ドメイン検証、およびサービス層向けリポジトリポート定義。DB/HTTP/外部I/Oに完全非依存。',
         },
         'backend/errors': {
           label: 'errors / ver',
-          sub: '業務エラー定義',
+          sub: '業務エラー',
           domain: 'backend',
-          x: 986,
-          y: 446,
-          w: 102,
-          h: 58,
-          color: 'var(--chart-3)',
+          x: 1070,
+          y: 486,
+          w: 106,
+          h: 68,
           desc: 'errors.ts / version.ts。HTTPステータス非依存の業務エラーコード型とアプリバージョン情報。',
         },
 
         shared: {
           label: 'shared/',
-          sub: 'TypeBoxスキーマ・ドメイン計算・単位変換・記録判定 (__SHARED_COUNT__ files)',
+          sub: 'TypeBoxスキーマ・ドメイン計算・単位変換・記録判定 (__SHARED_COUNT__ ファイル)',
           domain: 'shared',
-          x: 160,
-          y: 616,
-          w: 800,
-          h: 66,
-          color: 'var(--chart-6)',
+          x: 140,
+          y: 660,
+          w: 920,
+          h: 68,
           desc: 'Frontend と Backend の双方から参照される唯一の共有基盤。上位層への依存を一切持たない純粋モジュール群。',
         },
       };
@@ -681,9 +1327,8 @@
       }
       for (const list of importedByMap.values()) list.sort();
 
-      // Group stats & inter-group edges
       const groupStats = {};
-      const groupEdges = new Map(); // "from->to" => { from, to, count, pairs: [{fromFile, toFile}] }
+      const groupEdges = new Map();
       for (const key of Object.keys(MODULES)) {
         groupStats[key] = {
           files: [],
@@ -725,6 +1370,11 @@
       let focusedFile = 'frontend/src/journal/journalAtoms.ts';
       let fileSearchQuery = '';
       let fileGroupFilter = 'all';
+      let ruleCategoryFilter = 'all';
+
+      // Cached SVG element maps for non-destructive highlight updates
+      const nodeElements = new Map();
+      const edgeElements = new Map();
 
       // === SVG Helper ===
       const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -736,7 +1386,16 @@
         return node;
       }
 
-      // === Render Architecture Layer Graph ===
+      function cubicPoint(t, p0, p1, p2, p3) {
+        const u = 1 - t;
+        return (
+          u * u * u * p0 +
+          3 * u * u * t * p1 +
+          3 * u * t * t * p2 +
+          t * t * t * p3
+        );
+      }
+
       function getEdgePath(fromId, toId) {
         const a = MODULES[fromId];
         const b = MODULES[toId];
@@ -745,7 +1404,7 @@
         const bx = b.x + b.w / 2;
         const by = b.y;
 
-        // Same row (e.g., journal -> lib, db -> domain, db -> errors)
+        // Horizontal connection on the same row
         if (Math.abs(a.y - b.y) < 12) {
           const right = b.x > a.x;
           const sx = right ? a.x + a.w : a.x;
@@ -753,77 +1412,91 @@
           const tx = right ? b.x : b.x + b.w;
           const ty = b.y + b.h * 0.5;
           const midX = (sx + tx) / 2;
-          const lift = Math.abs(tx - sx) > 150 ? -42 : -18;
+          const lift = Math.abs(tx - sx) > 150 ? -42 : -22;
+          const cy = sy + lift;
           return {
-            d: `M ${sx} ${sy} Q ${midX} ${sy + lift} ${tx} ${ty}`,
+            d: `M ${sx} ${sy} Q ${midX} ${cy} ${tx} ${ty}`,
             lx: midX,
-            ly: sy + lift * 0.55,
+            ly: 0.25 * sy + 0.5 * cy + 0.25 * ty,
           };
         }
 
-        // Target is shared (wide bottom bar) - distribute anchor X smoothly
+        // Connection to bottom shared/ bar
         if (toId === 'shared') {
           const clampedBx = Math.max(
-            b.x + 28,
-            Math.min(b.x + b.w - 28, ax * 0.85 + 90),
+            b.x + 36,
+            Math.min(b.x + b.w - 36, ax * 0.88 + 70),
           );
           const dy = by - ay;
-          const c1y = ay + dy * 0.52;
-          const c2y = by - dy * 0.35;
+          const c1y = ay + dy * 0.54;
+          const c2y = by - dy * 0.36;
+          // Place count label cleanly in the open corridor above shared/
+          const labelT = a.y < 400 ? 0.84 : 0.55;
           return {
-            d: `M ${ax} ${ay} C ${ax} ${c1y}, ${clampedBx} ${c2y}, ${clampedBx} ${by}`,
-            lx: (ax + clampedBx) / 2,
-            ly: (ay + by) / 2,
+            d: `M ${ax} ${ay} C ${ax} ${c1y}, ${clampedBx} ${c2y}, ${clampedBx} ${by - 2}`,
+            lx: cubicPoint(labelT, ax, ax, clampedBx, clampedBx),
+            ly: cubicPoint(labelT, ay, c1y, c2y, by - 2),
           };
         }
 
-        // Standard top-down cubic bezier
+        // Standard top-down cubic bezier with gentle port offset on target
         const dy = by - ay;
-        const bend = Math.max(36, dy * 0.48);
+        const bend = Math.max(38, dy * 0.46);
+        const offsetRatio = Math.max(-0.32, Math.min(0.32, (ax - bx) / 360));
+        const targetX = bx + b.w * offsetRatio;
+        const c1y = ay + bend;
+        const c2y = by - bend;
+        // Keep app -> features labels above the features/ band header
+        const labelT =
+          fromId === 'frontend/app' && toId.startsWith('frontend/features/')
+            ? 0.28
+            : 0.5;
         return {
-          d: `M ${ax} ${ay} C ${ax} ${ay + bend}, ${bx} ${by - bend}, ${bx} ${by}`,
-          lx: (ax + bx) / 2,
-          ly: (ay + by) / 2,
+          d: `M ${ax} ${ay} C ${ax} ${c1y}, ${targetX} ${c2y}, ${targetX} ${by - 2}`,
+          lx: cubicPoint(labelT, ax, ax, targetX, targetX),
+          ly: cubicPoint(labelT, ay, c1y, c2y, by - 2),
         };
       }
 
-      function renderArchitecture() {
+      // Build static SVG structure once (and on structural toggle changes)
+      function buildArchitectureSvg() {
         const zonesG = document.getElementById('arch-zones');
         const edgesG = document.getElementById('arch-edges');
         const nodesG = document.getElementById('arch-nodes');
-        const labelsG = document.getElementById('arch-edge-labels');
         zonesG.innerHTML = '';
         edgesG.innerHTML = '';
         nodesG.innerHTML = '';
-        labelsG.innerHTML = '';
+        nodeElements.clear();
+        edgeElements.clear();
 
-        // Background Zones
+        // Subtle architectural zone frames
         const zones = [
           {
             x: 18,
-            y: 20,
-            w: 648,
-            h: 520,
-            title: 'FRONTEND (React + Jotai + Konsta UI)',
-            color: 'var(--chart-1)',
+            y: 16,
+            w: 736,
+            h: 564,
+            title: 'Frontend',
+            meta: 'React · Jotai · Konsta UI',
           },
           {
-            x: 686,
-            y: 20,
-            w: 416,
-            h: 520,
-            title: 'BACKEND (Bun + Fastify + SQLite / Drizzle)',
-            color: 'var(--chart-5)',
+            x: 778,
+            y: 16,
+            w: 404,
+            h: 564,
+            title: 'Backend',
+            meta: 'Bun · Fastify · SQLite / Drizzle',
           },
           {
             x: 18,
-            y: 582,
-            w: 1084,
-            h: 124,
-            title: 'SHARED (Pure TypeScript + TypeBox Schemas)',
-            color: 'var(--chart-6)',
+            y: 612,
+            w: 1164,
+            h: 132,
+            title: 'Shared',
+            meta: 'Pure TypeScript · TypeBox Schemas',
           },
         ];
+
         for (const z of zones) {
           zonesG.appendChild(
             el('rect', {
@@ -831,8 +1504,8 @@
               y: z.y,
               width: z.w,
               height: z.h,
-              rx: 14,
-              fill: 'var(--background)',
+              rx: 6,
+              fill: 'var(--bg)',
               'fill-opacity': '0.55',
               stroke: 'var(--border)',
               'stroke-width': 1,
@@ -842,27 +1515,40 @@
             el(
               'text',
               {
-                x: z.x + 14,
-                y: z.y + 20,
-                fill: 'var(--muted-foreground)',
-                'font-size': 12,
+                x: z.x + 16,
+                y: z.y + 26,
+                fill: 'var(--ink)',
+                'font-size': 13,
                 'font-weight': 600,
-                'letter-spacing': '0.04em',
               },
               z.title,
             ),
           );
+          zonesG.appendChild(
+            el(
+              'text',
+              {
+                x: z.x + z.w - 16,
+                y: z.y + 26,
+                'text-anchor': 'end',
+                fill: 'var(--ink-muted)',
+                'font-size': 11.5,
+              },
+              z.meta,
+            ),
+          );
         }
 
-        // Features Sub-container (No horizontal deps)
+        // Features horizontal isolation band
         zonesG.appendChild(
           el('rect', {
-            x: 28,
-            y: 254,
-            width: 630,
-            height: 100,
-            rx: 10,
-            fill: 'none',
+            x: 26,
+            y: 264,
+            width: 720,
+            height: 122,
+            rx: 5,
+            fill: 'var(--surface)',
+            'fill-opacity': '0.55',
             stroke: 'var(--border)',
             'stroke-dasharray': '4 4',
             'stroke-width': 1,
@@ -872,246 +1558,228 @@
           el(
             'text',
             {
-              x: 38,
-              y: 271,
-              fill: 'var(--muted-foreground)',
-              'font-size': 12,
+              x: 36,
+              y: 286,
+              fill: 'var(--ink-secondary)',
+              'font-size': 11.5,
+              'font-weight': 500,
             },
-            'features/ — 横方向依存禁止（独立した__FEATURE_COUNT__機能）',
+            'features/  横方向依存禁止（独立した__FEATURE_COUNT__機能・各 index.ts 公開）',
           ),
         );
 
-        // Vertical boundary wall between Frontend and Backend
+        // Domain boundary line between Frontend and Backend
         zonesG.appendChild(
           el('line', {
-            x1: 676,
-            y1: 30,
-            x2: 676,
-            y2: 536,
-            stroke: 'var(--error)',
-            'stroke-opacity': '0.35',
-            'stroke-dasharray': '5 5',
-            'stroke-width': 1.5,
+            x1: 766,
+            y1: 24,
+            x2: 766,
+            y2: 572,
+            stroke: 'var(--accent-boundary)',
+            'stroke-opacity': '0.32',
+            'stroke-dasharray': '4 4',
+            'stroke-width': 1.25,
           }),
         );
 
-        const activeId = hoveredModule || selectedModule;
-        const connectedOut = new Set();
-        const connectedIn = new Set();
-        if (activeId) {
-          for (const e of groupEdges.values()) {
-            if (!showSharedEdges && e.to === 'shared' && activeId !== 'shared')
-              continue;
-            if (e.from === activeId) connectedOut.add(e.to);
-            if (e.to === activeId) connectedIn.add(e.from);
-          }
+        // Build Edges
+        for (const [ek, e] of groupEdges.entries()) {
+          const geom = getEdgePath(e.from, e.to);
+          const baseWidth = Math.min(3.2, 1.0 + Math.log2(e.count + 1) * 0.55);
+          const pathEl = el('path', {
+            d: geom.d,
+            class: 'edge-path',
+            stroke: 'var(--ink-muted)',
+            'stroke-width': baseWidth,
+            opacity: e.to === 'shared' ? 0.1 : 0.22,
+            'marker-end': 'url(#arrow-default)',
+          });
+          edgesG.appendChild(pathEl);
+          edgeElements.set(ek, { el: pathEl, edge: e, geom, baseWidth });
         }
 
-        // Draw Edges
-        for (const e of groupEdges.values()) {
-          if (!showSharedEdges && e.to === 'shared' && activeId !== 'shared')
-            continue;
-          const { d, lx, ly } = getEdgePath(e.from, e.to);
-          const isOut = activeId && e.from === activeId;
-          const isIn = activeId && e.to === activeId;
-          const dimmed = activeId && !isOut && !isIn;
-
-          const baseWidth = Math.min(4.2, 1.1 + Math.log2(e.count + 1) * 0.72);
-          let stroke = 'var(--muted-foreground)';
-          let opacity = e.to === 'shared' ? 0.16 : 0.28;
-          let marker = 'url(#arrow-default)';
-          let cls = 'edge-path';
-
-          if (isOut) {
-            stroke = 'var(--chart-1)';
-            opacity = 0.95;
-            marker = 'url(#arrow-out)';
-            cls += ' edge-animated';
-          } else if (isIn) {
-            stroke = 'var(--chart-3)';
-            opacity = 0.95;
-            marker = 'url(#arrow-in)';
-            cls += ' edge-animated';
-          } else if (dimmed) {
-            opacity = 0.06;
-          }
-
-          edgesG.appendChild(
-            el('path', {
-              d,
-              class: cls,
-              stroke,
-              'stroke-width':
-                isOut || isIn ? Math.max(2.2, baseWidth + 0.6) : baseWidth,
-              opacity,
-              'marker-end': marker,
-            }),
-          );
-
-          if (isOut || isIn) {
-            const pillW = e.count >= 10 ? 28 : 22;
-            labelsG.appendChild(
-              el('rect', {
-                x: lx - pillW / 2,
-                y: ly - 10,
-                width: pillW,
-                height: 18,
-                rx: 9,
-                fill: 'var(--card)',
-                stroke: isOut ? 'var(--chart-1)' : 'var(--chart-3)',
-                'stroke-width': 1.2,
-              }),
-            );
-            labelsG.appendChild(
-              el(
-                'text',
-                {
-                  x: lx,
-                  y: ly + 3,
-                  'text-anchor': 'middle',
-                  fill: 'var(--foreground)',
-                  'font-size': 12,
-                  'font-weight': 600,
-                },
-                String(e.count),
-              ),
-            );
-          }
-        }
-
-        // Draw Nodes
+        // Build Nodes
         for (const [id, m] of Object.entries(MODULES)) {
           const st = groupStats[id];
-          const isActive = activeId === id;
-          const isSelected = selectedModule === id;
-          const isOutTarget = connectedOut.has(id);
-          const isInSource = connectedIn.has(id);
-          const dimmed = activeId && !isActive && !isOutTarget && !isInSource;
-
+          const isFeature = id.startsWith('frontend/features/');
           const g = el('g', {
             class: 'node-card',
-            opacity: dimmed ? 0.25 : 1,
             tabindex: 0,
             role: 'button',
             'aria-label': `${m.label} (${st.files.length} files)`,
           });
 
-          let strokeColor = 'var(--border)';
-          let strokeWidth = 1.2;
-          if (isActive || isSelected) {
-            strokeColor = 'var(--primary)';
-            strokeWidth = 2.4;
-          } else if (isOutTarget) {
-            strokeColor = 'var(--chart-1)';
-            strokeWidth = 2;
-          } else if (isInSource) {
-            strokeColor = 'var(--chart-3)';
-            strokeWidth = 2;
-          } else if (showFacades && m.facade) {
-            strokeColor = 'var(--chart-2)';
-            strokeWidth = 1.8;
-          }
+          const bgRect = el('rect', {
+            class: 'node-bg',
+            x: m.x,
+            y: m.y,
+            width: m.w,
+            height: m.h,
+            rx: 5,
+            fill: 'var(--surface)',
+            stroke: 'var(--border)',
+            'stroke-width': 1.1,
+          });
+          g.appendChild(bgRect);
 
-          // Card background
-          g.appendChild(
-            el('rect', {
-              x: m.x,
-              y: m.y,
-              width: m.w,
-              height: m.h,
-              rx: 10,
-              fill: 'var(--card)',
-              stroke: strokeColor,
-              'stroke-width': strokeWidth,
-            }),
-          );
-
-          // Accent top/left bar
-          g.appendChild(
-            el('rect', {
+          // Left facade indicator strip (cleanly inside card bounds, zero overlap)
+          let facadeStrip = null;
+          let facadeLabel = null;
+          if (m.facade) {
+            facadeStrip = el('rect', {
               x: m.x + 1,
               y: m.y + 1,
-              width: m.w - 2,
-              height: 4,
+              width: 3.5,
+              height: m.h - 2,
               rx: 2,
-              fill: m.color,
-              opacity: isActive ? 1 : 0.8,
-            }),
-          );
+              fill: 'var(--accent-facade)',
+              opacity: showFacades ? 1 : 0,
+            });
+            g.appendChild(facadeStrip);
+          }
 
-          // Title
-          const centerX = m.x + m.w / 2;
-          g.appendChild(
-            el(
-              'text',
-              {
-                x: centerX,
-                y: m.y + 24,
-                'text-anchor': 'middle',
-                fill: 'var(--foreground)',
-                'font-size': 13,
-                'font-weight': 600,
-              },
-              m.label,
-            ),
-          );
-
-          // Subtitle or count
-          const subText =
-            m.domain === 'shared' ? m.sub : `${m.sub} · ${st.files.length}f`;
-          g.appendChild(
-            el(
-              'text',
-              {
-                x: centerX,
-                y: m.y + 42,
-                'text-anchor': 'middle',
-                fill: 'var(--muted-foreground)',
-                'font-size': 12,
-              },
-              subText,
-            ),
-          );
-
-          // Facade badge
-          if (showFacades && m.facade) {
-            const badgeText = `🔒 ${m.facade}`;
-            const bw = badgeText.length * 7.2 + 12;
+          if (m.domain === 'shared') {
             g.appendChild(
-              el('rect', {
-                x: m.x + m.w - bw - 6,
-                y: m.y - 10,
-                width: bw,
-                height: 18,
-                rx: 9,
-                fill: 'var(--card)',
-                stroke: 'var(--chart-2)',
-                'stroke-width': 1.2,
-              }),
+              el(
+                'text',
+                {
+                  x: m.x + m.w / 2,
+                  y: m.y + 28,
+                  'text-anchor': 'middle',
+                  fill: 'var(--ink)',
+                  'font-size': 14,
+                  'font-weight': 600,
+                },
+                m.label,
+              ),
             );
             g.appendChild(
               el(
                 'text',
                 {
-                  x: m.x + m.w - bw / 2 - 6,
-                  y: m.y + 3,
+                  x: m.x + m.w / 2,
+                  y: m.y + 49,
                   'text-anchor': 'middle',
-                  fill: 'var(--foreground)',
+                  fill: 'var(--ink-muted)',
                   'font-size': 12,
                 },
-                badgeText,
+                m.sub,
               ),
             );
+          } else if (isFeature) {
+            // Compact 3-line layout that fits comfortably inside w=94, h=66
+            const cx = m.x + m.w / 2 + 1;
+            g.appendChild(
+              el(
+                'text',
+                {
+                  x: cx,
+                  y: m.y + 24,
+                  'text-anchor': 'middle',
+                  fill: 'var(--ink)',
+                  'font-size': 12.5,
+                  'font-weight': 600,
+                },
+                m.label,
+              ),
+            );
+            g.appendChild(
+              el(
+                'text',
+                {
+                  x: cx,
+                  y: m.y + 42,
+                  'text-anchor': 'middle',
+                  fill: 'var(--ink-secondary)',
+                  'font-size': 11,
+                },
+                m.sub,
+              ),
+            );
+            g.appendChild(
+              el(
+                'text',
+                {
+                  x: cx,
+                  y: m.y + 57,
+                  'text-anchor': 'middle',
+                  fill: 'var(--ink-muted)',
+                  'font-size': 10.5,
+                  'font-family': 'var(--font-mono)',
+                },
+                `${st.files.length}f`,
+              ),
+            );
+          } else {
+            // Standard wider node card with left-aligned typography and right-aligned file count
+            const padL = m.facade ? 14 : 12;
+            const padR = 12;
+            g.appendChild(
+              el(
+                'text',
+                {
+                  x: m.x + padL,
+                  y: m.y + 24,
+                  fill: 'var(--ink)',
+                  'font-size': 13,
+                  'font-weight': 600,
+                },
+                m.label,
+              ),
+            );
+            g.appendChild(
+              el(
+                'text',
+                {
+                  x: m.x + m.w - padR,
+                  y: m.y + 24,
+                  'text-anchor': 'end',
+                  fill: 'var(--ink-muted)',
+                  'font-size': 11,
+                  'font-family': 'var(--font-mono)',
+                },
+                `${st.files.length}f`,
+              ),
+            );
+            g.appendChild(
+              el(
+                'text',
+                {
+                  x: m.x + padL,
+                  y: m.y + 44,
+                  fill: 'var(--ink-secondary)',
+                  'font-size': 11.5,
+                },
+                m.sub,
+              ),
+            );
+            if (m.facade) {
+              facadeLabel = el(
+                'text',
+                {
+                  x: m.x + padL,
+                  y: m.y + 59,
+                  fill: 'var(--accent-facade)',
+                  'font-size': 10.5,
+                  'font-family': 'var(--font-mono)',
+                  opacity: showFacades ? 1 : 0,
+                },
+                `via ${m.facade}`,
+              );
+              g.appendChild(facadeLabel);
+            }
           }
 
           g.addEventListener('mouseenter', () => {
+            if (hoveredModule === id) return;
             hoveredModule = id;
-            renderArchitecture();
+            updateArchitectureHighlight();
             renderLayerInspector(id);
           });
           g.addEventListener('mouseleave', () => {
+            if (hoveredModule !== id) return;
             hoveredModule = null;
-            renderArchitecture();
+            updateArchitectureHighlight();
             renderLayerInspector(selectedModule);
           });
           g.addEventListener('click', () => {
@@ -1119,7 +1787,7 @@
             document
               .getElementById('btn-clear-selection')
               .classList.toggle('hidden', !selectedModule);
-            renderArchitecture();
+            updateArchitectureHighlight();
             renderLayerInspector(selectedModule);
           });
           g.addEventListener('keydown', (ev) => {
@@ -1129,12 +1797,158 @@
               document
                 .getElementById('btn-clear-selection')
                 .classList.toggle('hidden', !selectedModule);
-              renderArchitecture();
+              updateArchitectureHighlight();
               renderLayerInspector(selectedModule);
             }
           });
 
           nodesG.appendChild(g);
+          nodeElements.set(id, { g, bgRect, facadeStrip, facadeLabel, m });
+        }
+
+        updateArchitectureHighlight();
+      }
+
+      // Update highlight attributes in-place without destroying DOM nodes
+      function updateArchitectureHighlight() {
+        const labelsG = document.getElementById('arch-edge-labels');
+        labelsG.innerHTML = '';
+
+        const activeId = hoveredModule || selectedModule;
+        const connectedOut = new Set();
+        const connectedIn = new Set();
+
+        if (activeId) {
+          for (const e of groupEdges.values()) {
+            if (!showSharedEdges && e.to === 'shared' && activeId !== 'shared')
+              continue;
+            if (e.from === activeId) connectedOut.add(e.to);
+            if (e.to === activeId) connectedIn.add(e.from);
+          }
+        }
+
+        const placedLabels = [];
+
+        for (const item of edgeElements.values()) {
+          const { el: pathEl, edge: e, geom, baseWidth } = item;
+          const hidden =
+            !showSharedEdges && e.to === 'shared' && activeId !== 'shared';
+
+          if (hidden) {
+            pathEl.setAttribute('display', 'none');
+            continue;
+          }
+          pathEl.removeAttribute('display');
+
+          const isOut = activeId && e.from === activeId;
+          const isIn = activeId && e.to === activeId;
+          const dimmed = activeId && !isOut && !isIn;
+
+          let stroke = 'var(--ink-muted)';
+          let opacity = e.to === 'shared' ? 0.1 : 0.22;
+          let width = baseWidth;
+          let marker = 'url(#arrow-default)';
+
+          if (isOut) {
+            stroke = 'var(--accent-out)';
+            opacity = 0.95;
+            width = Math.max(2, baseWidth + 0.5);
+            marker = 'url(#arrow-out)';
+            pathEl.classList.add('edge-animated');
+          } else if (isIn) {
+            stroke = 'var(--accent-in)';
+            opacity = 0.95;
+            width = Math.max(2, baseWidth + 0.5);
+            marker = 'url(#arrow-in)';
+            pathEl.classList.add('edge-animated');
+          } else {
+            pathEl.classList.remove('edge-animated');
+            if (dimmed) opacity = 0.05;
+          }
+
+          pathEl.setAttribute('stroke', stroke);
+          pathEl.setAttribute('stroke-width', String(width));
+          pathEl.setAttribute('opacity', String(opacity));
+          pathEl.setAttribute('marker-end', marker);
+
+          if (isOut || isIn) {
+            let lx = geom.lx;
+            let ly = geom.ly;
+            // Nudge label vertically if another label is too close
+            for (const prev of placedLabels) {
+              if (Math.abs(prev.x - lx) < 28 && Math.abs(prev.y - ly) < 20) {
+                ly += 20;
+              }
+            }
+            placedLabels.push({ x: lx, y: ly });
+
+            const pillW = e.count >= 10 ? 28 : 22;
+            labelsG.appendChild(
+              el('rect', {
+                x: lx - pillW / 2,
+                y: ly - 9,
+                width: pillW,
+                height: 18,
+                rx: 4,
+                fill: 'var(--surface)',
+                stroke: isOut ? 'var(--accent-out)' : 'var(--accent-in)',
+                'stroke-width': 1.2,
+              }),
+            );
+            labelsG.appendChild(
+              el(
+                'text',
+                {
+                  x: lx,
+                  y: ly + 4,
+                  'text-anchor': 'middle',
+                  fill: 'var(--ink)',
+                  'font-size': 11,
+                  'font-weight': 600,
+                  'font-family': 'var(--font-mono)',
+                },
+                String(e.count),
+              ),
+            );
+          }
+        }
+
+        for (const [id, item] of nodeElements.entries()) {
+          const { g, bgRect, facadeStrip, facadeLabel } = item;
+          const isActive = activeId === id;
+          const isSelected = selectedModule === id;
+          const isOutTarget = connectedOut.has(id);
+          const isInSource = connectedIn.has(id);
+          const dimmed = activeId && !isActive && !isOutTarget && !isInSource;
+
+          g.setAttribute('opacity', dimmed ? '0.26' : '1');
+
+          let strokeColor = 'var(--border)';
+          let strokeWidth = 1.1;
+          let fillColor = 'var(--surface)';
+
+          if (isActive || isSelected) {
+            strokeColor = 'var(--accent-out)';
+            strokeWidth = 2;
+            fillColor = 'var(--accent-out-soft)';
+          } else if (isOutTarget) {
+            strokeColor = 'var(--accent-out)';
+            strokeWidth = 1.6;
+          } else if (isInSource) {
+            strokeColor = 'var(--accent-in)';
+            strokeWidth = 1.6;
+          }
+
+          bgRect.setAttribute('stroke', strokeColor);
+          bgRect.setAttribute('stroke-width', String(strokeWidth));
+          bgRect.setAttribute('fill', fillColor);
+
+          if (facadeStrip) {
+            facadeStrip.setAttribute('opacity', showFacades ? '1' : '0');
+          }
+          if (facadeLabel) {
+            facadeLabel.setAttribute('opacity', showFacades ? '1' : '0');
+          }
         }
       }
 
@@ -1142,60 +1956,59 @@
       function renderLayerInspector(modId) {
         const box = document.getElementById('layer-inspector');
         if (!modId) {
+          const topModules = Object.entries(groupStats)
+            .sort((a, b) => b[1].lines - a[1].lines)
+            .slice(0, 6);
+          const maxLines = Math.max(1, ...topModules.map(([, st]) => st.lines));
+
           box.innerHTML = `
-          <div class="space-y-3">
-            <h2 class="text-sm font-semibold text-[var(--foreground)]">アーキテクチャ概要</h2>
-            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
-              左の図のモジュールにホバーまたはクリックすると、ファイル一覧・外部ライブラリ・依存元／依存先の詳細が表示されます。
-            </p>
-            <div class="space-y-2 pt-2 border-t border-[var(--card-border)] text-xs">
-              <div class="font-medium text-[var(--foreground)]">設計上のハイライト</div>
-              <ul class="space-y-2 text-[var(--muted-foreground)] list-disc pl-4">
-                <li><strong class="text-[var(--foreground)]">完全な一方向DAG</strong>：全__FILE_COUNT__ファイルで循環依存ゼロ。</li>
-                <li><strong class="text-[var(--foreground)]">厳格なファサード境界</strong>：<code class="text-[var(--code-foreground)]">journal/index.ts</code>、<code class="text-[var(--code-foreground)]">db/store.ts</code>、<code class="text-[var(--code-foreground)]">lib/api.ts</code> 経由に集約。</li>
-                <li><strong class="text-[var(--foreground)]">機能間の独立性</strong>：__FEATURE_COUNT__つの <code class="text-[var(--code-foreground)]">features/*</code> 間に横方向依存なし。</li>
-                <li><strong class="text-[var(--foreground)]">共有コア</strong>：<code class="text-[var(--code-foreground)]">shared/</code> がスキーマと業務計算の唯一の正本。</li>
+            <div class="inspector-section">
+              <h2 class="inspector-title">アーキテクチャ概要</h2>
+              <p class="inspector-subtitle">
+                図上のモジュールにホバーまたはクリックすると、依存元・依存先と含まれるファイル一覧を確認できます。
+              </p>
+            </div>
+
+            <div class="inspector-section">
+              <h3 class="section-heading">構造上の特徴</h3>
+              <ul class="plain-list">
+                <li><strong>単方向DAG</strong>：全__FILE_COUNT__ファイルで循環依存ゼロ。</li>
+                <li><strong>ファサード境界</strong>：<span class="mono">journal/index.ts</span>、<span class="mono">db/store.ts</span>、<span class="mono">lib/api.ts</span> 経由に集約。</li>
+                <li><strong>機能の独立性</strong>：__FEATURE_COUNT__つの <span class="mono">features/*</span> 間に横方向依存なし。</li>
+                <li><strong>共有コア</strong>：<span class="mono">shared/</span> がスキーマと計算の唯一の正本。</li>
               </ul>
             </div>
-            <div class="pt-2 border-t border-[var(--card-border)] space-y-2">
-              <div class="text-xs font-medium text-[var(--foreground)]">コード量トップモジュール</div>
-              <div class="space-y-1.5">
-                ${(() => {
-                  const topModules = Object.entries(groupStats)
-                    .sort((a, b) => b[1].lines - a[1].lines)
-                    .slice(0, 6);
-                  const maxLines = Math.max(
-                    1,
-                    ...topModules.map(([, st]) => st.lines),
-                  );
-                  return topModules
-                    .map(([k, st]) => {
-                      const pct = Math.round((st.lines / maxLines) * 100);
-                      return `
-                      <button data-pick-mod="${k}" class="w-full text-left group space-y-1 p-1.5 rounded-lg hover:bg-[var(--background)] transition-colors">
-                        <div class="flex justify-between text-xs">
-                          <span class="font-mono text-[var(--foreground)] group-hover:text-[var(--primary)]">${k}</span>
-                          <span class="font-mono tabular-nums text-[var(--muted-foreground)]">${st.lines.toLocaleString()} 行 (${st.files.length}f)</span>
+
+            <div class="inspector-section">
+              <h3 class="section-heading">コード量上位モジュール</h3>
+              <div class="bar-list">
+                ${topModules
+                  .map(([k, st]) => {
+                    const pct = Math.round((st.lines / maxLines) * 100);
+                    return `
+                      <button data-pick-mod="${k}" class="bar-row">
+                        <div class="bar-row-head">
+                          <span class="bar-row-name mono">${k}</span>
+                          <span class="bar-row-stat mono tabular">${st.lines.toLocaleString()}行 · ${st.files.length}f</span>
                         </div>
-                        <div class="h-1.5 rounded-full bg-[var(--background)] overflow-hidden">
-                          <div class="h-full rounded-full" style="width:${Math.min(100, pct)}%; background:${MODULES[k].color}"></div>
+                        <div class="bar-track">
+                          <div class="bar-fill" style="width:${Math.min(100, pct)}%"></div>
                         </div>
                       </button>
                     `;
-                    })
-                    .join('');
-                })()}
+                  })
+                  .join('')}
               </div>
             </div>
-          </div>
-        `;
+          `;
+
           box.querySelectorAll('[data-pick-mod]').forEach((btn) => {
             btn.addEventListener('click', () => {
               selectedModule = btn.getAttribute('data-pick-mod');
               document
                 .getElementById('btn-clear-selection')
                 .classList.remove('hidden');
-              renderArchitecture();
+              updateArchitectureHighlight();
               renderLayerInspector(selectedModule);
             });
           });
@@ -1209,104 +2022,89 @@
         const sortedFiles = [...st.files].sort((a, b) => b.l - a.l);
 
         box.innerHTML = `
-        <div class="space-y-4">
-          <div class="space-y-1 pb-3 border-b border-[var(--card-border)]">
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-mono text-sm font-semibold text-[var(--foreground)]">${modId}</span>
-              ${m.facade ? `<span class="px-2 py-0.5 rounded-full text-xs border border-[var(--chart-2)] text-[var(--foreground)]">🔒 ${m.facade}</span>` : ''}
-            </div>
-            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${m.desc}</p>
-            <div class="flex gap-3 pt-1 text-xs font-mono tabular-nums text-[var(--muted-foreground)]">
+          <div class="inspector-section">
+            <h2 class="inspector-title mono">${modId}</h2>
+            <p class="inspector-subtitle">${m.desc}</p>
+            <div class="kv-meta mono tabular">
               <span>${st.files.length} ファイル</span>
               <span>${st.lines.toLocaleString()} 行</span>
+              ${m.facade ? `<span class="facade-note">公開境界: ${m.facade}</span>` : ''}
             </div>
           </div>
 
-          <!-- Outgoing -->
-          <div class="space-y-1.5">
-            <div class="text-xs font-semibold flex items-center gap-1.5 text-[var(--foreground)]">
-              <span class="w-2 h-2 rounded-full bg-[var(--chart-1)]"></span>
-              依存先 (${outList.length} モジュール)
-            </div>
+          <div class="inspector-section">
+            <h3 class="section-heading">
+              <span class="dot-indicator" style="background: var(--accent-out)"></span>
+              依存先 (${outList.length})
+            </h3>
             ${
               outList.length === 0
-                ? '<div class="text-xs text-[var(--muted-foreground)]">他モジュールへの依存なし</div>'
-                : `<div class="flex flex-wrap gap-1.5">
-                  ${outList
-                    .map(
-                      ([g, c]) => `
-                    <button data-jump-mod="${g}" class="px-2 py-1 rounded-md text-xs font-mono bg-[var(--background)] border border-[var(--border)] hover:border-[var(--chart-1)] transition-colors">
-                      ${MODULES[g].label} <span class="text-[var(--muted-foreground)]">(${c})</span>
-                    </button>
-                  `,
-                    )
-                    .join('')}
-                </div>`
+                ? '<div class="empty-note">他モジュールへの依存なし</div>'
+                : `<div class="link-list">
+                    ${outList
+                      .map(
+                        ([g, c]) => `
+                      <button data-jump-mod="${g}" class="link-row">
+                        <span class="link-row-label mono">${g}</span>
+                        <span class="link-row-meta mono tabular">${c}本</span>
+                      </button>
+                    `,
+                      )
+                      .join('')}
+                  </div>`
             }
           </div>
 
-          <!-- Incoming -->
-          <div class="space-y-1.5">
-            <div class="text-xs font-semibold flex items-center gap-1.5 text-[var(--foreground)]">
-              <span class="w-2 h-2 rounded-full bg-[var(--chart-3)]"></span>
-              被依存元 (${inList.length} モジュール)
-            </div>
+          <div class="inspector-section">
+            <h3 class="section-heading">
+              <span class="dot-indicator" style="background: var(--accent-in)"></span>
+              被依存元 (${inList.length})
+            </h3>
             ${
               inList.length === 0
-                ? '<div class="text-xs text-[var(--muted-foreground)]">エントリポイント（上位からの参照なし）</div>'
-                : `<div class="flex flex-wrap gap-1.5">
-                  ${inList
-                    .map(
-                      ([g, c]) => `
-                    <button data-jump-mod="${g}" class="px-2 py-1 rounded-md text-xs font-mono bg-[var(--background)] border border-[var(--border)] hover:border-[var(--chart-3)] transition-colors">
-                      ${MODULES[g].label} <span class="text-[var(--muted-foreground)]">(${c})</span>
-                    </button>
-                  `,
-                    )
-                    .join('')}
-                </div>`
+                ? '<div class="empty-note">上位からの参照なし（エントリポイント）</div>'
+                : `<div class="link-list">
+                    ${inList
+                      .map(
+                        ([g, c]) => `
+                      <button data-jump-mod="${g}" class="link-row">
+                        <span class="link-row-label mono">${g}</span>
+                        <span class="link-row-meta mono tabular">${c}本</span>
+                      </button>
+                    `,
+                      )
+                      .join('')}
+                  </div>`
             }
           </div>
 
-          <!-- External packages -->
           ${
             st.external.size > 0
               ? `
-            <div class="space-y-1.5">
-              <div class="text-xs font-semibold text-[var(--foreground)]">外部パッケージ</div>
-              <div class="flex flex-wrap gap-1">
-                ${[...st.external]
-                  .sort()
-                  .map(
-                    (pkg) => `
-                  <span class="px-2 py-0.5 rounded text-xs font-mono bg-[var(--background)] text-[var(--muted-foreground)] border border-[var(--card-border)]">${pkg}</span>
-                `,
-                  )
-                  .join('')}
-              </div>
+            <div class="inspector-section">
+              <h3 class="section-heading">外部パッケージ (${st.external.size})</h3>
+              <div class="inline-deps mono">${[...st.external].sort().join(', ')}</div>
             </div>
           `
               : ''
           }
 
-          <!-- Files in module -->
-          <div class="space-y-1.5 pt-2 border-t border-[var(--card-border)]">
-            <div class="text-xs font-semibold text-[var(--foreground)]">含まれるファイル（クリックで詳細探索）</div>
-            <div class="max-h-56 overflow-y-auto space-y-1 pr-1">
+          <div class="inspector-section">
+            <h3 class="section-heading">含まれるファイル</h3>
+            <div class="link-list link-list-scroll">
               ${sortedFiles
                 .map(
                   (f) => `
-                <button data-open-file="${f.id}" class="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md text-xs hover:bg-[var(--background)] transition-colors text-left">
-                  <span class="font-mono truncate text-[var(--foreground)]">${f.id.split('/').pop()}</span>
-                  <span class="font-mono tabular-nums text-[var(--muted-foreground)] shrink-0">${f.l}L</span>
+                <button data-open-file="${f.id}" class="link-row" title="${f.id}">
+                  <span class="link-row-label mono">${f.id.split('/').pop()}</span>
+                  <span class="link-row-meta mono tabular">${f.l}行</span>
                 </button>
               `,
                 )
                 .join('')}
             </div>
           </div>
-        </div>
-      `;
+        `;
 
         box.querySelectorAll('[data-jump-mod]').forEach((btn) => {
           btn.addEventListener('click', () => {
@@ -1314,7 +2112,7 @@
             document
               .getElementById('btn-clear-selection')
               .classList.remove('hidden');
-            renderArchitecture();
+            updateArchitectureHighlight();
             renderLayerInspector(selectedModule);
           });
         });
@@ -1354,15 +2152,14 @@
             const active = f.id === focusedFile;
             const shortName = f.id.split('/').pop();
             return `
-          <button data-select-file="${f.id}"
-            class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between gap-2 ${active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-medium' : 'hover:bg-[var(--background)] text-[var(--foreground)]'}">
-            <div class="min-w-0">
-              <div class="font-mono truncate">${shortName}</div>
-              <div class="truncate ${active ? 'opacity-80' : 'text-[var(--muted-foreground)]'}">${f.g}</div>
-            </div>
-            <span class="font-mono tabular-nums shrink-0 ${active ? 'opacity-90' : 'text-[var(--muted-foreground)]'}">${f.l}L</span>
-          </button>
-        `;
+              <button data-select-file="${f.id}" class="file-item${active ? ' is-active' : ''}" title="${f.id}">
+                <div class="file-item-text">
+                  <div class="file-item-name mono">${shortName}</div>
+                  <div class="file-item-group">${f.g}</div>
+                </div>
+                <span class="link-row-meta mono tabular">${f.l}</span>
+              </button>
+            `;
           })
           .join('');
 
@@ -1386,19 +2183,19 @@
         const outgoing = f.i || [];
 
         const maxSide = Math.max(incoming.length, outgoing.length, 1);
-        const rowH = 34;
-        const svgH = Math.max(460, maxSide * rowH + 80);
-        svg.setAttribute('viewBox', `0 0 820 ${svgH}`);
+        const rowH = 36;
+        const svgW = 840;
+        const svgH = Math.max(440, maxSide * rowH + 80);
+        svg.setAttribute('viewBox', `0 0 ${svgW} ${svgH}`);
 
-        const centerX = 410;
+        const centerX = svgW / 2;
         const centerY = svgH / 2;
-        const centerW = 220;
+        const centerW = 240;
         const centerH = 68;
 
-        // Helper to render side column
         function renderColumn(list, isLeft) {
-          const colW = 220;
-          const colX = isLeft ? 20 : 820 - 20 - colW;
+          const colW = 228;
+          const colX = isLeft ? 20 : svgW - 20 - colW;
           const totalH = list.length * rowH;
           const startY = (svgH - totalH) / 2;
 
@@ -1410,7 +2207,7 @@
                   x: colX + colW / 2,
                   y: centerY + 4,
                   'text-anchor': 'middle',
-                  fill: 'var(--muted-foreground)',
+                  fill: 'var(--ink-muted)',
                   'font-size': 12,
                 },
                 isLeft ? '被依存元なし (Entry)' : '内部依存なし (Leaf)',
@@ -1420,69 +2217,58 @@
           }
 
           list.forEach((targetId, idx) => {
-            const tf = fileMap.get(targetId);
-            const y = startY + idx * rowH + 2;
+            const y = startY + idx * rowH + 3;
             const h = 28;
             const midY = y + h / 2;
 
-            // Bezier curve
             const sx = isLeft ? colX + colW : centerX + centerW / 2;
             const sy = isLeft ? midY : centerY;
             const tx = isLeft ? centerX - centerW / 2 : colX;
             const ty = isLeft ? centerY : midY;
-            const dx = Math.abs(tx - sx) * 0.5;
-            const color = isLeft ? 'var(--chart-3)' : 'var(--chart-1)';
+            const dx = Math.abs(tx - sx) * 0.48;
+            const color = isLeft ? 'var(--accent-in)' : 'var(--accent-out)';
 
             svg.appendChild(
               el('path', {
                 d: `M ${sx} ${sy} C ${sx + dx} ${sy}, ${tx - dx} ${ty}, ${tx} ${ty}`,
                 fill: 'none',
                 stroke: color,
-                'stroke-width': 1.8,
-                'stroke-opacity': 0.7,
+                'stroke-width': 1.5,
+                'stroke-opacity': 0.65,
               }),
             );
 
-            // Node box
             const g = el('g', { class: 'focus-node' });
+            const titleEl = el('title', {}, targetId);
+            g.appendChild(titleEl);
             g.appendChild(
               el('rect', {
                 x: colX,
                 y,
                 width: colW,
                 height: h,
-                rx: 7,
-                fill: 'var(--background)',
+                rx: 4,
+                fill: 'var(--surface)',
                 stroke: color,
-                'stroke-width': 1.2,
+                'stroke-width': 1.1,
               }),
             );
 
             const fileName = targetId.split('/').pop();
             const label =
-              fileName.length > 24 ? fileName.slice(0, 22) + '…' : fileName;
+              fileName.length > 26 ? fileName.slice(0, 24) + '…' : fileName;
             g.appendChild(
               el(
                 'text',
                 {
                   x: colX + 10,
                   y: y + 18,
-                  fill: 'var(--foreground)',
-                  'font-size': 12,
-                  'font-family': 'ui-monospace, monospace',
+                  fill: 'var(--ink)',
+                  'font-size': 11.5,
+                  'font-family': 'var(--font-mono)',
                 },
                 label,
               ),
-            );
-
-            // Group indicator dot
-            g.appendChild(
-              el('circle', {
-                cx: colX + colW - 12,
-                cy: midY,
-                r: 4,
-                fill: MODULES[tf?.g]?.color || 'var(--muted-foreground)',
-              }),
             );
 
             g.addEventListener('click', () => {
@@ -1507,20 +2293,10 @@
             y: centerY - centerH / 2,
             width: centerW,
             height: centerH,
-            rx: 12,
-            fill: 'var(--card)',
-            stroke: 'var(--primary)',
-            'stroke-width': 2.5,
-          }),
-        );
-        cg.appendChild(
-          el('rect', {
-            x: centerX - centerW / 2 + 1,
-            y: centerY - centerH / 2 + 1,
-            width: centerW - 2,
-            height: 5,
-            rx: 2,
-            fill: MODULES[f.g]?.color || 'var(--primary)',
+            rx: 5,
+            fill: 'var(--accent-out-soft)',
+            stroke: 'var(--accent-out)',
+            'stroke-width': 2,
           }),
         );
         const fname = f.id.split('/').pop();
@@ -1529,14 +2305,14 @@
             'text',
             {
               x: centerX,
-              y: centerY - 2,
+              y: centerY - 3,
               'text-anchor': 'middle',
-              fill: 'var(--foreground)',
+              fill: 'var(--ink)',
               'font-size': 13,
-              'font-weight': 700,
-              'font-family': 'ui-monospace, monospace',
+              'font-weight': 600,
+              'font-family': 'var(--font-mono)',
             },
-            fname.length > 24 ? fname.slice(0, 22) + '…' : fname,
+            fname.length > 26 ? fname.slice(0, 24) + '…' : fname,
           ),
         );
         cg.appendChild(
@@ -1546,8 +2322,8 @@
               x: centerX,
               y: centerY + 18,
               'text-anchor': 'middle',
-              fill: 'var(--muted-foreground)',
-              'font-size': 12,
+              fill: 'var(--ink-secondary)',
+              'font-size': 11.5,
             },
             `${f.g} · ${f.l}行`,
           ),
@@ -1562,77 +2338,69 @@
         const incoming = importedByMap.get(f.id) || [];
 
         box.innerHTML = `
-        <div class="space-y-4">
-          <div class="space-y-1 pb-3 border-b border-[var(--card-border)]">
-            <div class="font-mono text-xs font-semibold break-all text-[var(--foreground)]">${f.id}</div>
-            <div class="flex flex-wrap gap-2 pt-1 text-xs text-[var(--muted-foreground)]">
-              <span class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)]">${f.g}</span>
-              <span class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono tabular-nums">${f.l} 行</span>
+          <div class="inspector-section">
+            <h2 class="inspector-title mono" style="word-break: break-all">${f.id}</h2>
+            <div class="kv-meta mono tabular">
+              <span>${f.g}</span>
+              <span>${f.l} 行</span>
             </div>
           </div>
 
-          <div class="space-y-1.5">
-            <div class="text-xs font-semibold flex items-center gap-1.5">
-              <span class="w-2 h-2 rounded-full bg-[var(--chart-1)]"></span>
+          <div class="inspector-section">
+            <h3 class="section-heading">
+              <span class="dot-indicator" style="background: var(--accent-out)"></span>
               依存先 (${f.i.length})
-            </div>
+            </h3>
             ${
               f.i.length === 0
-                ? '<div class="text-xs text-[var(--muted-foreground)]">なし</div>'
-                : `
-              <div class="max-h-40 overflow-y-auto space-y-1">
-                ${f.i
-                  .map(
-                    (id) => `
-                  <button data-focus="${id}" class="w-full text-left px-2 py-1 rounded text-xs font-mono truncate hover:bg-[var(--background)] text-[var(--foreground)]">
-                    ${id}
-                  </button>
-                `,
-                  )
-                  .join('')}
-              </div>
-            `
+                ? '<div class="empty-note">なし</div>'
+                : `<div class="link-list link-list-scroll">
+                    ${f.i
+                      .map(
+                        (id) => `
+                      <button data-focus="${id}" class="link-row" title="${id}">
+                        <span class="link-row-label mono">${id}</span>
+                      </button>
+                    `,
+                      )
+                      .join('')}
+                  </div>`
             }
           </div>
 
-          <div class="space-y-1.5">
-            <div class="text-xs font-semibold flex items-center gap-1.5">
-              <span class="w-2 h-2 rounded-full bg-[var(--chart-3)]"></span>
+          <div class="inspector-section">
+            <h3 class="section-heading">
+              <span class="dot-indicator" style="background: var(--accent-in)"></span>
               被依存元 (${incoming.length})
-            </div>
+            </h3>
             ${
               incoming.length === 0
-                ? '<div class="text-xs text-[var(--muted-foreground)]">なし</div>'
-                : `
-              <div class="max-h-40 overflow-y-auto space-y-1">
-                ${incoming
-                  .map(
-                    (id) => `
-                  <button data-focus="${id}" class="w-full text-left px-2 py-1 rounded text-xs font-mono truncate hover:bg-[var(--background)] text-[var(--foreground)]">
-                    ${id}
-                  </button>
-                `,
-                  )
-                  .join('')}
-              </div>
-            `
+                ? '<div class="empty-note">なし</div>'
+                : `<div class="link-list link-list-scroll">
+                    ${incoming
+                      .map(
+                        (id) => `
+                      <button data-focus="${id}" class="link-row" title="${id}">
+                        <span class="link-row-label mono">${id}</span>
+                      </button>
+                    `,
+                      )
+                      .join('')}
+                  </div>`
             }
           </div>
 
           ${
             f.e.length > 0
               ? `
-            <div class="space-y-1.5 pt-2 border-t border-[var(--card-border)]">
-              <div class="text-xs font-semibold">外部パッケージ (${f.e.length})</div>
-              <div class="flex flex-wrap gap-1">
-                ${f.e.map((pkg) => `<span class="px-2 py-0.5 rounded text-xs font-mono bg-[var(--background)] border border-[var(--card-border)] text-[var(--muted-foreground)]">${pkg}</span>`).join('')}
-              </div>
+            <div class="inspector-section">
+              <h3 class="section-heading">外部パッケージ (${f.e.length})</h3>
+              <div class="inline-deps mono">${f.e.join(', ')}</div>
             </div>
           `
               : ''
           }
-        </div>
-      `;
+        `;
 
         box.querySelectorAll('[data-focus]').forEach((btn) => {
           btn.addEventListener('click', () => {
@@ -1645,21 +2413,41 @@
       }
 
       // === View 3: Rules ===
+      function populateRuleCategories() {
+        const sel = document.getElementById('rule-category-filter');
+        const counts = new Map();
+        for (const r of RULES) {
+          counts.set(r.cat, (counts.get(r.cat) || 0) + 1);
+        }
+        for (const [cat, count] of counts.entries()) {
+          const opt = document.createElement('option');
+          opt.value = cat;
+          opt.textContent = `${cat} (${count})`;
+          sel.appendChild(opt);
+        }
+      }
+
       function renderRules() {
         const grid = document.getElementById('rules-grid');
-        grid.innerHTML = RULES.map(
-          (r) => `
-        <button data-rule-target="${r.target || ''}"
-          class="text-left p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] transition-colors space-y-1.5">
-          <div class="flex items-center justify-between gap-2">
-            <span class="px-2 py-0.5 rounded text-xs font-medium bg-[var(--card)] border border-[var(--card-border)] text-[var(--muted-foreground)]">${r.cat}</span>
-            <span class="text-xs text-[var(--success)] font-medium">PASS</span>
-          </div>
-          <div class="font-mono text-xs font-semibold text-[var(--foreground)] break-all">${r.name}</div>
-          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${r.desc}</p>
-        </button>
-      `,
-        ).join('');
+        const list =
+          ruleCategoryFilter === 'all'
+            ? RULES
+            : RULES.filter((r) => r.cat === ruleCategoryFilter);
+
+        grid.innerHTML = list
+          .map(
+            (r) => `
+            <button data-rule-target="${r.target || ''}" class="rule-cell">
+              <div class="rule-meta">
+                <span>${r.cat}</span>
+                ${r.target ? `<span class="rule-target-hint mono">${r.target}</span>` : ''}
+              </div>
+              <div class="rule-name mono">${r.name}</div>
+              <p class="rule-desc">${r.desc}</p>
+            </button>
+          `,
+          )
+          .join('');
 
         grid.querySelectorAll('[data-rule-target]').forEach((btn) => {
           btn.addEventListener('click', () => {
@@ -1684,31 +2472,17 @@
           const view = document.getElementById(`view-${t}`);
           const active = t === tab;
           btn.setAttribute('aria-selected', String(active));
-          btn.className = active
-            ? 'px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap bg-[var(--primary)] text-[var(--primary-foreground)]'
-            : 'px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
-          if (t === 'rules') {
-            view.classList.toggle('hidden', !active);
-          } else {
-            view.classList.toggle('hidden', !active);
-            view.classList.toggle('grid', active);
-          }
+          view.classList.toggle('hidden', !active);
         }
         document
           .getElementById('layer-controls')
           .classList.toggle('hidden', tab !== 'layers');
         document
-          .getElementById('layer-controls')
-          .classList.toggle('flex', tab === 'layers');
-        document
           .getElementById('focus-controls')
           .classList.toggle('hidden', tab !== 'focus');
-        document
-          .getElementById('focus-controls')
-          .classList.toggle('flex', tab === 'focus');
 
         if (tab === 'layers') {
-          renderArchitecture();
+          updateArchitectureHighlight();
           renderLayerInspector(selectedModule);
         } else if (tab === 'focus') {
           renderFileList();
@@ -1732,13 +2506,13 @@
         .getElementById('toggle-shared')
         .addEventListener('change', (e) => {
           showSharedEdges = e.target.checked;
-          renderArchitecture();
+          updateArchitectureHighlight();
         });
       document
         .getElementById('toggle-facades')
         .addEventListener('change', (e) => {
           showFacades = e.target.checked;
-          renderArchitecture();
+          updateArchitectureHighlight();
         });
       document
         .getElementById('btn-clear-selection')
@@ -1747,7 +2521,7 @@
           document
             .getElementById('btn-clear-selection')
             .classList.add('hidden');
-          renderArchitecture();
+          updateArchitectureHighlight();
           renderLayerInspector(null);
         });
       document.getElementById('file-search').addEventListener('input', (e) => {
@@ -1760,16 +2534,18 @@
           fileGroupFilter = e.target.value;
           renderFileList();
         });
-
-      window.addEventListener('themechange', () => {
-        if (currentTab === 'layers') renderArchitecture();
-        if (currentTab === 'focus') renderFocusGraph();
-      });
+      document
+        .getElementById('rule-category-filter')
+        .addEventListener('change', (e) => {
+          ruleCategoryFilter = e.target.value;
+          renderRules();
+        });
 
       // === Init ===
       populateGroupFilter();
+      populateRuleCategories();
       renderRules();
-      renderArchitecture();
+      buildArchitectureSvg();
       renderLayerInspector(null);
     </script>
   </body>
