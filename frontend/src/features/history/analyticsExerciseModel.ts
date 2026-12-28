@@ -24,6 +24,12 @@ import {
 
 export type MetricAccent = 'pink' | 'violet' | 'cyan';
 
+export const ACCENT_TEXT_CLASS: Record<MetricAccent, string> = {
+  pink: 'text-pink-600 dark:text-pink-400',
+  violet: 'text-violet-700 dark:text-violet-300',
+  cyan: 'text-cyan-800 dark:text-cyan-300',
+};
+
 export type MetricDescriptor<M extends string = string> = {
   key: M;
   label: string;
@@ -541,4 +547,52 @@ export function buildPersonalRecords(
     exercise,
     allSessions,
   );
+}
+
+export type ExerciseProgressSummary = {
+  bestPoint: ExerciseChartPoint | undefined;
+  progressDelta: { label: string; improved: boolean } | null;
+};
+
+/** 期間内の種目推移からベスト値と初回→最新の変化バッジを算出する。 */
+export function summarizeExerciseProgress(
+  points: readonly ExerciseChartPoint[],
+  metric: ExerciseMetric,
+  unit: string,
+): ExerciseProgressSummary {
+  if (points.length === 0) {
+    return { bestPoint: undefined, progressDelta: null };
+  }
+
+  const lowerBetter = isLowerBetterMetric(metric);
+  const bestPoint = points.reduce((best, cur) =>
+    lowerBetter
+      ? cur.value < best.value
+        ? cur
+        : best
+      : cur.value > best.value
+        ? cur
+        : best,
+  );
+
+  if (points.length < 2 || metric === 'pace') {
+    return { bestPoint, progressDelta: null };
+  }
+
+  const rawDiff = points[points.length - 1].value - points[0].value;
+
+  if (Math.abs(rawDiff) < 0.01) {
+    return { bestPoint, progressDelta: null };
+  }
+
+  const improved = lowerBetter ? rawDiff < 0 : rawDiff > 0;
+  const sign = rawDiff > 0 ? '+' : '';
+
+  return {
+    bestPoint,
+    progressDelta: {
+      label: `${sign}${oneDecimalFormat.format(rawDiff)} ${unit}`,
+      improved,
+    },
+  };
 }

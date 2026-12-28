@@ -1,116 +1,64 @@
 import { Button } from 'konsta/react';
-import { lazy, Suspense, useMemo } from 'react';
-import type {
-  AnalyticsExerciseDetailData,
-  ExerciseRecord,
-} from '../../../../shared/schemas';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { ChevronIcon } from '../../components/Icons';
 import { dateLabel } from '../../lib/dates';
 import { equipmentNames } from '../../lib/labels';
+import { useAnalysisContext } from './AnalysisContext';
+import { AnalysisPeriodBar, AnalysisSection } from './AnalysisPeriodBar';
 import {
-  buildExerciseChartPoints,
-  buildPersonalRecords,
-  formatNumber,
+  ACCENT_TEXT_CLASS,
   formatPerformedSetChip,
-  isLowerBetterMetric,
-  metricsForExercise,
-  type AnalysisPeriod,
-  type ExerciseMetric,
+  summarizeExerciseProgress,
 } from './analyticsModel';
-import { ACCENT_TEXT_CLASS, AnalysisCard, PeriodBar } from './AnalysisShared';
 
-const HistoryChart = lazy(() => import('./HistoryChart'));
+const ExerciseTrendChart = lazy(() =>
+  import('./HistoryChart').then((module) => ({
+    default: module.ExerciseTrendChart,
+  })),
+);
 
 const INITIAL_SESSION_LIST_LIMIT = 8;
 
-export function AnalysisExerciseDetailView({
-  exercise,
-  loading,
-  metrics,
-  metric,
-  onChangeMetric,
-  points,
-  filteredSessions,
-  allSessionsCount,
-  personalRecords,
-  rangeCaption,
-  period,
-  onSelectPeriod,
-  activeChartKey,
-  showAllSessions,
-  onSelectChartKey,
-  onToggleShowAllSessions,
-  onBackToOverview,
-  onSelectDate,
-  onShowAllPeriod,
-}: {
-  exercise: ExerciseRecord;
-  loading: boolean;
-  metrics: ReturnType<typeof metricsForExercise>;
-  metric: ExerciseMetric;
-  onChangeMetric: (metric: ExerciseMetric) => void;
-  points: ReturnType<typeof buildExerciseChartPoints>;
-  filteredSessions: AnalyticsExerciseDetailData['sessions'];
-  allSessionsCount: number;
-  personalRecords: ReturnType<typeof buildPersonalRecords>;
-  rangeCaption: string;
-  period: AnalysisPeriod;
-  onSelectPeriod: (next: AnalysisPeriod) => void;
-  activeChartKey: string | null;
-  showAllSessions: boolean;
-  onSelectChartKey: (key: string | null) => void;
-  onToggleShowAllSessions: () => void;
-  onBackToOverview: () => void;
-  onSelectDate: (date: string) => void;
-  onShowAllPeriod: () => void;
-}) {
-  const descriptor = metrics.find((item) => item.key === metric) ?? metrics[0];
-  const lowerBetter = isLowerBetterMetric(metric);
-  const activePoint = activeChartKey
-    ? points.find((item) => item.key === activeChartKey)
+export function AnalysisExerciseDetailView() {
+  const {
+    state: { period, activeChartKey, detail },
+    actions: {
+      selectPeriod,
+      selectChartKey,
+      changeExerciseMetric,
+      selectExercise,
+      selectDate,
+    },
+  } = useAnalysisContext();
+  const [showAllSessions, setShowAllSessions] = useState(false);
+
+  const descriptor = detail
+    ? (detail.metrics.find((item) => item.key === detail.metric) ??
+      detail.metrics[0])
     : undefined;
+  const points = detail?.points;
+  const detailMetric = detail?.metric;
+  const filteredSessions = detail?.filteredSessions;
+  const activePoint =
+    activeChartKey && points
+      ? points.find((item) => item.key === activeChartKey)
+      : undefined;
 
-  const bestPoint = useMemo(() => {
-    if (points.length === 0) {
-      return undefined;
-    }
-
-    return points.reduce((best, cur) =>
-      lowerBetter
-        ? cur.value < best.value
-          ? cur
-          : best
-        : cur.value > best.value
-          ? cur
-          : best,
-    );
-  }, [points, lowerBetter]);
-
-  const progressDelta = useMemo(() => {
-    if (points.length < 2 || metric === 'pace') {
-      return null;
-    }
-
-    const first = points[0].value;
-    const latest = points[points.length - 1].value;
-    const rawDiff = latest - first;
-
-    if (Math.abs(rawDiff) < 0.01) {
-      return null;
-    }
-
-    const improved = lowerBetter ? rawDiff < 0 : rawDiff > 0;
-    const sign = rawDiff > 0 ? '+' : '';
-
-    return {
-      label: `${sign}${formatNumber(rawDiff, 1)} ${descriptor?.unit ?? ''}`,
-      improved,
-    };
-  }, [points, metric, lowerBetter, descriptor?.unit]);
+  const { bestPoint, progressDelta } = useMemo(
+    () =>
+      points && detailMetric
+        ? summarizeExerciseProgress(
+            points,
+            detailMetric,
+            descriptor?.unit ?? '',
+          )
+        : { bestPoint: undefined, progressDelta: null },
+    [points, detailMetric, descriptor?.unit],
+  );
 
   const chartData = useMemo(
     () =>
-      points.map((point) => ({
+      (points ?? []).map((point) => ({
         key: point.key,
         axisLabel: point.axisLabel,
         value: point.value,
@@ -119,12 +67,26 @@ export function AnalysisExerciseDetailView({
   );
 
   const recentSessions = useMemo(() => {
-    const reversed = [...filteredSessions].reverse();
+    const reversed = [...(filteredSessions ?? [])].reverse();
 
     return showAllSessions
       ? reversed
       : reversed.slice(0, INITIAL_SESSION_LIST_LIMIT);
   }, [filteredSessions, showAllSessions]);
+
+  if (!detail) {
+    return null;
+  }
+
+  const {
+    exercise,
+    loading,
+    metrics,
+    metric,
+    allSessionsCount,
+    personalRecords,
+    rangeCaption,
+  } = detail;
 
   return (
     <div className="space-y-4">
@@ -132,7 +94,7 @@ export function AnalysisExerciseDetailView({
         <div className="min-w-0">
           <button
             type="button"
-            onClick={onBackToOverview}
+            onClick={() => selectExercise('')}
             className="mb-1 inline-flex items-center gap-0.5 text-xs font-semibold text-app-action"
           >
             <ChevronIcon direction="left" className="size-3.5" />
@@ -148,8 +110,8 @@ export function AnalysisExerciseDetailView({
         </div>
       </div>
 
-      <AnalysisCard ariaLabel={`${exercise.name}の推移`}>
-        <PeriodBar period={period} onSelectPeriod={onSelectPeriod} />
+      <AnalysisSection ariaLabel={`${exercise.name}の推移`}>
+        <AnalysisPeriodBar period={period} onSelectPeriod={selectPeriod} />
 
         {metrics.length > 1 && (
           <div
@@ -165,7 +127,7 @@ export function AnalysisExerciseDetailView({
                   key={item.key}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => onChangeMetric(item.key)}
+                  onClick={() => changeExerciseMetric(item.key)}
                   className={`min-h-8 flex-1 rounded-xl px-2 py-1 text-xs font-semibold whitespace-nowrap transition-colors ${
                     active
                       ? 'bg-app-ink/10 text-app-ink'
@@ -186,7 +148,7 @@ export function AnalysisExerciseDetailView({
           >
             データを読み込んでいます…
           </p>
-        ) : points.length === 0 || !descriptor || !bestPoint ? (
+        ) : detail.points.length === 0 || !descriptor || !bestPoint ? (
           <div className="py-8 text-center">
             <p className="my-1! text-sm font-medium text-app-ink/70">
               {allSessionsCount > 0
@@ -194,11 +156,11 @@ export function AnalysisExerciseDetailView({
                 : 'この種目の完了済みセットがまだありません'}
             </p>
             {allSessionsCount > 0 && period !== 'all' ? (
-              <Button rounded inline clear onClick={onShowAllPeriod}>
+              <Button rounded inline clear onClick={() => selectPeriod('all')}>
                 全期間を表示
               </Button>
             ) : (
-              <Button rounded inline clear onClick={onBackToOverview}>
+              <Button rounded inline clear onClick={() => selectExercise('')}>
                 全体サマリーへ戻る
               </Button>
             )}
@@ -214,7 +176,7 @@ export function AnalysisExerciseDetailView({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => onSelectDate(activePoint.date)}
+                      onClick={() => selectDate(activePoint.date)}
                       className="inline-flex items-center gap-0.5 text-xs font-semibold text-app-action"
                     >
                       <span>記録を開く</span>
@@ -222,7 +184,7 @@ export function AnalysisExerciseDetailView({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onSelectChartKey(null)}
+                      onClick={() => selectChartKey(null)}
                       className="text-xs font-medium text-app-ink/55"
                     >
                       解除
@@ -230,7 +192,7 @@ export function AnalysisExerciseDetailView({
                   </div>
                 ) : (
                   <span className="text-xs text-app-ink/50 tabular-nums">
-                    {points.length}回記録
+                    {detail.points.length}回記録
                   </span>
                 )}
               </div>
@@ -277,13 +239,12 @@ export function AnalysisExerciseDetailView({
                   </p>
                 }
               >
-                <HistoryChart
-                  mode="area"
+                <ExerciseTrendChart
                   data={chartData}
                   accent={descriptor.accent}
                   activeKey={activeChartKey}
                   isPace={metric === 'pace'}
-                  onSelectKey={onSelectChartKey}
+                  onSelectKey={selectChartKey}
                 />
               </Suspense>
             </div>
@@ -295,17 +256,17 @@ export function AnalysisExerciseDetailView({
             )}
           </>
         )}
-      </AnalysisCard>
+      </AnalysisSection>
 
       {personalRecords.length > 0 && (
-        <AnalysisCard ariaLabel="自己ベスト">
+        <AnalysisSection ariaLabel="自己ベスト">
           <h3 className="mb-2 text-base font-semibold">自己ベスト（全期間）</h3>
           <div className="-mx-2 divide-y divide-app-ink/8">
             {personalRecords.map((record) => (
               <button
                 key={record.label}
                 type="button"
-                onClick={() => onSelectDate(record.date)}
+                onClick={() => selectDate(record.date)}
                 className="flex min-h-13 w-full items-center justify-between gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-app-ink/4"
               >
                 <div className="min-w-0">
@@ -333,15 +294,15 @@ export function AnalysisExerciseDetailView({
               </button>
             ))}
           </div>
-        </AnalysisCard>
+        </AnalysisSection>
       )}
 
       {recentSessions.length > 0 && (
-        <AnalysisCard ariaLabel="この種目の履歴">
+        <AnalysisSection ariaLabel="この種目の履歴">
           <div className="mb-2 flex items-baseline justify-between gap-2">
             <h3 className="text-base font-semibold">この種目の記録</h3>
             <span className="text-xs text-app-ink/55 tabular-nums">
-              {filteredSessions.length}日分
+              {detail.filteredSessions.length}日分
             </span>
           </div>
           <div className="divide-y divide-app-ink/8">
@@ -353,7 +314,7 @@ export function AnalysisExerciseDetailView({
                   </span>
                   <button
                     type="button"
-                    onClick={() => onSelectDate(session.date)}
+                    onClick={() => selectDate(session.date)}
                     className="inline-flex items-center gap-0.5 text-xs font-semibold text-app-action"
                   >
                     <span>記録を開く</span>
@@ -375,16 +336,21 @@ export function AnalysisExerciseDetailView({
               </div>
             ))}
           </div>
-          {filteredSessions.length > INITIAL_SESSION_LIST_LIMIT && (
+          {detail.filteredSessions.length > INITIAL_SESSION_LIST_LIMIT && (
             <div className="mt-3 text-center">
-              <Button rounded inline clear onClick={onToggleShowAllSessions}>
+              <Button
+                rounded
+                inline
+                clear
+                onClick={() => setShowAllSessions((current) => !current)}
+              >
                 {showAllSessions
                   ? '表示を折りたたむ'
-                  : `さらに表示（全${filteredSessions.length}日）`}
+                  : `さらに表示（全${detail.filteredSessions.length}日）`}
               </Button>
             </div>
           )}
-        </AnalysisCard>
+        </AnalysisSection>
       )}
     </div>
   );

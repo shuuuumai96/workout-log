@@ -16,7 +16,7 @@ import { DEFAULT_HISTORY_LIMIT } from '../../lib/earlyFetch';
 import { isExpectedRequestError, logClassifiedError } from '../../lib/logger';
 import type { OverviewMetric } from './analyticsModel';
 import {
-  buildHistoryIndex,
+  buildHistoryDayEntries,
   EMPTY_HISTORY_PAGE,
   mergeHistoryPage,
 } from './historyIndex';
@@ -120,13 +120,13 @@ export default function History({
     [invalidRange, historyResource.data],
   );
   const historyLoaded = invalidRange || historyResource.loaded;
-  const { linksByWorkout, setsByLink, previousByLinkMap } = useMemo(
-    () => buildHistoryIndex(historyData),
-    [historyData],
-  );
   const exercisesById = useMemo(
     () => new Map(exercises.map((exercise) => [exercise.id, exercise])),
     [exercises],
+  );
+  const historyDays = useMemo(
+    () => buildHistoryDayEntries(historyData, exercisesById),
+    [historyData, exercisesById],
   );
 
   const { setData: setHistoryData, setError: setHistoryError } =
@@ -384,12 +384,8 @@ export default function History({
               )
             ) : (
               <HistoryList
-                exercisesById={exercisesById}
                 dates={historyData.dates}
-                workouts={historyData.workouts}
-                linksByWorkout={linksByWorkout}
-                setsByLink={setsByLink}
-                previousByLink={previousByLinkMap}
+                days={historyDays}
                 loadingMore={loadingMore}
                 onLoadMore={loadMore}
                 onSelectDate={onSelectDate}

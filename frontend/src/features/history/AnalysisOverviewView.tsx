@@ -1,117 +1,39 @@
 import { Button } from 'konsta/react';
 import { lazy, Suspense, useMemo } from 'react';
-import { SECONDS_PER_MINUTE } from '../../../../shared/domain';
 import type {
   AnalyticsExerciseHighlightData,
   AnalyticsMuscleSummaryData,
   ExerciseRecord,
 } from '../../../../shared/schemas';
 import { ChevronIcon } from '../../components/Icons';
+import { useAnalysisContext } from './AnalysisContext';
 import {
-  buildOverviewBuckets,
+  AnalysisMetricTile,
+  AnalysisPeriodBar,
+  AnalysisSection,
+} from './AnalysisPeriodBar';
+import {
+  ACCENT_TEXT_CLASS,
+  buildOverviewHero,
   formatCompactVolume,
   formatDurationSummary,
   formatExerciseHighlightBadge,
   formatNumber,
   OVERVIEW_METRICS,
-  type AnalysisPeriod,
   type BucketGranularity,
-  type OverviewChartBucket,
-  type OverviewMetric,
+  type OverviewTotals,
 } from './analyticsModel';
-import { ACCENT_TEXT_CLASS, AnalysisCard, PeriodBar } from './AnalysisShared';
 
-const HistoryChart = lazy(() => import('./HistoryChart'));
+const OverviewBarChart = lazy(() =>
+  import('./HistoryChart').then((module) => ({
+    default: module.OverviewBarChart,
+  })),
+);
 
 const GRANULARITY_LABELS: Record<BucketGranularity, string> = {
   day: '日別',
   week: '週別',
   month: '月別',
-};
-
-export type OverviewTotals = {
-  totalDays: number;
-  totalSets: number;
-  strengthSets: number;
-  cardioSets: number;
-  totalVolume: number;
-  totalCardioSeconds: number;
-  totalDistanceKm: number;
-};
-
-type HeroReading = {
-  value: string;
-  unit: string;
-  subtext: string;
-};
-
-type OverviewHeroStrategy = {
-  formatBucket: (bucket: OverviewChartBucket) => HeroReading;
-  formatSummary: (
-    totals: OverviewTotals,
-    rangeCaption: string,
-    recordedDayDivisor: number,
-  ) => HeroReading;
-};
-
-const OVERVIEW_HERO_STRATEGIES: Record<OverviewMetric, OverviewHeroStrategy> = {
-  sets: {
-    formatBucket: (bucket) => ({
-      value: formatNumber(bucket.sets, 0),
-      unit: 'セット',
-      subtext: `${bucket.titleLabel} · ${bucket.days}日`,
-    }),
-    formatSummary: (totals, rangeCaption, recordedDayDivisor) => ({
-      value: formatNumber(totals.totalSets, 0),
-      unit: 'セット',
-      subtext: `${rangeCaption} · ${totals.totalDays}日 · 平均 ${formatNumber(totals.totalSets / recordedDayDivisor, 1)}/回`,
-    }),
-  },
-  volume: {
-    formatBucket: (bucket) => {
-      const vol = formatCompactVolume(bucket.volume);
-
-      return {
-        value: vol.value,
-        unit: vol.unit,
-        subtext: `${bucket.titleLabel} · ${bucket.days}日 · ${bucket.sets}セット`,
-      };
-    },
-    formatSummary: (totals, rangeCaption, recordedDayDivisor) => {
-      const vol = formatCompactVolume(totals.totalVolume);
-      const avg = formatCompactVolume(totals.totalVolume / recordedDayDivisor);
-
-      return {
-        value: vol.value,
-        unit: vol.unit,
-        subtext: `${rangeCaption} · ${totals.totalDays}日 · 平均 ${avg.value}${avg.unit}/回`,
-      };
-    },
-  },
-  days: {
-    formatBucket: (bucket) => ({
-      value: formatNumber(bucket.days, 0),
-      unit: '日',
-      subtext: bucket.titleLabel,
-    }),
-    formatSummary: (totals, rangeCaption) => ({
-      value: formatNumber(totals.totalDays, 0),
-      unit: '日',
-      subtext: `${rangeCaption} · ${formatNumber(totals.totalSets, 0)}セット`,
-    }),
-  },
-  cardio: {
-    formatBucket: (bucket) => ({
-      value: formatNumber(bucket.cardio, 1),
-      unit: '分',
-      subtext: `${bucket.titleLabel} · ${formatNumber(bucket.distance_km, 1)} km`,
-    }),
-    formatSummary: (totals, rangeCaption) => ({
-      value: formatNumber(totals.totalCardioSeconds / SECONDS_PER_MINUTE, 0),
-      unit: '分',
-      subtext: `${rangeCaption} · ${formatNumber(totals.totalDistanceKm, 1)} km`,
-    }),
-  },
 };
 
 function OverviewHighlightsGrid({
@@ -127,7 +49,7 @@ function OverviewHighlightsGrid({
 
   return (
     <section aria-label="期間ハイライト" className="grid grid-cols-2 gap-3">
-      <AnalysisCard compact>
+      <AnalysisMetricTile>
         <div className="text-xs font-semibold text-app-ink/55">実施日数</div>
         <p className="mt-2.5! mb-0! text-2xl leading-none font-bold tracking-tight tabular-nums">
           {formatNumber(totalDays, 0)}
@@ -137,9 +59,9 @@ function OverviewHighlightsGrid({
           1日平均 {formatNumber(totalDays > 0 ? totalSets / totalDays : 0, 1)}
           セット
         </p>
-      </AnalysisCard>
+      </AnalysisMetricTile>
 
-      <AnalysisCard compact>
+      <AnalysisMetricTile>
         <div className="text-xs font-semibold text-app-ink/55">完了セット</div>
         <p className="mt-2.5! mb-0! text-2xl leading-none font-bold tracking-tight text-pink-600 tabular-nums dark:text-pink-400">
           {formatNumber(totalSets, 0)}
@@ -150,9 +72,9 @@ function OverviewHighlightsGrid({
         <p className="mt-1.5! mb-0! text-xs text-app-ink/55 tabular-nums">
           筋力 {strengthSets} · 有酸素 {cardioSets}
         </p>
-      </AnalysisCard>
+      </AnalysisMetricTile>
 
-      <AnalysisCard compact>
+      <AnalysisMetricTile>
         <div className="text-xs font-semibold text-app-ink/55">総負荷量</div>
         <p className="mt-2.5! mb-0! break-all text-2xl leading-none font-bold tracking-tight text-violet-700 tabular-nums dark:text-violet-300">
           {volume.value}
@@ -161,9 +83,9 @@ function OverviewHighlightsGrid({
           </span>
         </p>
         <p className="mt-1.5! mb-0! text-xs text-app-ink/55">通常重量</p>
-      </AnalysisCard>
+      </AnalysisMetricTile>
 
-      <AnalysisCard compact>
+      <AnalysisMetricTile>
         <div className="text-xs font-semibold text-app-ink/55">有酸素運動</div>
         <p className="mt-2.5! mb-0! text-2xl leading-none font-bold tracking-tight text-cyan-800 tabular-nums dark:text-cyan-300">
           {formatDurationSummary(totalCardioSeconds)}
@@ -171,7 +93,7 @@ function OverviewHighlightsGrid({
         <p className="mt-1.5! mb-0! text-xs text-app-ink/55 tabular-nums">
           距離 {formatNumber(totalDistanceKm, 1)} km
         </p>
-      </AnalysisCard>
+      </AnalysisMetricTile>
     </section>
   );
 }
@@ -193,7 +115,7 @@ function MuscleBalanceCard({
   const maxMuscleSets = Math.max(...muscles.map((item) => item.sets), 1);
 
   return (
-    <AnalysisCard ariaLabel="部位別のバランス">
+    <AnalysisSection ariaLabel="部位別のバランス">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h3 className="text-base font-semibold">部位別のバランス</h3>
         {selectedMuscle && (
@@ -263,7 +185,7 @@ function MuscleBalanceCard({
           );
         })}
       </div>
-    </AnalysisCard>
+    </AnalysisSection>
   );
 }
 
@@ -283,7 +205,7 @@ function ExerciseHighlightsCard({
   }
 
   return (
-    <AnalysisCard ariaLabel="実施した種目">
+    <AnalysisSection ariaLabel="実施した種目">
       <div className="mb-2 flex items-baseline justify-between gap-2">
         <h3 className="text-base font-semibold">
           {selectedMuscle ? `${selectedMuscle}の種目` : '実施した種目'}
@@ -326,45 +248,35 @@ function ExerciseHighlightsCard({
           );
         })}
       </div>
-    </AnalysisCard>
+    </AnalysisSection>
   );
 }
 
-export function AnalysisOverviewView({
-  metric,
-  onChangeMetric,
-  bucketsResult,
-  totals,
-  muscles,
-  highlights,
-  exercisesById,
-  selectedMuscle,
-  activeChartKey,
-  period,
-  onSelectPeriod,
-  onSelectChartKey,
-  onToggleMuscle,
-  onSelectExercise,
-  onSelectDate,
-  onResetPeriod,
-}: {
-  metric: OverviewMetric;
-  onChangeMetric: (metric: OverviewMetric) => void;
-  bucketsResult: ReturnType<typeof buildOverviewBuckets>;
-  totals: OverviewTotals;
-  muscles: readonly AnalyticsMuscleSummaryData[];
-  highlights: readonly AnalyticsExerciseHighlightData[];
-  exercisesById: ReadonlyMap<string, ExerciseRecord>;
-  selectedMuscle: string;
-  activeChartKey: string | null;
-  period: AnalysisPeriod;
-  onSelectPeriod: (next: AnalysisPeriod) => void;
-  onSelectChartKey: (key: string | null) => void;
-  onToggleMuscle: (muscle: string) => void;
-  onSelectExercise: (exerciseId: string) => void;
-  onSelectDate: (date: string) => void;
-  onResetPeriod: () => void;
-}) {
+export function AnalysisOverviewView() {
+  const {
+    state: {
+      period,
+      activeChartKey,
+      overview: {
+        metric,
+        bucketsResult,
+        totals,
+        muscles,
+        highlights,
+        exercisesById,
+        selectedMuscle,
+      },
+    },
+    actions: {
+      selectPeriod,
+      selectChartKey,
+      changeOverviewMetric,
+      toggleMuscle,
+      selectExercise,
+      selectDate,
+    },
+  } = useAnalysisContext();
+
   const descriptor =
     OVERVIEW_METRICS.find((item) => item.key === metric) ?? OVERVIEW_METRICS[0];
   const { buckets, granularity, rangeCaption } = bucketsResult;
@@ -382,37 +294,29 @@ export function AnalysisOverviewView({
     [buckets, metric],
   );
 
-  const heroDisplay = useMemo(() => {
-    const strategy = OVERVIEW_HERO_STRATEGIES[metric];
-
-    if (activeBucket) {
-      return {
-        caption: '選択中',
-        ...strategy.formatBucket(activeBucket),
-      };
-    }
-
-    return {
-      caption: selectedMuscle || '',
-      ...strategy.formatSummary(
+  const heroDisplay = useMemo(
+    () =>
+      buildOverviewHero({
+        metric,
         totals,
+        activeBucket,
+        selectedMuscle,
         rangeCaption,
-        Math.max(totals.totalDays, 1),
-      ),
-    };
-  }, [activeBucket, metric, totals, selectedMuscle, rangeCaption]);
+      }),
+    [metric, totals, activeBucket, selectedMuscle, rangeCaption],
+  );
 
   return (
     <div className="space-y-4">
-      <AnalysisCard ariaLabel="全体の推移">
-        <PeriodBar period={period} onSelectPeriod={onSelectPeriod} />
+      <AnalysisSection ariaLabel="全体の推移">
+        <AnalysisPeriodBar period={period} onSelectPeriod={selectPeriod} />
 
         {selectedMuscle && (
           <div className="mb-3 flex items-center justify-between gap-2 rounded-xl bg-primary/10 px-3 py-1.5 text-xs font-medium">
             <span>部位「{selectedMuscle}」で絞り込み中</span>
             <button
               type="button"
-              onClick={() => onToggleMuscle('')}
+              onClick={() => toggleMuscle('')}
               className="font-semibold text-app-action"
             >
               解除
@@ -431,7 +335,7 @@ export function AnalysisOverviewView({
                 {activeBucket.singleDate && activeBucket.days > 0 && (
                   <button
                     type="button"
-                    onClick={() => onSelectDate(activeBucket.singleDate!)}
+                    onClick={() => selectDate(activeBucket.singleDate!)}
                     className="inline-flex items-center gap-0.5 text-xs font-semibold text-app-action"
                   >
                     <span>記録を開く</span>
@@ -440,7 +344,7 @@ export function AnalysisOverviewView({
                 )}
                 <button
                   type="button"
-                  onClick={() => onSelectChartKey(null)}
+                  onClick={() => selectChartKey(null)}
                   className="text-xs font-medium text-app-ink/55"
                 >
                   選択解除
@@ -481,7 +385,7 @@ export function AnalysisOverviewView({
                 key={item.key}
                 type="button"
                 aria-pressed={active}
-                onClick={() => onChangeMetric(item.key)}
+                onClick={() => changeOverviewMetric(item.key)}
                 className={`min-h-8 rounded-xl px-1.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors ${
                   active
                     ? 'bg-app-ink/10 text-app-ink'
@@ -500,7 +404,7 @@ export function AnalysisOverviewView({
               この期間には記録がありません
             </p>
             {period !== 'all' && (
-              <Button rounded inline clear onClick={onResetPeriod}>
+              <Button rounded inline clear onClick={() => selectPeriod('all')}>
                 全期間を表示
               </Button>
             )}
@@ -517,31 +421,30 @@ export function AnalysisOverviewView({
                 </p>
               }
             >
-              <HistoryChart
-                mode="bar"
+              <OverviewBarChart
                 data={chartData}
                 accent={descriptor.accent}
                 activeKey={activeChartKey}
-                onSelectKey={onSelectChartKey}
+                onSelectKey={selectChartKey}
               />
             </Suspense>
           </div>
         )}
-      </AnalysisCard>
+      </AnalysisSection>
 
       <OverviewHighlightsGrid {...totals} />
 
       <MuscleBalanceCard
         muscles={muscles}
         selectedMuscle={selectedMuscle}
-        onToggleMuscle={onToggleMuscle}
+        onToggleMuscle={toggleMuscle}
       />
 
       <ExerciseHighlightsCard
         highlights={highlights}
         exercisesById={exercisesById}
         selectedMuscle={selectedMuscle}
-        onSelectExercise={onSelectExercise}
+        onSelectExercise={selectExercise}
       />
     </div>
   );

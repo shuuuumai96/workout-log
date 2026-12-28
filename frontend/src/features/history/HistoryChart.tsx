@@ -1,4 +1,3 @@
-import type { ReactElement } from 'react';
 import {
   Area,
   AreaChart,
@@ -15,8 +14,6 @@ import { useReducedMotion } from '../../lib/useReducedMotion';
 import type { MetricAccent } from './analyticsModel';
 
 const DRAW_DURATION_MS = 380;
-
-type ChartMode = 'bar' | 'area';
 
 type AccentPalette = {
   stroke: string;
@@ -126,182 +123,106 @@ function formatYAxisTick(value: number, isPace: boolean): string {
   return compactAxisNumber.format(value);
 }
 
-type ChartRenderContext = {
+/** 全体ビュー用の明示バーチャートバリアント（ペース反転軸など無効な prop の混入を型で防ぐ）。 */
+export function OverviewBarChart({
+  data,
+  accent,
+  activeKey,
+  onSelectKey,
+}: {
   data: ChartDatum[];
-  palette: AccentPalette;
+  accent: MetricAccent;
   activeKey: string | null;
-  isPace: boolean;
-  reducedMotion: boolean;
-  toggleKey: (key: string) => void;
-};
+  onSelectKey: (key: string | null) => void;
+}) {
+  const reducedMotion = useReducedMotion();
+  const palette = ACCENT_COLORS[accent];
 
-const CHART_RENDERERS: Record<
-  ChartMode,
-  (context: ChartRenderContext) => ReactElement
-> = {
-  bar: ({ data, palette, activeKey, reducedMotion, toggleKey }) => (
-    <BarChart
-      data={data}
-      margin={{ top: 10, right: 6, left: -14, bottom: 0 }}
-      barCategoryGap="22%"
-    >
-      <CartesianGrid {...GRID_PROPS} />
-      <XAxis
-        dataKey="axisLabel"
-        tick={X_AXIS_TICK}
-        tickLine={false}
-        axisLine={false}
-        minTickGap={20}
-      />
-      <YAxis
-        orientation="right"
-        tickFormatter={(val: number) => formatYAxisTick(val, false)}
-        tick={Y_AXIS_TICK}
-        tickLine={false}
-        axisLine={false}
-        width={44}
-        allowDecimals={false}
-      />
-      <Tooltip
-        cursor={{
-          fill: 'color-mix(in srgb, var(--app-ink) 5%, transparent)',
-          radius: 6,
-        }}
-        content={EMPTY_TOOLTIP}
-      />
-      <Bar
-        dataKey="value"
-        fill={palette.fill}
-        maxBarSize={28}
-        isAnimationActive={!reducedMotion}
-        animationDuration={DRAW_DURATION_MS}
-        animationEasing="ease-out"
-        shape={(rawProps: unknown) => {
-          const props = rawProps as BarShapeProps;
-          const x = props.x ?? 0;
-          const y = props.y ?? 0;
-          const width = Math.max(0, props.width ?? 0);
-          const height = Math.max(0, props.height ?? 0);
-          const itemKey = props.payload?.key ?? '';
-          const isSelected = activeKey === itemKey;
-          const dimmed = activeKey !== null && !isSelected;
+  function toggleKey(key: string) {
+    onSelectKey(activeKey === key ? null : key);
+  }
 
-          if (height <= 0 || width <= 0) {
-            return <g />;
-          }
+  return (
+    <ResponsiveContainer width="100%" height="100%">
+      <BarChart
+        data={data}
+        margin={{ top: 10, right: 6, left: -14, bottom: 0 }}
+        barCategoryGap="22%"
+      >
+        <CartesianGrid {...GRID_PROPS} />
+        <XAxis
+          dataKey="axisLabel"
+          tick={X_AXIS_TICK}
+          tickLine={false}
+          axisLine={false}
+          minTickGap={20}
+        />
+        <YAxis
+          orientation="right"
+          tickFormatter={(val: number) => formatYAxisTick(val, false)}
+          tick={Y_AXIS_TICK}
+          tickLine={false}
+          axisLine={false}
+          width={44}
+          allowDecimals={false}
+        />
+        <Tooltip
+          cursor={{
+            fill: 'color-mix(in srgb, var(--app-ink) 5%, transparent)',
+            radius: 6,
+          }}
+          content={EMPTY_TOOLTIP}
+        />
+        <Bar
+          dataKey="value"
+          fill={palette.fill}
+          maxBarSize={28}
+          isAnimationActive={!reducedMotion}
+          animationDuration={DRAW_DURATION_MS}
+          animationEasing="ease-out"
+          shape={(rawProps: unknown) => {
+            const props = rawProps as BarShapeProps;
+            const x = props.x ?? 0;
+            const y = props.y ?? 0;
+            const width = Math.max(0, props.width ?? 0);
+            const height = Math.max(0, props.height ?? 0);
+            const itemKey = props.payload?.key ?? '';
+            const isSelected = activeKey === itemKey;
+            const dimmed = activeKey !== null && !isSelected;
 
-          return (
-            <path
-              d={roundedTopBarPath(x, y, width, height, 5)}
-              fill={palette.fill}
-              fillOpacity={dimmed ? 0.28 : 0.92}
-              className="cursor-pointer transition-opacity duration-150"
-              onClick={(event) => {
-                event.stopPropagation();
-                if (itemKey) {
-                  toggleKey(itemKey);
-                }
-              }}
-            />
-          );
-        }}
-      />
-    </BarChart>
-  ),
-  area: ({ data, palette, activeKey, isPace, reducedMotion, toggleKey }) => (
-    <AreaChart data={data} margin={{ top: 12, right: 8, left: -10, bottom: 0 }}>
-      <defs>
-        <linearGradient id={palette.gradientId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={palette.fill} stopOpacity={0.28} />
-          <stop offset="95%" stopColor={palette.fill} stopOpacity={0.01} />
-        </linearGradient>
-      </defs>
-      <CartesianGrid {...GRID_PROPS} />
-      <XAxis
-        dataKey="axisLabel"
-        tick={X_AXIS_TICK}
-        tickLine={false}
-        axisLine={false}
-        minTickGap={22}
-      />
-      <YAxis
-        orientation="right"
-        reversed={isPace}
-        domain={['auto', 'auto']}
-        tickFormatter={(val: number) => formatYAxisTick(val, isPace)}
-        tick={Y_AXIS_TICK}
-        tickLine={false}
-        axisLine={false}
-        width={48}
-      />
-      <Tooltip
-        cursor={{
-          stroke: 'color-mix(in srgb, var(--app-ink) 22%, transparent)',
-          strokeWidth: 1,
-          strokeDasharray: '3 3',
-        }}
-        content={EMPTY_TOOLTIP}
-      />
-      <Area
-        type="monotone"
-        dataKey="value"
-        stroke={palette.stroke}
-        strokeWidth={2.5}
-        fill={`url(#${palette.gradientId})`}
-        isAnimationActive={!reducedMotion}
-        animationDuration={DRAW_DURATION_MS}
-        animationEasing="ease-out"
-        dot={(rawProps: unknown) => {
-          const props = rawProps as DotProps;
-          const cx = props.cx;
-          const cy = props.cy;
-          const itemKey = props.payload?.key ?? '';
+            if (height <= 0 || width <= 0) {
+              return <g />;
+            }
 
-          if (cx === undefined || cy === undefined) {
-            return <g key={itemKey} />;
-          }
-
-          const isSelected = activeKey === itemKey;
-          const dotRadius = isSelected ? 6 : data.length <= 15 ? 4 : 2.5;
-
-          return (
-            <g
-              key={itemKey}
-              className="cursor-pointer"
-              onClick={(event) => {
-                event.stopPropagation();
-                if (itemKey) {
-                  toggleKey(itemKey);
-                }
-              }}
-            >
-              <circle cx={cx} cy={cy} r={14} fill="transparent" />
-              <circle
-                cx={cx}
-                cy={cy}
-                r={dotRadius}
-                fill={isSelected ? palette.fill : 'var(--app-panel)'}
-                stroke={palette.stroke}
-                strokeWidth={isSelected ? 2.5 : 2}
+            return (
+              <path
+                d={roundedTopBarPath(x, y, width, height, 5)}
+                fill={palette.fill}
+                fillOpacity={dimmed ? 0.28 : 0.92}
+                className="cursor-pointer transition-opacity duration-150"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  if (itemKey) {
+                    toggleKey(itemKey);
+                  }
+                }}
               />
-            </g>
-          );
-        }}
-        activeDot={false}
-      />
-    </AreaChart>
-  ),
-};
+            );
+          }}
+        />
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}
 
-export default function HistoryChart({
-  mode,
+/** 種目別詳細ビュー用の明示エリア推移チャートバリアント。 */
+export function ExerciseTrendChart({
   data,
   accent,
   activeKey,
   isPace = false,
   onSelectKey,
 }: {
-  mode: ChartMode;
   data: ChartDatum[];
   accent: MetricAccent;
   activeKey: string | null;
@@ -317,14 +238,90 @@ export default function HistoryChart({
 
   return (
     <ResponsiveContainer width="100%" height="100%">
-      {CHART_RENDERERS[mode]({
-        data,
-        palette,
-        activeKey,
-        isPace,
-        reducedMotion,
-        toggleKey,
-      })}
+      <AreaChart
+        data={data}
+        margin={{ top: 12, right: 8, left: -10, bottom: 0 }}
+      >
+        <defs>
+          <linearGradient id={palette.gradientId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={palette.fill} stopOpacity={0.28} />
+            <stop offset="95%" stopColor={palette.fill} stopOpacity={0.01} />
+          </linearGradient>
+        </defs>
+        <CartesianGrid {...GRID_PROPS} />
+        <XAxis
+          dataKey="axisLabel"
+          tick={X_AXIS_TICK}
+          tickLine={false}
+          axisLine={false}
+          minTickGap={22}
+        />
+        <YAxis
+          orientation="right"
+          reversed={isPace}
+          domain={['auto', 'auto']}
+          tickFormatter={(val: number) => formatYAxisTick(val, isPace)}
+          tick={Y_AXIS_TICK}
+          tickLine={false}
+          axisLine={false}
+          width={48}
+        />
+        <Tooltip
+          cursor={{
+            stroke: 'color-mix(in srgb, var(--app-ink) 22%, transparent)',
+            strokeWidth: 1,
+            strokeDasharray: '3 3',
+          }}
+          content={EMPTY_TOOLTIP}
+        />
+        <Area
+          type="monotone"
+          dataKey="value"
+          stroke={palette.stroke}
+          strokeWidth={2.5}
+          fill={`url(#${palette.gradientId})`}
+          isAnimationActive={!reducedMotion}
+          animationDuration={DRAW_DURATION_MS}
+          animationEasing="ease-out"
+          dot={(rawProps: unknown) => {
+            const props = rawProps as DotProps;
+            const cx = props.cx;
+            const cy = props.cy;
+            const itemKey = props.payload?.key ?? '';
+
+            if (cx === undefined || cy === undefined) {
+              return <g key={itemKey} />;
+            }
+
+            const isSelected = activeKey === itemKey;
+            const dotRadius = isSelected ? 6 : data.length <= 15 ? 4 : 2.5;
+
+            return (
+              <g
+                key={itemKey}
+                className="cursor-pointer"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  if (itemKey) {
+                    toggleKey(itemKey);
+                  }
+                }}
+              >
+                <circle cx={cx} cy={cy} r={14} fill="transparent" />
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={dotRadius}
+                  fill={isSelected ? palette.fill : 'var(--app-panel)'}
+                  stroke={palette.stroke}
+                  strokeWidth={isSelected ? 2.5 : 2}
+                />
+              </g>
+            );
+          }}
+          activeDot={false}
+        />
+      </AreaChart>
     </ResponsiveContainer>
   );
 }

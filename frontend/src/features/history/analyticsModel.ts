@@ -3,19 +3,31 @@ import {
   SECONDS_PER_MINUTE,
   shiftDate,
 } from '../../../../shared/domain';
-import type { AnalyticsDailyPointData } from '../../../../shared/schemas';
+import type {
+  AnalyticsActiveExerciseData,
+  AnalyticsDailyPointData,
+  ExerciseRecord,
+} from '../../../../shared/schemas';
 import { dateLabel } from '../../lib/dates';
 import type { MetricDescriptor } from './analyticsExerciseModel';
-import { formatRangeCaption, shortMonthDay } from './analyticsFormat';
+import {
+  formatCompactVolume,
+  formatNumber,
+  formatRangeCaption,
+  shortMonthDay,
+} from './analyticsFormat';
 import { notebookWeek } from './notebook';
 
 export {
+  ACCENT_TEXT_CLASS,
   buildExerciseChartPoints,
   buildPersonalRecords,
   isLowerBetterMetric,
   metricsForExercise,
+  summarizeExerciseProgress,
   type ExerciseChartPoint,
   type ExerciseMetric,
+  type ExerciseProgressSummary,
   type MetricAccent,
   type MetricDescriptor,
   type PersonalRecordBadge,
@@ -336,4 +348,187 @@ export function buildOverviewBuckets(
     rangeCaption,
     buckets: OVERVIEW_BUCKET_BUILDERS[granularity](daily, spanStart, spanEnd),
   };
+}
+
+export type OverviewTotals = {
+  totalDays: number;
+  totalSets: number;
+  strengthSets: number;
+  cardioSets: number;
+  totalVolume: number;
+  totalCardioSeconds: number;
+  totalDistanceKm: number;
+};
+
+/** 全体ビューの日別集計行から期間サマリー指標を集計する。 */
+export function computeOverviewTotals(
+  daily: readonly AnalyticsDailyPointData[],
+): OverviewTotals {
+  let totalDays = 0;
+  let totalSets = 0;
+  let strengthSets = 0;
+  let cardioSets = 0;
+  let totalVolume = 0;
+  let totalCardioSeconds = 0;
+  let totalDistanceKm = 0;
+
+  for (const day of daily) {
+    if (day.sets > 0) {
+      totalDays += 1;
+    }
+
+    totalSets += day.sets;
+    strengthSets += day.strength_sets;
+    cardioSets += day.cardio_sets;
+    totalVolume += day.volume;
+    totalCardioSeconds += day.duration_seconds;
+    totalDistanceKm += day.distance_km;
+  }
+
+  return {
+    totalDays,
+    totalSets,
+    strengthSets,
+    cardioSets,
+    totalVolume,
+    totalCardioSeconds,
+    totalDistanceKm,
+  };
+}
+
+export type OverviewHeroDisplay = {
+  caption: string;
+  value: string;
+  unit: string;
+  subtext: string;
+};
+
+type OverviewHeroReading = Omit<OverviewHeroDisplay, 'caption'>;
+
+type OverviewHeroStrategy = {
+  formatBucket: (bucket: OverviewChartBucket) => OverviewHeroReading;
+  formatSummary: (
+    totals: OverviewTotals,
+    rangeCaption: string,
+    recordedDayDivisor: number,
+  ) => OverviewHeroReading;
+};
+
+const OVERVIEW_HERO_STRATEGIES: Record<OverviewMetric, OverviewHeroStrategy> = {
+  sets: {
+    formatBucket: (bucket) => ({
+      value: formatNumber(bucket.sets, 0),
+      unit: 'セット',
+      subtext: `${bucket.titleLabel} · ${bucket.days}日`,
+    }),
+    formatSummary: (totals, rangeCaption, recordedDayDivisor) => ({
+      value: formatNumber(totals.totalSets, 0),
+      unit: 'セット',
+      subtext: `${rangeCaption} · ${totals.totalDays}日 · 平均 ${formatNumber(totals.totalSets / recordedDayDivisor, 1)}/回`,
+    }),
+  },
+  volume: {
+    formatBucket: (bucket) => {
+      const vol = formatCompactVolume(bucket.volume);
+
+      return {
+        value: vol.value,
+        unit: vol.unit,
+        subtext: `${bucket.titleLabel} · ${bucket.days}日 · ${bucket.sets}セット`,
+      };
+    },
+    formatSummary: (totals, rangeCaption, recordedDayDivisor) => {
+      const vol = formatCompactVolume(totals.totalVolume);
+      const avg = formatCompactVolume(totals.totalVolume / recordedDayDivisor);
+
+      return {
+        value: vol.value,
+        unit: vol.unit,
+        subtext: `${rangeCaption} · ${totals.totalDays}日 · 平均 ${avg.value}${avg.unit}/回`,
+      };
+    },
+  },
+  days: {
+    formatBucket: (bucket) => ({
+      value: formatNumber(bucket.days, 0),
+      unit: '日',
+      subtext: bucket.titleLabel,
+    }),
+    formatSummary: (totals, rangeCaption) => ({
+      value: formatNumber(totals.totalDays, 0),
+      unit: '日',
+      subtext: `${rangeCaption} · ${formatNumber(totals.totalSets, 0)}セット`,
+    }),
+  },
+  cardio: {
+    formatBucket: (bucket) => ({
+      value: formatNumber(bucket.cardio, 1),
+      unit: '分',
+      subtext: `${bucket.titleLabel} · ${formatNumber(bucket.distance_km, 1)} km`,
+    }),
+    formatSummary: (totals, rangeCaption) => ({
+      value: formatNumber(totals.totalCardioSeconds / SECONDS_PER_MINUTE, 0),
+      unit: '分',
+      subtext: `${rangeCaption} · ${formatNumber(totals.totalDistanceKm, 1)} km`,
+    }),
+  },
+};
+
+/** 全体ビューのヒーロー数値（選択バケットまたは期間合計）を指標別に整形する。 */
+export function buildOverviewHero({
+  metric,
+  totals,
+  activeBucket,
+  selectedMuscle,
+  rangeCaption,
+}: {
+  metric: OverviewMetric;
+  totals: OverviewTotals;
+  activeBucket?: OverviewChartBucket;
+  selectedMuscle: string;
+  rangeCaption: string;
+}): OverviewHeroDisplay {
+  const strategy = OVERVIEW_HERO_STRATEGIES[metric];
+
+  if (activeBucket) {
+    return {
+      caption: '選択中',
+      ...strategy.formatBucket(activeBucket),
+    };
+  }
+
+  return {
+    caption: selectedMuscle || '',
+    ...strategy.formatSummary(
+      totals,
+      rangeCaption,
+      Math.max(totals.totalDays, 1),
+    ),
+  };
+}
+
+/** 分析バーのクイック切替チップへ並べる種目を、お気に入り優先で上位 `limit` 件選出する。 */
+export function selectQuickExercises(
+  activeExercises: readonly AnalyticsActiveExerciseData[],
+  exercisesById: ReadonlyMap<string, ExerciseRecord>,
+  selectedExercise: ExerciseRecord | undefined,
+  limit: number,
+): ExerciseRecord[] {
+  const activeRecords = activeExercises
+    .map((item) => exercisesById.get(item.exercise_id))
+    .filter(
+      (item): item is ExerciseRecord => item !== undefined && !item.is_archived,
+    );
+  const favorites = activeRecords.filter((item) => item.is_favorite);
+  const others = activeRecords.filter((item) => !item.is_favorite);
+  const picked = [...favorites, ...others].slice(0, limit);
+
+  if (
+    selectedExercise &&
+    !picked.some((item) => item.id === selectedExercise.id)
+  ) {
+    return [selectedExercise, ...picked.slice(0, Math.max(0, limit - 1))];
+  }
+
+  return picked;
 }

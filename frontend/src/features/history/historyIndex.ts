@@ -1,5 +1,12 @@
 import { groupBy } from '../../../../shared/recordIndex';
-import type { HistoryPageData } from '../../../../shared/schemas';
+import type {
+  ExerciseRecord,
+  HistoryPageData,
+  SetData,
+  WorkoutExerciseRecord,
+  WorkoutRecord,
+} from '../../../../shared/schemas';
+import { exerciseOccurrences } from '../../lib/exerciseOccurrences';
 
 export const EMPTY_HISTORY_PAGE: HistoryPageData = {
   revision: 0,
@@ -12,13 +19,29 @@ export const EMPTY_HISTORY_PAGE: HistoryPageData = {
   previousByLink: {},
 };
 
-export type HistoryIndex = {
-  linksByWorkout: Map<string, HistoryPageData['workout_exercises']>;
-  setsByLink: Map<string, HistoryPageData['sets']>;
-  previousByLinkMap: Map<string, { linkId: string; date: string }>;
+export type HistoryExerciseEntry = {
+  link: WorkoutExerciseRecord;
+  exercise: ExerciseRecord;
+  sets: SetData[];
+  previous?: { linkId: string; date: string };
+  occurrence?: string;
 };
 
-export function buildHistoryIndex(page: HistoryPageData): HistoryIndex {
+export type HistoryDayEntry = {
+  workout: WorkoutRecord;
+  month: string;
+  newMonth: boolean;
+  entries: HistoryExerciseEntry[];
+};
+
+/**
+ * 履歴ページ応答から日別カード描画用の事前結合モデルを組み立てる。
+ * 各カードへ生の Map を複数渡す必要をなくし、標準 `React.memo` で安全にメモ化できるようにする。
+ */
+export function buildHistoryDayEntries(
+  page: HistoryPageData,
+  exercisesById: ReadonlyMap<string, ExerciseRecord>,
+): HistoryDayEntry[] {
   const setsByLink = groupBy(page.sets, (set) => set.workout_exercise_id);
 
   for (const rows of setsByLink.values()) {
@@ -34,11 +57,34 @@ export function buildHistoryIndex(page: HistoryPageData): HistoryIndex {
     rows.sort((a, b) => a.order_index - b.order_index);
   }
 
-  return {
-    linksByWorkout,
-    setsByLink,
-    previousByLinkMap: new Map(Object.entries(page.previousByLink)),
-  };
+  return page.workouts.map((workout, index) => {
+    const month = workout.local_date.slice(0, 7);
+    const newMonth =
+      index === 0 || page.workouts[index - 1].local_date.slice(0, 7) !== month;
+    const links = linksByWorkout.get(workout.id) ?? [];
+    const occurrences = exerciseOccurrences(links);
+    const entries: HistoryExerciseEntry[] = [];
+
+    for (const link of links) {
+      const exercise = exercisesById.get(link.exercise_id);
+
+      if (!exercise) {
+        continue;
+      }
+
+      entries.push({
+        link,
+        exercise,
+        sets: setsByLink.get(link.id) ?? [],
+        previous: Object.hasOwn(page.previousByLink, link.id)
+          ? page.previousByLink[link.id]
+          : undefined,
+        occurrence: occurrences.get(link.id),
+      });
+    }
+
+    return { workout, month, newMonth, entries };
+  });
 }
 
 export function mergeHistoryPage(
