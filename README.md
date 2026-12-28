@@ -9,7 +9,7 @@
 <p align="center">前回の記録を、次のセットへ。</p>
 
 <p align="center">
-  <a href="https://github.com/shuuuumai96/workout-log/releases/latest"><img src="https://img.shields.io/badge/Version-1.5.1-0f766e" alt="Version 1.5.1" /></a>
+  <a href="https://github.com/shuuuumai96/workout-log/releases/latest"><img src="https://img.shields.io/badge/Version-1.6.0-0f766e" alt="Version 1.6.0" /></a>
   <a href="https://github.com/shuuuumai96/workout-log/actions/workflows/deploy-pages.yml"><img src="https://github.com/shuuuumai96/workout-log/actions/workflows/deploy-pages.yml/badge.svg" alt="Deploy GitHub Pages Demo" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" alt="License: AGPL-3.0" /></a>
   <a href="https://shuuuumai96.github.io/workout-log/"><img src="https://img.shields.io/badge/Demo-GitHub%20Pages-2ea44f?logo=githubpages&logoColor=white" alt="Demo on GitHub Pages" /></a>
