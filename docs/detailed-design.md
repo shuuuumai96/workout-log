@@ -348,7 +348,7 @@ flowchart TB
 
 ### 4.1 起動・スコープ付きデータ取得
 
-1. HTML 読み込み段階の独立チャンク（`lib/earlyFetch.ts`、ビルド時に `index.html` 先頭へ昇格）が `localStorage` のキャッシュ済みリビジョンから `If-None-Match` を組み立て、`GET /api/v1/bootstrap` と初期ルート API（`/home`, `/record-day`, `/history`, `/analytics/overview`）を React/UI バンドル読込と並列で先行開始する。
+1. HTML 読み込み段階の独立チャンク（`lib/earlyFetchBoot.ts` / `lib/earlyFetch.ts`、ビルド時に `index.html` 先頭へ昇格）が `localStorage` のキャッシュ済みリビジョンから `If-None-Match` を組み立て、`GET /api/v1/bootstrap` と初期ルート API（`/home`, `/record-day`, `/history`, `/analytics/overview`）を React/UI バンドル読込と並列で先行開始する。
 2. `app/Root.tsx`（`initializeApp`）が先行 fetch を引き継ぎつつ初期ルートのビュー・チャンク（分析タブ時は `AnalysisPanel` / `HistoryChart`）をプリロードする。デモ用トランスポート（`demoTransport.ts`）は動的 `import()` で本番初期バンドルから分離する。
 3. `JournalLifecycle` が `GET /api/v1/bootstrap` を同期（`304` ならローカルキャッシュ維持、更新時は新しい日別スライスを保持）し、初期表示後に2段階のアイドルウォームアップ（ホーム・当日記録 → 履歴一覧）を実行する。各画面はナビゲーション時の事前取得とオンデマンド取得を組み合わせる（記録画面は `/record-day` と最大30日分の LRU キャッシュ、履歴画面は `/history` のカーソルページネーション、分析画面は全体概況 `/analytics/overview` と種目別詳細 `/analytics/exercise-detail`）。
 
