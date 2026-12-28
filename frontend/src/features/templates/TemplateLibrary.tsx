@@ -17,10 +17,10 @@ import {
   exerciseChoices,
   materializeExercise,
 } from '../../lib/exerciseCatalog';
+import { summarizeTemplates } from '../../lib/templateCatalog';
 import { TemplateForm } from './TemplateForm';
 
 type TemplateData = AppState['workout_templates'][number];
-type TemplateExerciseData = AppState['template_exercises'][number];
 
 export function TemplateLibrary() {
   const exercises = useAtomValue(exercisesAtom);
@@ -34,22 +34,21 @@ export function TemplateLibrary() {
     [exercises],
   );
   const choices = useMemo(() => exerciseChoices({ exercises }), [exercises]);
-  const itemsByTemplate = useMemo(() => {
-    const grouped = new Map<string, TemplateExerciseData[]>();
-
-    for (const item of templateExercises) {
-      const list = grouped.get(item.template_id) ?? [];
-
-      list.push(item);
-      grouped.set(item.template_id, list);
+  const templateSummaries = useMemo(
+    () => summarizeTemplates(templates, templateExercises, exercises),
+    [templates, templateExercises, exercises],
+  );
+  const editingItems = useMemo(() => {
+    if (!editing || editing === 'new') {
+      return [];
     }
 
-    for (const list of grouped.values()) {
-      list.sort((a, b) => a.order_index - b.order_index);
-    }
+    const matched = templateSummaries.find(
+      ({ template }) => template.id === editing.id,
+    );
 
-    return grouped;
-  }, [templateExercises]);
+    return matched ? matched.items.map(({ item }) => item) : [];
+  }, [editing, templateSummaries]);
 
   return (
     <>
@@ -69,9 +68,7 @@ export function TemplateLibrary() {
         <TemplateForm
           key={editing === 'new' ? 'new' : editing.id}
           initial={editing === 'new' ? undefined : editing}
-          initialItems={
-            editing === 'new' ? [] : (itemsByTemplate.get(editing.id) ?? [])
-          }
+          initialItems={editingItems}
           choices={choices}
           exercisesById={exercisesById}
           onCancel={() => setEditing(null)}
@@ -116,63 +113,57 @@ export function TemplateLibrary() {
           inset
           className="panel template-library mx-0! my-5! space-y-0! overflow-visible! p-0!"
         >
-          {templates.map((template) => {
-            const items = itemsByTemplate.get(template.id) ?? [];
-
-            return (
-              <div
-                key={template.id}
-                className="template-item flex items-center gap-2 border-b border-app-ink/5 px-4 py-3 last:border-b-0"
+          {templateSummaries.map(({ template, items }) => (
+            <div
+              key={template.id}
+              className="template-item flex items-center gap-2 border-b border-app-ink/5 px-4 py-3 last:border-b-0"
+            >
+              <button
+                type="button"
+                className="min-w-0 flex-1 cursor-pointer space-y-1 text-left"
+                onClick={() => setEditing(template)}
               >
-                <button
-                  type="button"
-                  className="min-w-0 flex-1 cursor-pointer space-y-1 text-left"
+                <strong className="block text-base">{template.name}</strong>
+                {template.description.trim() && (
+                  <p className="m-0 text-xs text-app-ink/60">
+                    {template.description}
+                  </p>
+                )}
+                <small className="block text-xs text-app-ink/55">
+                  {items.length > 0
+                    ? items
+                        .map(({ item, exercise }) => {
+                          const name = exercise?.name ?? '不明な種目';
+
+                          return `${name} × ${Math.max(1, item.target_sets)}セット`;
+                        })
+                        .join(' / ')
+                    : '種目なし'}
+                </small>
+              </button>
+              <ItemMenu label={`${template.name}の操作`}>
+                <Button
+                  rounded
+                  large
+                  inline
+                  clear
                   onClick={() => setEditing(template)}
                 >
-                  <strong className="block text-base">{template.name}</strong>
-                  {template.description.trim() && (
-                    <p className="m-0 text-xs text-app-ink/60">
-                      {template.description}
-                    </p>
-                  )}
-                  <small className="block text-xs text-app-ink/55">
-                    {items.length > 0
-                      ? items
-                          .map((item) => {
-                            const name =
-                              exercisesById.get(item.exercise_id)?.name ??
-                              '不明な種目';
-
-                            return `${name} × ${Math.max(1, item.target_sets)}セット`;
-                          })
-                          .join(' / ')
-                      : '種目なし'}
-                  </small>
-                </button>
-                <ItemMenu label={`${template.name}の操作`}>
-                  <Button
-                    rounded
-                    large
-                    inline
-                    clear
-                    onClick={() => setEditing(template)}
-                  >
-                    編集
-                  </Button>
-                  <Button
-                    rounded
-                    large
-                    inline
-                    clear
-                    className="danger-text text-red-600! dark:text-red-300!"
-                    onClick={() => setDeleting(template)}
-                  >
-                    削除
-                  </Button>
-                </ItemMenu>
-              </div>
-            );
-          })}
+                  編集
+                </Button>
+                <Button
+                  rounded
+                  large
+                  inline
+                  clear
+                  className="danger-text text-red-600! dark:text-red-300!"
+                  onClick={() => setDeleting(template)}
+                >
+                  削除
+                </Button>
+              </ItemMenu>
+            </div>
+          ))}
         </Block>
       )}
       {deleting && (

@@ -10,13 +10,13 @@ export function ExerciseForm({
   initial,
   onSubmit,
   onCancel,
-  record = false,
+  submitLabel,
   muscleGroup,
 }: {
   initial?: ExerciseRecord;
   onSubmit: (exercise: ExerciseRecord) => void;
   onCancel: () => void;
-  record?: boolean;
+  submitLabel?: string;
   muscleGroup?: string;
 }) {
   const inputId = useId();
@@ -101,7 +101,7 @@ export function ExerciseForm({
             戻る
           </Button>
           <Button rounded large inline className="primary" type="submit">
-            {record ? '登録して記録に追加' : initial ? '変更を保存' : '登録'}
+            {submitLabel ?? (initial ? '変更を保存' : '登録')}
           </Button>
         </div>
       </form>

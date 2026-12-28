@@ -10,17 +10,26 @@ import {
   commitConnectionTransfer,
   prepareConnectionTransfer,
   testServerConnection,
-  type PreparedConnectionTransfer,
   type ServerConnectionTestResult,
 } from '../../lib/api';
 import {
-  normalizeServerUrl,
   readConnectionConfig,
   writeConnectionConfig,
   type ConnectionConfig,
   type ConnectionMode,
 } from '../../lib/connectionConfig';
 import { triggerHaptic } from '../../lib/nativeBridge';
+import {
+  advanceConnectionApply,
+  completePrepareTransfer,
+  connectionPrimaryLabel,
+  createConnectionWorkflowState,
+  deriveConnectionValidation,
+  failConnectionTransfer,
+  setWorkflowMode,
+  setWorkflowServerUrl,
+  toggleWorkflowCopyRecords,
+} from './connectionWorkflow';
 
 type ModeOption = {
   value: ConnectionMode;
@@ -64,54 +73,42 @@ export function ConnectionSheet() {
   const dirty = useAtomValue(journalDirtyAtom);
   const urlInputId = useId();
   const urlInputRef = useRef<HTMLInputElement>(null);
-  const [savedConfig] = useState(readConnectionConfig);
-  const [mode, setMode] = useState<ConnectionMode>(savedConfig.mode);
-  const [serverUrl, setServerUrl] = useState(savedConfig.serverUrl);
-  const [copyRecords, setCopyRecords] = useState(false);
+  const [workflow, setWorkflow] = useState(() =>
+    createConnectionWorkflowState(readConnectionConfig()),
+  );
   const [testing, setTesting] = useState(false);
-  const [transferring, setTransferring] = useState(false);
-  const [confirmingDraftDiscard, setConfirmingDraftDiscard] = useState(false);
-  const [transferError, setTransferError] = useState('');
-  const [preparedTransfer, setPreparedTransfer] =
-    useState<PreparedConnectionTransfer | null>(null);
   const [testResult, setTestResult] =
     useState<ServerConnectionTestResult | null>(null);
 
-  const normalizedInput = normalizeServerUrl(serverUrl);
   const hasUnsavedDrafts = dirty || readDrafts().length > 0;
-  const hasChanges =
-    mode !== savedConfig.mode ||
-    (mode === 'server' && normalizedInput !== savedConfig.serverUrl);
-  const urlInvalid =
-    mode === 'server' && serverUrl.trim().length > 0 && !normalizedInput;
-  const canApply = hasChanges && (mode === 'local' || Boolean(normalizedInput));
-  const targetConfig: ConnectionConfig = {
-    mode,
-    serverUrl: normalizedInput ?? serverUrl,
-  };
-
-  function resetPendingState() {
-    setConfirmingDraftDiscard(false);
-    setPreparedTransfer(null);
-    setTransferError('');
-  }
+  const { normalizedInput, hasChanges, urlInvalid, canApply, busy } =
+    deriveConnectionValidation(workflow);
+  const preparedTransfer =
+    workflow.step.kind === 'confirm_overwrite' ||
+    workflow.step.kind === 'committing_transfer'
+      ? workflow.step.prepared
+      : null;
 
   function selectMode(nextMode: ConnectionMode) {
-    if (nextMode === mode) {
+    if (nextMode === workflow.mode) {
       return;
     }
 
-    setMode(nextMode);
+    setWorkflow((current) => setWorkflowMode(current, nextMode));
     setTestResult(null);
-    resetPendingState();
     triggerHaptic('selection');
-    if (nextMode === 'server' && !serverUrl.trim()) {
+    if (nextMode === 'server' && !workflow.serverUrl.trim()) {
       requestAnimationFrame(() => urlInputRef.current?.focus());
     }
   }
 
+  function updateServerUrl(nextUrl: string) {
+    setWorkflow((current) => setWorkflowServerUrl(current, nextUrl));
+    setTestResult(null);
+  }
+
   async function handleTestConnection() {
-    if (testing || !serverUrl.trim()) {
+    if (testing || !workflow.serverUrl.trim()) {
       return;
     }
 
@@ -119,11 +116,13 @@ export function ConnectionSheet() {
     setTestResult(null);
     triggerHaptic('light');
     try {
-      const result = await testServerConnection(serverUrl);
+      const result = await testServerConnection(workflow.serverUrl);
 
       setTestResult(result);
       if (result.ok) {
-        setServerUrl(result.normalizedUrl);
+        setWorkflow((current) =>
+          setWorkflowServerUrl(current, result.normalizedUrl),
+        );
         triggerHaptic('success');
       } else {
         triggerHaptic('warning');
@@ -133,7 +132,7 @@ export function ConnectionSheet() {
     }
   }
 
-  function switchConnection() {
+  function switchConnection(targetConfig: ConnectionConfig) {
     writeConnectionConfig(targetConfig);
     resetJournalCaches();
     triggerHaptic('success');
@@ -141,66 +140,53 @@ export function ConnectionSheet() {
   }
 
   async function handleApply() {
-    if (!canApply || transferring) {
+    const action = advanceConnectionApply(workflow, hasUnsavedDrafts);
+
+    if (action.kind === 'noop') {
       return;
     }
 
-    if (hasUnsavedDrafts && !confirmingDraftDiscard) {
-      setConfirmingDraftDiscard(true);
+    if (action.kind === 'require_draft_confirmation') {
+      setWorkflow(action.nextState);
       triggerHaptic('warning');
 
       return;
     }
 
-    if (!copyRecords) {
-      switchConnection();
+    if (action.kind === 'switch_immediately') {
+      switchConnection(action.targetConfig);
 
       return;
     }
 
-    setTransferring(true);
-    setTransferError('');
+    setWorkflow(action.nextState);
     try {
-      if (!preparedTransfer) {
+      if (action.kind === 'prepare_transfer') {
         const preview = await prepareConnectionTransfer(
-          savedConfig,
-          targetConfig,
+          action.sourceConfig,
+          action.targetConfig,
         );
 
-        setPreparedTransfer(preview);
+        setWorkflow((current) => completePrepareTransfer(current, preview));
         triggerHaptic('light');
 
         return;
       }
 
-      await commitConnectionTransfer(targetConfig, preparedTransfer);
-      switchConnection();
+      await commitConnectionTransfer(action.targetConfig, action.prepared);
+      switchConnection(action.targetConfig);
     } catch (error) {
-      setPreparedTransfer(null);
-      setTransferError(
-        error instanceof Error
-          ? error.message
-          : 'データのコピーに失敗しました。接続状態を確認してください。',
+      setWorkflow((current) =>
+        failConnectionTransfer(
+          current,
+          error instanceof Error
+            ? error.message
+            : 'データのコピーに失敗しました。接続状態を確認してください。',
+        ),
       );
       triggerHaptic('warning');
-    } finally {
-      setTransferring(false);
     }
   }
-
-  const primaryLabel = transferring
-    ? preparedTransfer
-      ? 'コピーして切り替え中…'
-      : 'データを確認中…'
-    : confirmingDraftDiscard && !copyRecords
-      ? '切り替えて再読み込み'
-      : copyRecords
-        ? preparedTransfer
-          ? '上書きして切り替え'
-          : 'コピー内容を確認'
-        : mode === 'local'
-          ? 'この端末のみに切り替え'
-          : 'このサーバーに接続';
 
   return (
     <div className="grid gap-4">
@@ -210,7 +196,7 @@ export function ConnectionSheet() {
         className="overflow-hidden rounded-2xl bg-app-panel divide-y divide-app-ink/10"
       >
         {MODE_OPTIONS.map((option) => {
-          const selected = mode === option.value;
+          const selected = workflow.mode === option.value;
 
           return (
             <button
@@ -218,7 +204,7 @@ export function ConnectionSheet() {
               type="button"
               role="radio"
               aria-checked={selected}
-              disabled={transferring}
+              disabled={busy}
               className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left active:scale-100! active:bg-app-ink/5"
               onClick={() => selectMode(option.value)}
             >
@@ -236,7 +222,7 @@ export function ConnectionSheet() {
         })}
       </div>
 
-      {mode === 'server' && (
+      {workflow.mode === 'server' && (
         <div className="grid gap-2">
           <div className="overflow-hidden rounded-2xl bg-app-panel divide-y divide-app-ink/10">
             <div className="px-4 py-3">
@@ -255,26 +241,18 @@ export function ConnectionSheet() {
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
-                  disabled={transferring}
+                  disabled={busy}
                   placeholder="https://my-host.ts.net:8443"
                   className="mt-0! w-full! border-0! bg-transparent! p-0! text-[15px]! text-app-ink! placeholder:text-app-ink/35 focus:ring-0!"
-                  value={serverUrl}
-                  onChange={(event) => {
-                    setServerUrl(event.target.value);
-                    setTestResult(null);
-                    resetPendingState();
-                  }}
+                  value={workflow.serverUrl}
+                  onChange={(event) => updateServerUrl(event.target.value)}
                 />
-                {serverUrl && !transferring && (
+                {workflow.serverUrl && !busy && (
                   <button
                     type="button"
                     aria-label="URLをクリア"
                     className="flex size-6 shrink-0 items-center justify-center rounded-full bg-app-ink/12 text-app-ink/65 active:bg-app-ink/20"
-                    onClick={() => {
-                      setServerUrl('');
-                      setTestResult(null);
-                      resetPendingState();
-                    }}
+                    onClick={() => updateServerUrl('')}
                   >
                     <svg
                       viewBox="0 0 24 24"
@@ -293,7 +271,7 @@ export function ConnectionSheet() {
             </div>
             <button
               type="button"
-              disabled={testing || transferring || !normalizedInput}
+              disabled={testing || busy || !normalizedInput}
               className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-[15px] font-medium text-primary active:scale-100! active:bg-app-ink/5 disabled:text-app-ink/30"
               onClick={() => void handleTestConnection()}
             >
@@ -340,11 +318,10 @@ export function ConnectionSheet() {
               </span>
             </span>
             <Toggle
-              checked={copyRecords}
-              disabled={transferring}
+              checked={workflow.copyRecords}
+              disabled={busy}
               onChange={() => {
-                setCopyRecords((current) => !current);
-                resetPendingState();
+                setWorkflow((current) => toggleWorkflowCopyRecords(current));
                 triggerHaptic('selection');
               }}
             />
@@ -364,7 +341,7 @@ export function ConnectionSheet() {
         </div>
       )}
 
-      {confirmingDraftDiscard && (
+      {workflow.step.kind === 'confirm_draft_discard' && (
         <div
           role="alert"
           className="rounded-2xl bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-950 dark:bg-amber-950/70 dark:text-amber-200"
@@ -373,12 +350,12 @@ export function ConnectionSheet() {
         </div>
       )}
 
-      {transferError && (
+      {workflow.error && (
         <p
           role="alert"
           className="m-0! px-1 text-xs leading-relaxed text-red-700 dark:text-red-300"
         >
-          {transferError}
+          {workflow.error}
         </p>
       )}
 
@@ -386,10 +363,10 @@ export function ConnectionSheet() {
         <Button
           rounded
           large
-          disabled={!canApply || transferring}
+          disabled={!canApply || busy}
           onClick={() => void handleApply()}
         >
-          {primaryLabel}
+          {connectionPrimaryLabel(workflow)}
         </Button>
       )}
     </div>

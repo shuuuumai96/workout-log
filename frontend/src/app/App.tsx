@@ -18,7 +18,11 @@ import { History } from '../features/history';
 import { Home } from '../features/home';
 import { Record } from '../features/record';
 import { Settings } from '../features/settings';
-import { loadTemplateLibrary, MenuBoard } from '../features/templates';
+import {
+  HomeMenuBoard,
+  loadTemplateLibrary,
+  RecordMenuBoardSheet,
+} from '../features/templates';
 import { RestTimer } from '../features/timer';
 import {
   clearRecordPreviewAtom,
@@ -207,9 +211,9 @@ export default function App() {
                       `${ROUTE_PATHS.history}?tab=analysis&metric=${metric}`,
                     )
                   }
-                  renderMenuBoard={(today) => (
-                    <MenuBoard
-                      date={today}
+                  menuBoard={
+                    <HomeMenuBoard
+                      date={localDate()}
                       onApplied={(appliedDate, firstLinkId) => {
                         setDate(appliedDate);
                         navigate(
@@ -218,7 +222,7 @@ export default function App() {
                       }}
                       onManageTemplates={() => navigate(ROUTE_PATHS.templates)}
                     />
-                  )}
+                  }
                 />
               )}
               {recordOpened && (
@@ -239,10 +243,8 @@ export default function App() {
                       onApplied,
                       onClose,
                     }) => (
-                      <MenuBoard
+                      <RecordMenuBoardSheet
                         date={targetDate}
-                        applyLabel="このメニューを追加"
-                        variant="sheet"
                         onApplied={(_appliedDate, firstLinkId) =>
                           onApplied(firstLinkId)
                         }

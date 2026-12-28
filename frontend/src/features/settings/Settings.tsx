@@ -1,21 +1,15 @@
 import { useAtomValue, useSetAtom } from 'jotai';
-import {
-  BlockTitle,
-  List,
-  ListItem,
-  Segmented,
-  SegmentedButton,
-} from 'konsta/react';
+import { BlockTitle, Segmented, SegmentedButton } from 'konsta/react';
+import { PageHeading } from '../../components/PageHeading';
 import { changeThemeAtom, themeAtom, themes } from '../../journal';
 import { DEMO_MODE, resetDemoData } from '../../lib/api';
 import { isExpectedRequestError, logClassifiedError } from '../../lib/logger';
-import { PageHeading } from '../../components/PageHeading';
 import DataManagement from './DataManagement';
 import {
-  SETTINGS_ITEM_PROPS,
-  SETTINGS_LIST_CLASS,
-  SETTINGS_TITLE_CLASS,
+  SettingsActionRow,
   SettingsIcon,
+  SettingsInfoRow,
+  SettingsSection,
 } from './SettingsIcon';
 
 export default function Settings({
@@ -53,16 +47,10 @@ export default function Settings({
         ))}
       </Segmented>
 
-      <BlockTitle className={SETTINGS_TITLE_CLASS}>トレーニング</BlockTitle>
-      <List strong inset className={SETTINGS_LIST_CLASS}>
-        <ListItem
-          {...SETTINGS_ITEM_PROPS}
-          link
-          linkComponent="button"
-          contentClassName="w-full text-left"
-          linkProps={{ type: 'button' }}
+      <SettingsSection title="トレーニング">
+        <SettingsActionRow
           title="種目の管理"
-          media={
+          icon={
             <SettingsIcon tone="blue">
               <path d="M6.5 6.5v11" />
               <path d="M17.5 6.5v11" />
@@ -73,14 +61,9 @@ export default function Settings({
           }
           onClick={onManage}
         />
-        <ListItem
-          {...SETTINGS_ITEM_PROPS}
-          link
-          linkComponent="button"
-          contentClassName="w-full text-left"
-          linkProps={{ type: 'button' }}
+        <SettingsActionRow
           title="テンプレートの管理"
-          media={
+          icon={
             <SettingsIcon tone="emerald">
               <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
               <rect x="9" y="3" width="6" height="4" rx="1" />
@@ -90,22 +73,16 @@ export default function Settings({
           }
           onClick={onManageTemplates}
         />
-      </List>
+      </SettingsSection>
 
       <DataManagement />
 
-      <BlockTitle className={SETTINGS_TITLE_CLASS}>その他</BlockTitle>
-      <List strong inset className={`${SETTINGS_LIST_CLASS} mb-4!`}>
+      <SettingsSection title="その他" listClassName="mb-4!">
         {DEMO_MODE && (
-          <ListItem
-            {...SETTINGS_ITEM_PROPS}
-            link
-            linkComponent="button"
-            contentClassName="w-full text-left"
-            linkProps={{ type: 'button' }}
+          <SettingsActionRow
             title="デモデータを初期状態に戻す"
             subtitle="このブラウザに保存されたデモ用記録をリセットします"
-            media={
+            icon={
               <SettingsIcon tone="amber">
                 <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
                 <path d="M3 3v5h5" />
@@ -124,10 +101,9 @@ export default function Settings({
             }}
           />
         )}
-        <ListItem
-          {...SETTINGS_ITEM_PROPS}
+        <SettingsInfoRow
           title="バージョン"
-          media={
+          icon={
             <SettingsIcon tone="slate">
               <circle cx="12" cy="12" r="9" />
               <path d="M12 16v-4" />
@@ -140,7 +116,7 @@ export default function Settings({
             </span>
           }
         />
-      </List>
+      </SettingsSection>
     </>
   );
 }

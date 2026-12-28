@@ -1,4 +1,4 @@
-export { MenuBoard } from './MenuBoard';
+export { HomeMenuBoard, RecordMenuBoardSheet } from './MenuBoard';
 
 export const loadTemplateLibrary = () =>
   import('./TemplateLibrary').then((module) => ({

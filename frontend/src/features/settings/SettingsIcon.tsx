@@ -1,11 +1,12 @@
+import { BlockFooter, BlockTitle, List, ListItem } from 'konsta/react';
 import type { ReactNode } from 'react';
 
-export const SETTINGS_TITLE_CLASS =
+const SETTINGS_TITLE_CLASS =
   'px-4! mt-6! mb-1.5! text-xs! font-medium! tracking-wide text-app-ink/50!';
 
-export const SETTINGS_LIST_CLASS = 'mx-0! my-0! rounded-2xl!';
+const SETTINGS_LIST_CLASS = 'mx-0! my-0! rounded-2xl!';
 
-export const SETTINGS_ITEM_PROPS = {
+const SETTINGS_ITEM_PROPS = {
   titleFontSizeIos: 'text-[15px]',
   innerClassName: 'py-2.5!',
   mediaClassName: 'me-3! py-1.5!',
@@ -45,5 +46,91 @@ export function SettingsIcon({
         {children}
       </svg>
     </span>
+  );
+}
+
+export function SettingsSection({
+  title,
+  listClassName = '',
+  afterList,
+  footer,
+  children,
+}: {
+  title: string;
+  listClassName?: string;
+  afterList?: ReactNode;
+  footer?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <BlockTitle className={SETTINGS_TITLE_CLASS}>{title}</BlockTitle>
+      <List
+        strong
+        inset
+        className={`${SETTINGS_LIST_CLASS}${listClassName ? ` ${listClassName}` : ''}`}
+      >
+        {children}
+      </List>
+      {afterList}
+      {footer && (
+        <BlockFooter className="px-4! mt-2! mb-0! text-xs! leading-relaxed text-app-ink/50!">
+          {footer}
+        </BlockFooter>
+      )}
+    </>
+  );
+}
+
+export function SettingsActionRow({
+  title,
+  subtitle,
+  icon,
+  after,
+  chevron = true,
+  disabled = false,
+  onClick,
+}: {
+  title: string;
+  subtitle?: string;
+  icon: ReactNode;
+  after?: ReactNode;
+  chevron?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <ListItem
+      {...SETTINGS_ITEM_PROPS}
+      link
+      linkComponent="button"
+      chevron={chevron}
+      contentClassName="w-full text-left"
+      linkProps={{ type: 'button', disabled }}
+      title={title}
+      subtitle={subtitle}
+      media={icon}
+      after={after}
+      onClick={onClick}
+    />
+  );
+}
+
+export function SettingsInfoRow({
+  title,
+  icon,
+  after,
+}: {
+  title: string;
+  icon: ReactNode;
+  after: ReactNode;
+}) {
+  return (
+    <ListItem
+      {...SETTINGS_ITEM_PROPS}
+      title={title}
+      media={icon}
+      after={after}
+    />
   );
 }

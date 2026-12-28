@@ -1,4 +1,8 @@
-import type { AppState, SetData } from '../../../../shared/schemas';
+import type {
+  AppState,
+  HomeOverviewData,
+  SetData,
+} from '../../../../shared/schemas';
 import { SECONDS_PER_MINUTE } from '../../../../shared/domain';
 import { exerciseKind } from '../../../../shared/exerciseRules';
 import { hasSetInput } from '../../../../shared/recordContent';
@@ -69,7 +73,7 @@ export function homeOverview(data: AppState, today: string) {
   );
   const summaries: {
     date: string;
-    names: (string | undefined)[];
+    names: string[];
     exerciseCount: number;
     completed: number;
     total: number;
@@ -169,6 +173,57 @@ export function homeOverview(data: AppState, today: string) {
 
 export function durationLabel(seconds: number) {
   return `${Math.floor(seconds / SECONDS_PER_MINUTE)}:${String(seconds % SECONDS_PER_MINUTE).padStart(PAD_LENGTH, PAD_CHAR)}`;
+}
+
+/**
+ * 未保存の下書きがある当日分だけを作業データから再集計し、サーバー取得済みのホーム概要へ上書き合成する。
+ */
+export function overlayTodayDraft(
+  serverOverview: HomeOverviewData,
+  workingData: AppState,
+  today: string,
+): HomeOverviewData {
+  const hasLocalToday = workingData.workouts.some(
+    (row) => row.local_date === today,
+  );
+
+  if (!hasLocalToday) {
+    return serverOverview;
+  }
+
+  const local = homeOverview(workingData, today);
+  const localToday = local.today ?? null;
+  const week = serverOverview.week.map((point) =>
+    point.date === today
+      ? {
+          date: today,
+          volume: local.volume,
+          duration_seconds: local.cardioSeconds,
+        }
+      : point,
+  );
+  const otherTotals = serverOverview.totals.filter(
+    (point) => point.date !== today,
+  );
+  const totals = localToday
+    ? [
+        ...otherTotals,
+        {
+          date: today,
+          volume: local.volume,
+          duration_seconds: local.cardioSeconds,
+        },
+      ]
+    : otherTotals;
+
+  return {
+    ...serverOverview,
+    today: localToday,
+    volume: local.volume,
+    cardioSeconds: local.cardioSeconds,
+    week,
+    totals,
+  };
 }
 
 export type HomeOverview = ReturnType<typeof homeOverview>;

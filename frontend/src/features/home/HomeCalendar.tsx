@@ -1,5 +1,5 @@
 import { Block, Button } from 'konsta/react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { HomeOverviewData } from '../../../../shared/schemas';
 import {
   ArrowIcon,
@@ -57,9 +57,7 @@ export function HomeCalendar({
   today,
   month,
   direction,
-  selectedDate,
   overview,
-  onSelectDate,
   onChangeMonth,
   onMoveMonth,
   onOpenDate,
@@ -68,14 +66,13 @@ export function HomeCalendar({
   today: string;
   month: string;
   direction: 'none' | 'forward' | 'backward';
-  selectedDate: string;
   overview: HomeOverviewData;
-  onSelectDate: (date: string) => void;
   onChangeMonth: (nextMonth: string) => void;
   onMoveMonth: (offset: number) => void;
   onOpenDate: (date: string) => void;
   onStartRecord: (date: string) => void;
 }) {
+  const [selectedDate, setSelectedDate] = useState(today);
   const currentMonth = today.slice(0, MONTH_PREFIX_LENGTH);
   const summaryByDate = useMemo(
     () =>
@@ -118,7 +115,7 @@ export function HomeCalendar({
           aria-label={`${date}${marker.suffix}`}
           aria-pressed={date === selectedDate}
           aria-current={date === today ? 'date' : undefined}
-          onClick={() => onSelectDate(date)}
+          onClick={() => setSelectedDate(date)}
         >
           <span>{index + 1}</span>
         </Button>
@@ -164,7 +161,7 @@ export function HomeCalendar({
               type="button"
               onClick={() => {
                 onChangeMonth(currentMonth);
-                onSelectDate(today);
+                setSelectedDate(today);
               }}
             >
               今日

@@ -16,7 +16,7 @@ import {
 import { dateLabel, shiftDate } from '../../lib/dates';
 import { isExpectedRequestError, logClassifiedError } from '../../lib/logger';
 import { HomeCalendar } from './HomeCalendar';
-import { homeOverview, OVERVIEW_DAYS } from './homeOverview';
+import { overlayTodayDraft, OVERVIEW_DAYS } from './homeOverview';
 import { TodayOverview } from './TodayOverview';
 
 const MONTH_PREFIX_LENGTH = 7;
@@ -59,14 +59,14 @@ export interface HomeProps {
   onSelectDate: (date: string) => void;
   onStartRecord?: (date: string) => void;
   onOpenAnalytics?: (metric: 'volume' | 'cardio') => void;
-  renderMenuBoard?: (today: string) => ReactNode;
+  menuBoard?: ReactNode;
 }
 
 export default function Home({
   onSelectDate,
   onStartRecord = onSelectDate,
   onOpenAnalytics,
-  renderMenuBoard,
+  menuBoard,
 }: HomeProps) {
   const revision = useAtomValue(journalRevisionAtom);
   const dirty = useAtomValue(journalDirtyAtom);
@@ -77,7 +77,6 @@ export default function Home({
     month: currentMonth,
     direction: 'none' as 'none' | 'forward' | 'backward',
   });
-  const [selectedDate, setSelectedDate] = useState(today);
   const fallbackOverview = useMemo(() => emptyOverview(today), [today]);
 
   const overviewParams = useMemo(() => ({ today, month }), [today, month]);
@@ -116,60 +115,13 @@ export default function Home({
 
   // 未保存の下書きがある当日分だけはクライアント上の作業データを即時オーバーレイする。
   const serverOverview = overviewResource.data;
-  const overview = useMemo<HomeOverviewData>(() => {
-    if (!dirty) {
-      return serverOverview;
-    }
-
-    const hasLocalToday = workingData.workouts.some(
-      (row) => row.local_date === today,
-    );
-
-    if (!hasLocalToday) {
-      return serverOverview;
-    }
-
-    const local = homeOverview(workingData, today);
-    const localToday: HomeOverviewData['today'] = local.today
-      ? {
-          ...local.today,
-          names: local.today.names.filter(
-            (name): name is string => name !== undefined,
-          ),
-        }
-      : null;
-    const week = serverOverview.week.map((point) =>
-      point.date === today
-        ? {
-            date: today,
-            volume: local.volume,
-            duration_seconds: local.cardioSeconds,
-          }
-        : point,
-    );
-    const otherTotals = serverOverview.totals.filter(
-      (point) => point.date !== today,
-    );
-    const totals = localToday
-      ? [
-          ...otherTotals,
-          {
-            date: today,
-            volume: local.volume,
-            duration_seconds: local.cardioSeconds,
-          },
-        ]
-      : otherTotals;
-
-    return {
-      ...serverOverview,
-      today: localToday,
-      volume: local.volume,
-      cardioSeconds: local.cardioSeconds,
-      week,
-      totals,
-    };
-  }, [dirty, serverOverview, today, workingData]);
+  const overview = useMemo<HomeOverviewData>(
+    () =>
+      dirty
+        ? overlayTodayDraft(serverOverview, workingData, today)
+        : serverOverview,
+    [dirty, serverOverview, today, workingData],
+  );
 
   function changeMonth(nextMonth: string) {
     setCalendar((current) => ({
@@ -208,15 +160,13 @@ export default function Home({
         onOpenAnalytics={onOpenAnalytics}
       />
 
-      {renderMenuBoard?.(today)}
+      {menuBoard}
 
       <HomeCalendar
         today={today}
         month={month}
         direction={direction}
-        selectedDate={selectedDate}
         overview={overview}
-        onSelectDate={setSelectedDate}
         onChangeMonth={changeMonth}
         onMoveMonth={moveMonth}
         onOpenDate={onSelectDate}

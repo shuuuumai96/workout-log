@@ -5,7 +5,7 @@ import {
   DEFAULT_EXERCISES,
   exerciseChoices,
   materializeExercise,
-} from '../frontend/src/features/exercises/exerciseCatalog';
+} from '../frontend/src/lib/exerciseCatalog';
 import { muscleGroups, normalizeSearchText } from '../frontend/src/lib/labels';
 
 test('空の記録でも全部位の標準種目を表示し、記録データは変更しない', () => {

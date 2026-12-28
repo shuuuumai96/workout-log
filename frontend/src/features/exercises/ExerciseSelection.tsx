@@ -10,7 +10,8 @@ import {
   exerciseChoices,
   materializeExercise,
   type ExerciseChoice,
-} from './exerciseCatalog';
+} from '../../lib/exerciseCatalog';
+import { summarizeTemplates } from '../../lib/templateCatalog';
 import { dateLabel } from '../../lib/dates';
 import {
   equipmentNames,
@@ -278,7 +279,7 @@ export default function ExerciseSelection({
           <h2>{creating}の種目を登録</h2>
           <ExerciseForm
             key={creating}
-            record
+            submitLabel="登録して記録に追加"
             muscleGroup={creating}
             onSubmit={register}
             onCancel={() => setCreating(null)}
@@ -299,38 +300,27 @@ export default function ExerciseSelection({
                 inset
                 className="mx-0! my-0! overflow-hidden rounded-2xl! border border-app-ink/6"
               >
-                {data.workout_templates.map((template) => {
-                  const items = data.template_exercises
-                    .filter((item) => item.template_id === template.id)
-                    .sort((a, b) => a.order_index - b.order_index);
-                  const names = items
-                    .map(
-                      (item) =>
-                        data.exercises.find((e) => e.id === item.exercise_id)
-                          ?.name,
-                    )
-                    .filter((name): name is string => Boolean(name));
-
-                  return (
-                    <ListItem
-                      key={template.id}
-                      link
-                      linkComponent="button"
-                      linkProps={{ type: 'button' }}
-                      contentClassName="w-full text-left"
-                      title={template.name}
-                      subtitle={
-                        names.length > 0 ? names.join('・') : '種目なし'
-                      }
-                      after={
-                        <span className="text-xs text-app-ink/50">
-                          {names.length}種目
-                        </span>
-                      }
-                      onClick={() => applyTemplate(template.id)}
-                    />
-                  );
-                })}
+                {summarizeTemplates(
+                  data.workout_templates,
+                  data.template_exercises,
+                  data.exercises,
+                ).map(({ template, exerciseNames, subtitle }) => (
+                  <ListItem
+                    key={template.id}
+                    link
+                    linkComponent="button"
+                    linkProps={{ type: 'button' }}
+                    contentClassName="w-full text-left"
+                    title={template.name}
+                    subtitle={subtitle}
+                    after={
+                      <span className="text-xs text-app-ink/50">
+                        {exerciseNames.length}種目
+                      </span>
+                    }
+                    onClick={() => applyTemplate(template.id)}
+                  />
+                ))}
               </List>
             </section>
           )}

@@ -11,7 +11,7 @@ import { emptyState } from '../shared/state';
 import {
   materializeExercise,
   exerciseChoices,
-} from '../frontend/src/features/exercises/exerciseCatalog';
+} from '../frontend/src/lib/exerciseCatalog';
 import { addToDate } from '../frontend/src/journal/recordState';
 import { hasSetInput, withoutNewEmptyRecords } from '../shared/recordContent';
 import { analytics } from '../shared/analytics';

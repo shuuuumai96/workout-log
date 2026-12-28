@@ -5,6 +5,7 @@ import { emptyState } from '../shared/state';
 import {
   durationLabel,
   homeOverview,
+  overlayTodayDraft,
 } from '../frontend/src/features/home/homeOverview';
 
 const TODAY = '2026-11-01';
@@ -106,4 +107,40 @@ test('空フォームは当日の実績に含めず、記録前も数値をゼ�
   assert.equal(homeOverview(emptyState(), TODAY).today, undefined);
   assert.equal(durationLabel(0), '0:00');
   assert.equal(durationLabel(3661), '61:01');
+});
+
+test('overlayTodayDraft は未保存の当日作業データだけをサーバー概要へ上書き合成し他日を保持する', () => {
+  const data = fixture();
+  const serverOverview = {
+    revision: 3,
+    completedDaysCount: 1,
+    currentMonthDaysCount: 1,
+    displayedMonthDaysCount: 1,
+    monthSummaries: [],
+    recent: [],
+    today: null,
+    volume: 0,
+    cardioSeconds: 0,
+    week: [
+      { date: '2026-10-31', volume: 500, duration_seconds: 0 },
+      { date: TODAY, volume: 0, duration_seconds: 0 },
+    ],
+    totals: [{ date: '2026-10-31', volume: 500, duration_seconds: 0 }],
+  };
+
+  // 当日のローカル記録がない場合はサーバー概要をそのまま返す
+  assert.equal(
+    overlayTodayDraft(serverOverview, emptyState(), TODAY),
+    serverOverview,
+  );
+
+  // 当日の未保存編集がある場合は当日サマリー・総負荷量・week/totals だけを更新する
+  const merged = overlayTodayDraft(serverOverview, data, TODAY);
+
+  assert.equal(merged.today?.completed, 1);
+  assert.deepEqual(merged.today?.names, [data.exercises[0].name]);
+  assert.equal(merged.volume, 425);
+  assert.equal(merged.week[0].volume, 500);
+  assert.equal(merged.week[1].volume, 425);
+  assert.equal(merged.totals.length, 2);
 });

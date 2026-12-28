@@ -16,18 +16,23 @@ import {
   workoutTemplatesAtom,
 } from '../../journal';
 
-export function MenuBoard({
-  date,
-  applyLabel = 'このメニューを今日に適用',
-  variant = 'inline',
-  onApplied,
-  onManageTemplates,
-}: {
+type MenuBoardBaseProps = {
   date: string;
-  applyLabel?: string;
-  variant?: 'inline' | 'sheet';
   onApplied?: (date: string, firstLinkId: string) => void;
   onManageTemplates?: () => void;
+};
+
+function MenuBoardBody({
+  date,
+  applyLabel,
+  header,
+  footer,
+  onApplied,
+  onManageTemplates,
+}: MenuBoardBaseProps & {
+  applyLabel: string;
+  header?: ReactNode;
+  footer?: ReactNode;
 }) {
   const exercises = useAtomValue(exercisesAtom);
   const templates = useAtomValue(workoutTemplatesAtom);
@@ -36,10 +41,7 @@ export function MenuBoard({
   const stageRecord = useSetAtom(stageRecordAtom);
   const updateJournal = useSetAtom(updateJournalAtom);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [editingNote, setEditingNote] = useState(false);
   const programNote = useMemo(() => readProgramNote(settings), [settings]);
-  const [draftTitle, setDraftTitle] = useState(programNote.title);
-  const [draftBody, setDraftBody] = useState(programNote.body);
 
   const exercisesById = useMemo(
     () => new Map(exercises.map((row) => [row.id, row])),
@@ -57,20 +59,10 @@ export function MenuBoard({
       .sort((a, b) => a.order_index - b.order_index);
   }, [activeTemplate, templateExercises]);
 
-  function openNoteEditor() {
-    setDraftTitle(programNote.title);
-    setDraftBody(programNote.body);
-    setEditingNote(true);
-  }
-
-  function saveNote() {
+  function handleSaveNote(next: { title: string; body: string }) {
     updateJournal((draft) => {
-      writeProgramNote(draft.settings, {
-        title: draftTitle,
-        body: draftBody,
-      });
+      writeProgramNote(draft.settings, next);
     });
-    setEditingNote(false);
   }
 
   function handleApply() {
@@ -88,22 +80,9 @@ export function MenuBoard({
     }
   }
 
-  const content = (
+  return (
     <div className="menu-board space-y-5">
-      {variant === 'inline' && (
-        <div className="flex items-center justify-between gap-2">
-          <h2>メニュー表</h2>
-          {onManageTemplates && (
-            <button
-              type="button"
-              className="cursor-pointer px-1 py-1 text-sm font-medium text-app-action"
-              onClick={onManageTemplates}
-            >
-              編集
-            </button>
-          )}
-        </div>
-      )}
+      {header}
 
       {templates.length === 0 ? (
         <div className="py-1">
@@ -193,162 +172,176 @@ export function MenuBoard({
         </div>
       )}
 
-      <ProgramNoteSection
-        note={programNote}
-        editing={editingNote}
-        draftTitle={draftTitle}
-        draftBody={draftBody}
-        onChangeTitle={setDraftTitle}
-        onChangeBody={setDraftBody}
-        onStartEdit={openNoteEditor}
-        onCancelEdit={() => setEditingNote(false)}
-        onSave={saveNote}
-      />
+      <ProgramNoteCard note={programNote} onSave={handleSaveNote} />
 
-      {variant === 'sheet' && onManageTemplates && (
-        <div className="border-t border-app-ink/[0.08] pt-3 text-right">
-          <button
-            type="button"
-            className="inline-flex cursor-pointer items-center gap-1 text-sm font-medium text-app-action"
-            onClick={onManageTemplates}
-          >
-            <span>テンプレートを編集</span>
-            <ArrowIcon direction="right" className="size-3.5" />
-          </button>
-        </div>
-      )}
+      {footer}
     </div>
   );
+}
 
-  if (variant === 'sheet') {
-    return content;
-  }
-
+/** ホーム画面用の明示的なメニュー表バリアント。 */
+export function HomeMenuBoard({
+  date,
+  onApplied,
+  onManageTemplates,
+}: MenuBoardBaseProps) {
   return (
     <section
       aria-label="メニュー表"
       className="home-menu-board my-6 rounded-2xl bg-app-panel p-5 ring-1 ring-app-ink/[0.06]"
     >
-      {content}
+      <MenuBoardBody
+        date={date}
+        applyLabel="このメニューを今日に適用"
+        onApplied={onApplied}
+        onManageTemplates={onManageTemplates}
+        header={
+          <div className="flex items-center justify-between gap-2">
+            <h2>メニュー表</h2>
+            {onManageTemplates && (
+              <button
+                type="button"
+                className="cursor-pointer px-1 py-1 text-sm font-medium text-app-action"
+                onClick={onManageTemplates}
+              >
+                編集
+              </button>
+            )}
+          </div>
+        }
+      />
     </section>
   );
 }
 
-type ProgramNoteMode = 'editing' | 'filled' | 'empty';
+/** 記録画面ボトムシート用の明示的なメニュー表バリアント。 */
+export function RecordMenuBoardSheet({
+  date,
+  onApplied,
+  onManageTemplates,
+}: MenuBoardBaseProps) {
+  return (
+    <MenuBoardBody
+      date={date}
+      applyLabel="このメニューを追加"
+      onApplied={onApplied}
+      onManageTemplates={onManageTemplates}
+      footer={
+        onManageTemplates ? (
+          <div className="border-t border-app-ink/[0.08] pt-3 text-right">
+            <button
+              type="button"
+              className="inline-flex cursor-pointer items-center gap-1 text-sm font-medium text-app-action"
+              onClick={onManageTemplates}
+            >
+              <span>テンプレートを編集</span>
+              <ArrowIcon direction="right" className="size-3.5" />
+            </button>
+          </div>
+        ) : null
+      }
+    />
+  );
+}
 
-function ProgramNoteSection({
+function ProgramNoteCard({
   note,
-  editing,
-  draftTitle,
-  draftBody,
-  onChangeTitle,
-  onChangeBody,
-  onStartEdit,
-  onCancelEdit,
   onSave,
 }: {
   note: { title: string; body: string };
-  editing: boolean;
-  draftTitle: string;
-  draftBody: string;
-  onChangeTitle: (value: string) => void;
-  onChangeBody: (value: string) => void;
-  onStartEdit: () => void;
-  onCancelEdit: () => void;
-  onSave: () => void;
+  onSave: (next: { title: string; body: string }) => void;
 }) {
+  const [editing, setEditing] = useState(false);
+  const [draftTitle, setDraftTitle] = useState(note.title);
+  const [draftBody, setDraftBody] = useState(note.body);
   const hasContent = Boolean(note.title.trim()) || Boolean(note.body.trim());
-  const mode: ProgramNoteMode = editing
-    ? 'editing'
-    : hasContent
-      ? 'filled'
-      : 'empty';
 
-  const renderByMode: Record<ProgramNoteMode, () => ReactNode> = {
-    editing: () => (
-      <form
-        className="space-y-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          onSave();
-        }}
-      >
-        <label>
-          見出し（任意）
-          <input
-            type="text"
-            value={draftTitle}
-            placeholder="見出しを入力"
-            onChange={(event) => onChangeTitle(event.target.value)}
-          />
-        </label>
-        <label>
-          全体メモ・スケジュール
-          <textarea
-            value={draftBody}
-            placeholder="スケジュールや方針などを自由にメモ"
-            onChange={(event) => onChangeBody(event.target.value)}
-          />
-        </label>
-        <div className="flex items-center justify-end gap-2 pt-1">
-          <Button
-            type="button"
-            rounded
-            large
-            inline
-            clear
-            className="px-4!"
-            onClick={onCancelEdit}
-          >
-            キャンセル
-          </Button>
-          <Button
-            type="submit"
-            rounded
-            large
-            inline
-            className="primary min-w-28 px-6!"
-          >
-            保存する
-          </Button>
-        </div>
-      </form>
-    ),
-    filled: () => (
-      <div className="space-y-1.5">
-        <div className="flex items-baseline justify-between gap-2">
-          <h3 className="m-0 text-sm font-semibold text-app-action">
-            {note.title.trim() || 'スケジュール・方針メモ'}
-          </h3>
-          <button
-            type="button"
-            className="cursor-pointer text-xs font-medium text-app-ink/50 hover:text-app-ink"
-            onClick={onStartEdit}
-          >
-            メモを編集
-          </button>
-        </div>
-        {note.body.trim() && (
-          <p className="m-0 text-xs leading-relaxed whitespace-pre-wrap text-app-ink/75 [overflow-wrap:anywhere]">
-            {note.body}
-          </p>
-        )}
-      </div>
-    ),
-    empty: () => (
-      <button
-        type="button"
-        className="cursor-pointer text-xs font-medium text-app-ink/55 hover:text-app-ink"
-        onClick={onStartEdit}
-      >
-        ＋ スケジュール・方針メモを追加
-      </button>
-    ),
-  };
+  function openEditor() {
+    setDraftTitle(note.title);
+    setDraftBody(note.body);
+    setEditing(true);
+  }
 
   return (
     <div className="border-t border-app-ink/[0.08] pt-4">
-      {renderByMode[mode]()}
+      {editing ? (
+        <form
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSave({ title: draftTitle, body: draftBody });
+            setEditing(false);
+          }}
+        >
+          <label>
+            見出し（任意）
+            <input
+              type="text"
+              value={draftTitle}
+              placeholder="見出しを入力"
+              onChange={(event) => setDraftTitle(event.target.value)}
+            />
+          </label>
+          <label>
+            全体メモ・スケジュール
+            <textarea
+              value={draftBody}
+              placeholder="スケジュールや方針などを自由にメモ"
+              onChange={(event) => setDraftBody(event.target.value)}
+            />
+          </label>
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <Button
+              type="button"
+              rounded
+              large
+              inline
+              clear
+              className="px-4!"
+              onClick={() => setEditing(false)}
+            >
+              キャンセル
+            </Button>
+            <Button
+              type="submit"
+              rounded
+              large
+              inline
+              className="primary min-w-28 px-6!"
+            >
+              保存する
+            </Button>
+          </div>
+        </form>
+      ) : hasContent ? (
+        <div className="space-y-1.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="m-0 text-sm font-semibold text-app-action">
+              {note.title.trim() || 'スケジュール・方針メモ'}
+            </h3>
+            <button
+              type="button"
+              className="cursor-pointer text-xs font-medium text-app-ink/50 hover:text-app-ink"
+              onClick={openEditor}
+            >
+              メモを編集
+            </button>
+          </div>
+          {note.body.trim() && (
+            <p className="m-0 text-xs leading-relaxed whitespace-pre-wrap text-app-ink/75 [overflow-wrap:anywhere]">
+              {note.body}
+            </p>
+          )}
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="cursor-pointer text-xs font-medium text-app-ink/55 hover:text-app-ink"
+          onClick={openEditor}
+        >
+          ＋ スケジュール・方針メモを追加
+        </button>
+      )}
     </div>
   );
 }
