@@ -14,10 +14,12 @@ export function DateCalendar({
   value,
   onChange,
   recordedDates = [],
+  onMonthChange,
 }: {
   value: string;
   onChange: (date: string) => void;
   recordedDates?: string[];
+  onMonthChange?: (month: string) => void;
 }) {
   const [{ month, direction }, setCalendar] = useState({
     month: value.slice(0, 7),
@@ -34,6 +36,7 @@ export function DateCalendar({
       month: next,
       direction: next > month ? 'forward' : 'backward',
     });
+    onMonthChange?.(next);
   }
 
   function changeMonth(offset: number) {

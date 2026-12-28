@@ -160,9 +160,7 @@ export function MenuBoard({
             <div className="-mx-1 flex snap-x snap-mandatory gap-6 overflow-x-auto px-1 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {activeItems.map((item) => {
                 const exercise = exercisesById.get(item.exercise_id);
-                const fallbackTarget = `${Math.max(1, item.target_sets)}セット${
-                  item.target_reps > 0 ? ` × ${item.target_reps}回` : ''
-                }`;
+                const fallbackTarget = `${Math.max(1, item.target_sets)}セット`;
 
                 return (
                   <div

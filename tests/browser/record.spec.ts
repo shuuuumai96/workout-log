@@ -174,24 +174,32 @@ test.describe('タッチ操作', () => {
       await expect(remove).toBeVisible();
       await expect(content).toHaveCSS('translate', '-80px');
 
-      const [dismiss] = await Promise.all([
-        page.waitForEvent('dialog').then(async (dialog) => {
-          await dialog.dismiss();
+      await remove.tap();
+      await expect(page.getByRole('group', { name: '2セット目' })).toHaveCount(
+        0,
+      );
+      const undoButton = page.getByRole('button', {
+        name: '元に戻す',
+        exact: true,
+      });
 
-          return dialog.message();
-        }),
-        remove.tap(),
-      ]);
-
-      expect(dismiss).toBe('このセットを削除しますか？');
+      await expect(undoButton).toBeVisible();
+      await undoButton.tap();
       await expect(
         page.getByRole('group', { name: '2セット目' }),
       ).toBeVisible();
 
-      await Promise.all([
-        page.waitForEvent('dialog').then((dialog) => dialog.accept()),
-        remove.tap(),
-      ]);
+      await details.scrollIntoViewIfNeeded();
+      const restoredBounds = (await details.boundingBox())!;
+
+      await touch.send('Input.synthesizeScrollGesture', {
+        x,
+        y: restoredBounds.y + restoredBounds.height / 2,
+        xDistance: -60,
+        gestureSourceType: 'touch',
+      });
+      await expect(remove).toBeVisible();
+      await remove.tap();
       await expect(page.getByRole('group', { name: '2セット目' })).toHaveCount(
         0,
       );
@@ -1094,7 +1102,7 @@ test('部位別一覧で検索とすべて表示を使える', async ({ page }) 
   const after = await chest.getByRole('button').count();
 
   expect(after).toBeGreaterThan(before);
-  await page.getByLabel('種目検索', { exact: true }).fill('ベンチプレス');
+  await page.getByLabel('種目検索', { exact: true }).fill('べんちぷれす');
   await expect(
     page.getByRole('button', { name: 'ベンチプレス', exact: true }),
   ).toBeVisible();
@@ -1604,6 +1612,11 @@ test('二つのタブで同じセットを編集すると古い入力を下書�
   await page.reload();
   await expect(first).toHaveValue('47.5');
   await other.getByRole('button', { name: '最新の記録と比較' }).click();
+  const conflictRegion = other.getByRole('region', { name: '保存競合の解決' });
+
+  await expect(conflictRegion).toContainText('47.5kg');
+  await expect(conflictRegion).toContainText('50kg');
+  await expect(conflictRegion).not.toContainText('workout_exercise_id');
   await other.getByRole('button', { name: '自分の変更を再適用' }).click();
   await expect(other.locator('.status')).toHaveText('保存済み');
   await page.reload();

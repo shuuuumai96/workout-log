@@ -25,6 +25,7 @@ test('記録日を変更して保存・再読込し、記録のある日への�
 
   await replace(request, data);
   await page.goto('/record?date=2026-11-01');
+  await page.getByLabel('この日の操作').click();
   await page.getByRole('button', { name: '記録日を変更', exact: true }).click();
   await page
     .getByRole('dialog')
@@ -49,6 +50,7 @@ test('記録日を変更して保存・再読込し、記録のある日への�
   });
   await replace(request, stored);
   await page.reload();
+  await page.getByLabel('この日の操作').click();
   await page.getByRole('button', { name: '記録日を変更', exact: true }).click();
   await page
     .getByRole('dialog')

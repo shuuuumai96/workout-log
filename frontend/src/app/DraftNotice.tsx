@@ -1,6 +1,7 @@
 import { Button } from 'konsta/react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useEffect, useMemo, useReducer, useState } from 'react';
+import { ConfirmSheet } from '../components/ConfirmSheet';
 import { isStorageConstraintError, logClassifiedError } from '../lib/logger';
 import {
   clearDraft,
@@ -31,6 +32,7 @@ export function DraftNotice() {
   const dirty = useAtomValue(journalDirtyAtom);
   const resumeDraft = useSetAtom(resumeDraftAtom);
   const [selectedKey, setSelectedKey] = useState('');
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const [version, refreshDrafts] = useReducer((count: number) => count + 1, 0);
 
   useEffect(() => {
@@ -115,16 +117,23 @@ export function DraftNotice() {
           inline
           clear
           className="text-button"
-          onClick={() => {
-            if (confirm('端末に残った下書きを破棄しますか？')) {
-              clearDraft(draft);
-              refreshDrafts();
-            }
-          }}
+          onClick={() => setConfirmingDiscard(true)}
         >
           破棄
         </Button>
       </div>
+      {confirmingDiscard && (
+        <ConfirmSheet
+          title="下書きを破棄"
+          message="端末に残った未保存の下書きを破棄します。"
+          confirmLabel="破棄する"
+          onConfirm={() => {
+            clearDraft(draft);
+            refreshDrafts();
+          }}
+          onClose={() => setConfirmingDiscard(false)}
+        />
+      )}
     </div>
   );
 }

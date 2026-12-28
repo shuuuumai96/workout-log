@@ -2,6 +2,7 @@ import { Block, Button } from 'konsta/react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useMemo, useState } from 'react';
 import type { AppState } from '../../../../shared/schemas';
+import { ConfirmSheet } from '../../components/ConfirmSheet';
 import { ItemMenu } from '../../components/ItemMenu';
 import { PageHeading } from '../../components/PageHeading';
 import {
@@ -27,6 +28,7 @@ export function TemplateLibrary() {
   const templateExercises = useAtomValue(templateExercisesAtom);
   const update = useSetAtom(updateJournalAtom);
   const [editing, setEditing] = useState<TemplateData | 'new' | null>(null);
+  const [deleting, setDeleting] = useState<TemplateData | null>(null);
   const exercisesById = useMemo(
     () => new Map(exercises.map((row) => [row.id, row])),
     [exercises],
@@ -163,17 +165,7 @@ export function TemplateLibrary() {
                     inline
                     clear
                     className="danger-text text-red-600! dark:text-red-300!"
-                    onClick={() => {
-                      if (
-                        confirm(
-                          `テンプレート「${template.name}」を削除しますか？`,
-                        )
-                      ) {
-                        update((draft) => {
-                          deleteTemplate(draft, template.id);
-                        });
-                      }
-                    }}
+                    onClick={() => setDeleting(template)}
                   >
                     削除
                   </Button>
@@ -182,6 +174,21 @@ export function TemplateLibrary() {
             );
           })}
         </Block>
+      )}
+      {deleting && (
+        <ConfirmSheet
+          title="テンプレートを削除"
+          message={`「${deleting.name}」を削除します。`}
+          confirmLabel="削除する"
+          onConfirm={() => {
+            const targetId = deleting.id;
+
+            update((draft) => {
+              deleteTemplate(draft, targetId);
+            });
+          }}
+          onClose={() => setDeleting(null)}
+        />
       )}
     </>
   );

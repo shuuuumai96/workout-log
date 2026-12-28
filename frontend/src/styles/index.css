@@ -256,6 +256,10 @@ summary:active {
     transform-origin: top right;
     animation: menu-enter 200ms var(--motion-ease-out);
   }
+  .undo-toast-surface {
+    animation: rise-enter 220ms var(--motion-ease-out);
+    --enter-y: 0.75rem;
+  }
   button:not(:disabled):not([role='tab']),
   .app-nav a {
     transition:
@@ -375,7 +379,8 @@ summary:active {
   details:not(.item-menu)[open] > :not(summary),
   .item-menu[open] > div,
   .timer-notifications-popover,
-  .quick-adjust-bar {
+  .quick-adjust-bar,
+  .undo-toast-surface {
     animation: fade-enter 160ms ease;
   }
   .disclosure-chevron {
@@ -384,9 +389,17 @@ summary:active {
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .app-nav .k-glass {
+  .app-nav .k-glass,
+  .item-menu-popover,
+  .undo-toast-surface {
     backdrop-filter: none;
+  }
+  .app-nav .k-glass,
+  .item-menu-popover {
     background-color: var(--app-panel);
+  }
+  .undo-toast-surface {
+    background-color: var(--app-ink);
   }
 }
 

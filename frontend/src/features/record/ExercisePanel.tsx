@@ -1,6 +1,8 @@
+import { BottomSheet } from '../../components/BottomSheet';
+import { ConfirmSheet } from '../../components/ConfirmSheet';
 import { ItemMenu } from '../../components/ItemMenu';
 import { Block, Button } from 'konsta/react';
-import { memo, useMemo } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { removeLinkFromSupersets } from '../../../../shared/superset';
 import { SetRow } from './SetRow';
 import { equipmentNames } from '../../lib/labels';
@@ -69,8 +71,35 @@ export const ExercisePanel = memo(function ExercisePanel({
     lastSet
   )?.id;
 
+  const [editingNote, setEditingNote] = useState(false);
+  const [noteDraft, setNoteDraft] = useState('');
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const setOrderKey = sets.map((set) => set.id).join(',');
   const setFlip = useFlipList(setOrderKey);
+
+  function openNoteEditor() {
+    setNoteDraft(link.notes);
+    setEditingNote(true);
+  }
+
+  function saveExerciseNote() {
+    update((draft) => {
+      const target = draft.workout_exercises.find((row) => row.id === link.id);
+
+      if (target) {
+        target.notes = noteDraft;
+      }
+    });
+    setEditingNote(false);
+  }
+
+  function deleteExercise() {
+    update((d) => {
+      d.workout_exercises = d.workout_exercises.filter((x) => x.id !== link.id);
+      d.sets = d.sets.filter((x) => x.workout_exercise_id !== link.id);
+      removeLinkFromSupersets(d.settings, link.session_id, link.id);
+    });
+  }
 
   function moveExercise(offset: number) {
     onBeforeReorder?.();
@@ -125,9 +154,14 @@ export const ExercisePanel = memo(function ExercisePanel({
             {exercise.muscle_group} · {equipmentNames[exercise.equipment]}
           </small>
           {link.notes.trim() && (
-            <p className="exercise-target-note mt-2 mb-0 border-l-2 border-primary/50 pl-2.5 text-xs leading-relaxed whitespace-pre-wrap text-app-ink/70 [overflow-wrap:anywhere]">
+            <button
+              type="button"
+              className="exercise-target-note mt-2 mb-0 block w-full cursor-pointer border-l-2 border-primary/50 pl-2.5 text-left text-xs leading-relaxed whitespace-pre-wrap text-app-ink/70 [overflow-wrap:anywhere] active:opacity-70"
+              onClick={openNoteEditor}
+            >
               {link.notes}
-            </p>
+              <span className="sr-only">（種目メモを編集）</span>
+            </button>
           )}
           {bestSetIds.size > 0 && (
             <span className="exercise-best mt-1 inline-block text-xs font-semibold text-emerald-700 dark:text-emerald-300">
@@ -157,6 +191,9 @@ export const ExercisePanel = memo(function ExercisePanel({
           )}
         </div>
         <ItemMenu label={`${panelTitle}の操作`}>
+          <Button rounded large inline clear onClick={openNoteEditor}>
+            種目メモを編集
+          </Button>
           {onToggleSuperset && (supersetPartnerName || canPairNext) && (
             <Button rounded large inline clear onClick={onToggleSuperset}>
               {supersetPartnerName
@@ -190,21 +227,9 @@ export const ExercisePanel = memo(function ExercisePanel({
             inline
             clear
             className="danger-text text-red-600! dark:text-red-300!"
-            onClick={() => {
-              if (confirm('この日の種目とセットを削除しますか？')) {
-                update((d) => {
-                  d.workout_exercises = d.workout_exercises.filter(
-                    (x) => x.id !== link.id,
-                  );
-                  d.sets = d.sets.filter(
-                    (x) => x.workout_exercise_id !== link.id,
-                  );
-                  removeLinkFromSupersets(d.settings, link.session_id, link.id);
-                });
-              }
-            }}
+            onClick={() => setConfirmingDelete(true)}
           >
-            この日の記録から削除
+            種目を削除
           </Button>
         </ItemMenu>
       </div>
@@ -280,6 +305,61 @@ export const ExercisePanel = memo(function ExercisePanel({
       >
         <span aria-hidden="true">＋</span>セット追加
       </Button>
+      {editingNote && (
+        <BottomSheet
+          title={`${panelTitle}のメモ`}
+          onClose={() => setEditingNote(false)}
+        >
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              saveExerciseNote();
+            }}
+          >
+            <label>
+              種目メモ・目標
+              <textarea
+                aria-label="種目メモ"
+                placeholder="目標セットやフォームの意識ポイント"
+                value={noteDraft}
+                onChange={(event) => setNoteDraft(event.target.value)}
+              />
+            </label>
+            <div className="flex items-center justify-end gap-2">
+              <Button
+                type="button"
+                rounded
+                large
+                inline
+                clear
+                className="px-4!"
+                onClick={() => setEditingNote(false)}
+              >
+                キャンセル
+              </Button>
+              <Button
+                type="submit"
+                rounded
+                large
+                inline
+                className="primary min-w-28 px-6!"
+              >
+                保存
+              </Button>
+            </div>
+          </form>
+        </BottomSheet>
+      )}
+      {confirmingDelete && (
+        <ConfirmSheet
+          title={`${panelTitle}を削除`}
+          message="この日の記録からこの種目とセットを削除します。"
+          confirmLabel="削除する"
+          onConfirm={deleteExercise}
+          onClose={() => setConfirmingDelete(false)}
+        />
+      )}
     </Block>
   );
 });

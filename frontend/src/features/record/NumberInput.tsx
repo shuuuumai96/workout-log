@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Ref } from 'react';
 
 const DISPLAY_PRECISION = 1000;
 
@@ -10,6 +10,9 @@ export function NumberInput({
   integer = false,
   max,
   displayPrecision = DISPLAY_PRECISION,
+  enterKeyHint,
+  onEnter,
+  inputRef,
 }: {
   value: number | null;
   label: string;
@@ -17,6 +20,9 @@ export function NumberInput({
   integer?: boolean;
   max: number;
   displayPrecision?: number;
+  enterKeyHint?: 'next' | 'done';
+  onEnter?: () => void;
+  inputRef?: Ref<HTMLInputElement>;
 }) {
   const display =
     value === null
@@ -35,9 +41,11 @@ export function NumberInput({
   return (
     <div className="number-cell relative min-w-0">
       <input
+        ref={inputRef}
         className="h-12! rounded-xl! border-0! bg-app-ink/[0.045]! px-1.5! text-center! text-[26px]! leading-none! font-semibold! tracking-tight! tabular-nums placeholder:text-app-ink/30 focus:bg-app-panel! focus:ring-2! focus:ring-primary/50! dark:bg-white/[0.06]!"
         type="text"
         inputMode={integer ? 'numeric' : 'decimal'}
+        enterKeyHint={enterKeyHint}
         aria-label={label}
         aria-invalid={invalid}
         value={text}
@@ -51,6 +59,12 @@ export function NumberInput({
           focused.current = false;
           setText(display);
           setInvalid(false);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && onEnter) {
+            e.preventDefault();
+            onEnter();
+          }
         }}
         onChange={(e) => {
           const next = e.target.value;

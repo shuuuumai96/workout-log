@@ -14,13 +14,22 @@ import { useLocation } from 'react-router-dom';
 import { DEFAULT_REST_SECONDS } from '../../../../shared/domain';
 import { writeExerciseRestSeconds } from '../../../../shared/exerciseRest';
 import { missingSetInput } from '../../../../shared/exerciseRules';
+import type { ExerciseRecord, SetData } from '../../../../shared/schemas';
 import {
   clearSessionSupersets,
   readSupersetPairs,
 } from '../../../../shared/superset';
 import { BottomSheet } from '../../components/BottomSheet';
+import { ConfirmSheet } from '../../components/ConfirmSheet';
 import { ArrowIcon } from '../../components/Icons';
 import { RetryAlert } from '../../components/RetryAlert';
+import { UndoToast } from '../../components/UndoToast';
+import {
+  readTimeUnit,
+  readWeightUnit,
+  writeTimeUnit,
+  writeWeightUnit,
+} from '../../lib/inputPreferences';
 import {
   applyTemplateToDate,
   dayContextsAtom,
@@ -139,15 +148,30 @@ export default function Record({
   const [summary, setSummary] = useState(false);
   const [moving, setMoving] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
+  const [deletingWorkout, setDeletingWorkout] = useState(false);
+  const [deletedSet, setDeletedSet] = useState<{
+    set: SetData;
+    exerciseName: string;
+  } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [templateFeedback, setTemplateFeedback] = useState('');
   const [autoStartTrigger, setAutoStartTrigger] = useState<{
     id: number;
     seconds: number;
   } | null>(null);
-  const [unit, setUnit] = useState<WeightUnit>('kg');
-  const [timeUnit, setTimeUnit] = useState<TimeUnit>('minutes');
+  const [unit, setUnitState] = useState<WeightUnit>(readWeightUnit);
+  const [timeUnit, setTimeUnitState] = useState<TimeUnit>(readTimeUnit);
   const [activeLinkId, setActiveLinkId] = useState<string | null>(null);
+
+  const setUnit = useCallback((next: WeightUnit) => {
+    setUnitState(next);
+    writeWeightUnit(next);
+  }, []);
+
+  const setTimeUnit = useCallback((next: TimeUnit) => {
+    setTimeUnitState(next);
+    writeTimeUnit(next);
+  }, []);
 
   const autoStartIdRef = useRef(0);
   const entriesRef = useRef<readonly RecordExercise[]>([]);
@@ -178,7 +202,53 @@ export default function Record({
     [date, changeSet],
   );
 
-  const editing = useSetEditor(update, updateSet, unit, timeUnit);
+  const handleDeleteSet = useCallback(
+    (set: SetData, exercise: ExerciseRecord) => {
+      const snapshot = { ...set };
+
+      update((draft) => {
+        draft.sets = draft.sets.filter((row) => row.id !== snapshot.id);
+      });
+      setDeletedSet({ set: snapshot, exerciseName: exercise.name });
+    },
+    [update],
+  );
+
+  const handleUndoDeleteSet = useCallback(() => {
+    if (!deletedSet) {
+      return;
+    }
+
+    const restored = deletedSet.set;
+
+    update((draft) => {
+      if (draft.sets.some((row) => row.id === restored.id)) {
+        return;
+      }
+
+      const siblings = draft.sets
+        .filter(
+          (row) => row.workout_exercise_id === restored.workout_exercise_id,
+        )
+        .sort((a, b) => a.set_index - b.set_index);
+      const insertAt = Math.min(restored.set_index, siblings.length);
+
+      siblings.splice(insertAt, 0, restored);
+      siblings.forEach((row, idx) => {
+        row.set_index = idx;
+      });
+      draft.sets.push(restored);
+    });
+    setDeletedSet(null);
+  }, [deletedSet, update]);
+
+  const editing = useSetEditor(
+    update,
+    updateSet,
+    unit,
+    timeUnit,
+    handleDeleteSet,
+  );
   const { setActiveSetId } = editing.editor;
   const { hash, pathname } = useLocation();
   const activateLink = useCallback((linkId: string) => {
@@ -333,6 +403,7 @@ export default function Record({
         : null,
     );
     setActiveSetId(null);
+    setDeletedSet(null);
   }, [date, hash, setActiveSetId]);
 
   return (
@@ -355,6 +426,17 @@ export default function Record({
         setUnit={setUnit}
         setTimeUnit={setTimeUnit}
         onOpenMenuBoard={renderMenuBoard ? () => setMenuOpen(true) : undefined}
+        hasWorkout={Boolean(workout)}
+        onMoveWorkout={workout ? () => setMoving(true) : undefined}
+        onSaveTemplate={
+          workout
+            ? () => {
+                setTemplateFeedback('');
+                setSavingTemplate(true);
+              }
+            : undefined
+        }
+        onDeleteWorkout={workout ? () => setDeletingWorkout(true) : undefined}
         timerContext={timerContext}
         renderTimer={renderTimer}
       />
@@ -507,16 +589,17 @@ export default function Record({
               {workout && (
                 <RecordDayFooter
                   workout={workout}
-                  hasExercises={hasExercises}
-                  onMoveWorkout={() => setMoving(true)}
-                  onSaveTemplate={() => {
-                    setTemplateFeedback('');
-                    setSavingTemplate(true);
-                  }}
                   onChangeNotes={(notes) =>
                     changeWorkoutNotes(date, workout.id, notes)
                   }
-                  onDeleteWorkout={() => {
+                />
+              )}
+              {deletingWorkout && workout && (
+                <ConfirmSheet
+                  title="この日の記録を削除"
+                  message={`${dateLabel(date)}の種目・セット・メモをすべて削除します。`}
+                  confirmLabel="削除する"
+                  onConfirm={() => {
                     update((draft) => {
                       const ids = new Set(entries.map(({ link }) => link.id));
 
@@ -532,6 +615,15 @@ export default function Record({
                       clearSessionSupersets(draft.settings, workout.id);
                     });
                   }}
+                  onClose={() => setDeletingWorkout(false)}
+                />
+              )}
+              {deletedSet && (
+                <UndoToast
+                  key={deletedSet.set.id}
+                  message={`${deletedSet.exerciseName}のセットを削除しました`}
+                  onUndo={handleUndoDeleteSet}
+                  onDismiss={() => setDeletedSet(null)}
                 />
               )}
             </>

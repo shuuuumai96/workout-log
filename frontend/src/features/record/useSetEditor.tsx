@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type Ref } from 'react';
 import type { ExerciseRecord, SetData } from '../../../../shared/schemas';
 import { SET_FIELDS, type SetField } from '../../../../shared/setFields';
 import {
@@ -26,11 +26,18 @@ type ScaledField = keyof typeof STORAGE_SCALES;
 const isScaledField = (field: SetField): field is ScaledField =>
   Object.hasOwn(STORAGE_SCALES, field);
 
+export type NumericOptions = {
+  enterKeyHint?: 'next' | 'done';
+  onEnter?: () => void;
+  inputRef?: Ref<HTMLInputElement>;
+};
+
 export function useSetEditor(
   update: UpdateJournal,
   updateSet: UpdateSet,
   unit: WeightUnit,
   timeUnit: TimeUnit,
+  onDeleteSet?: (set: SetData, exercise: ExerciseRecord) => void,
 ) {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [swipedSetId, setSwipedSetId] = useState<string | null>(null);
@@ -43,6 +50,7 @@ export function useSetEditor(
       field: SetField,
       label: string,
       exercise: ExerciseRecord,
+      options?: NumericOptions,
     ) {
       const limits = SET_FIELDS[field];
       const duration =
@@ -65,6 +73,9 @@ export function useSetEditor(
           integer={duration?.integer ?? limits.integer}
           max={limits.maximum * toDisplay}
           displayPrecision={duration?.displayPrecision}
+          enterKeyHint={options?.enterKeyHint}
+          onEnter={options?.onEnter}
+          inputRef={options?.inputRef}
           onChange={(value) =>
             updateSet(
               set,
@@ -84,6 +95,18 @@ export function useSetEditor(
       });
     }
 
+    function deleteSet(set: SetData, exercise: ExerciseRecord) {
+      if (onDeleteSet) {
+        onDeleteSet(set, exercise);
+
+        return;
+      }
+
+      update((draft) => {
+        draft.sets = draft.sets.filter((row) => row.id !== set.id);
+      });
+    }
+
     return {
       setExpanded,
       setSwipedSetId,
@@ -92,11 +115,12 @@ export function useSetEditor(
       updateSet,
       numeric,
       copySet,
+      deleteSet,
       factor,
       unit,
       timeUnit,
     };
-  }, [update, updateSet, unit, timeUnit]);
+  }, [update, updateSet, unit, timeUnit, onDeleteSet]);
 
   return { expanded, swipedSetId, activeSetId, editor };
 }

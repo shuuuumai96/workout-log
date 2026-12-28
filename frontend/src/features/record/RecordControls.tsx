@@ -2,6 +2,7 @@ import { Button, Segmented, SegmentedButton } from 'konsta/react';
 import { memo, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { localDate } from '../../../../shared/domain';
 import { ChevronIcon } from '../../components/Icons';
+import { ItemMenu } from '../../components/ItemMenu';
 import { dateLabel, shiftDate } from '../../lib/dates';
 import type { TimeUnit, WeightUnit } from './setPresentation';
 
@@ -29,6 +30,10 @@ export const RecordControls = memo(function RecordControls({
   setUnit,
   setTimeUnit,
   onOpenMenuBoard,
+  hasWorkout = false,
+  onMoveWorkout,
+  onSaveTemplate,
+  onDeleteWorkout,
   timerContext,
   renderTimer,
 }: {
@@ -46,6 +51,10 @@ export const RecordControls = memo(function RecordControls({
   setUnit: (value: WeightUnit) => void;
   setTimeUnit: (value: TimeUnit) => void;
   onOpenMenuBoard?: () => void;
+  hasWorkout?: boolean;
+  onMoveWorkout?: () => void;
+  onSaveTemplate?: () => void;
+  onDeleteWorkout?: () => void;
   timerContext?: Omit<RecordTimerProps, 'shown'>;
   renderTimer?: (props: RecordTimerProps) => ReactNode;
 }) {
@@ -86,7 +95,7 @@ export const RecordControls = memo(function RecordControls({
       role="region"
       aria-label="記録の操作"
     >
-      <div className="record-toolbar flex min-h-12 items-center justify-between gap-2">
+      <div className="record-toolbar flex min-h-12 items-center justify-between gap-1">
         <h1 className="visually-hidden sr-only">日別の記録</h1>
         <div className="record-date flex min-w-0 items-center">
           <Button
@@ -94,13 +103,13 @@ export const RecordControls = memo(function RecordControls({
             large
             inline
             clear
-            className="icon-button size-11! shrink-0 p-0!"
+            className="icon-button size-9! shrink-0 p-0!"
             aria-label="前日"
             onClick={() => onDateChange(shiftDate(date, -1))}
           >
             <ChevronIcon direction="left" className="size-4.5" />
           </Button>
-          <label className="date-control relative m-0 flex h-11 items-center text-base font-semibold text-app-ink [&>input]:absolute [&>input]:inset-0 [&>input]:m-0 [&>input]:h-full [&>input]:opacity-0">
+          <label className="date-control relative m-0 flex h-11 items-center text-base font-semibold whitespace-nowrap text-app-ink [&>input]:absolute [&>input]:inset-0 [&>input]:m-0 [&>input]:h-full [&>input]:opacity-0">
             <span>{dateLabel(date)}</span>
             <input
               type="date"
@@ -118,7 +127,7 @@ export const RecordControls = memo(function RecordControls({
             large
             inline
             clear
-            className="icon-button size-11! shrink-0 p-0!"
+            className="icon-button size-9! shrink-0 p-0!"
             aria-label="翌日"
             onClick={() => onDateChange(shiftDate(date, 1))}
           >
@@ -129,7 +138,7 @@ export const RecordControls = memo(function RecordControls({
             large
             inline
             clear
-            className={`text-button ${isToday ? 'text-app-ink/40!' : 'font-semibold!'}`}
+            className={`text-button px-2! ${isToday ? 'text-app-ink/40!' : 'font-semibold!'}`}
             colors={isToday ? undefined : { textIos: 'text-app-action' }}
             onClick={() => onDateChange(localDate())}
           >
@@ -137,16 +146,44 @@ export const RecordControls = memo(function RecordControls({
           </Button>
         </div>
 
-        <Button
-          rounded
-          large
-          inline
-          className="primary record-add size-11! shrink-0 p-0! text-xl!"
-          aria-label="種目を追加"
-          onClick={onPickExercise}
-        >
-          <span aria-hidden="true">＋</span>
-        </Button>
+        <div className="flex shrink-0 items-center gap-0.5">
+          {hasWorkout && (
+            <ItemMenu label="この日の操作">
+              {onMoveWorkout && (
+                <Button rounded large inline clear onClick={onMoveWorkout}>
+                  記録日を変更
+                </Button>
+              )}
+              {hasExercises && onSaveTemplate && (
+                <Button rounded large inline clear onClick={onSaveTemplate}>
+                  テンプレートとして保存
+                </Button>
+              )}
+              {onDeleteWorkout && (
+                <Button
+                  rounded
+                  large
+                  inline
+                  clear
+                  className="danger-text text-red-600! dark:text-red-300!"
+                  onClick={onDeleteWorkout}
+                >
+                  この日の記録を削除
+                </Button>
+              )}
+            </ItemMenu>
+          )}
+          <Button
+            rounded
+            large
+            inline
+            className="primary record-add size-10! shrink-0 p-0! text-xl!"
+            aria-label="種目を追加"
+            onClick={onPickExercise}
+          >
+            <span aria-hidden="true">＋</span>
+          </Button>
+        </div>
       </div>
       <div className="record-summary flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 py-1 text-xs text-app-ink/60">
         <div className="flex min-w-0 items-center gap-1.5">

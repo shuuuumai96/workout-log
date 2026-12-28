@@ -32,11 +32,16 @@ export const SET_TYPE_LABELS = {
 
 const LOCALE_JA = 'ja-JP';
 const NORMALIZATION_FORM = 'NFKC';
+const HIRAGANA_PATTERN = /[\u3041-\u3096]/g;
+const KATAKANA_CODE_OFFSET = 0x60;
 
-/** 検索文字列をNFKC正規化・小文字化・前後空白除去で統一する。 */
+/** 検索文字列をNFKC正規化・ひらがな→カタカナ統一・小文字化・前後空白除去する。 */
 export function normalizeSearchText(value: string) {
   return value
     .trim()
     .normalize(NORMALIZATION_FORM)
+    .replace(HIRAGANA_PATTERN, (char) =>
+      String.fromCharCode(char.charCodeAt(0) + KATAKANA_CODE_OFFSET),
+    )
     .toLocaleLowerCase(LOCALE_JA);
 }

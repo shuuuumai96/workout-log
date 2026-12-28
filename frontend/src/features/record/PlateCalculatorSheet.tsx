@@ -14,6 +14,7 @@ import {
   STORAGE_SCALES,
 } from '../../../../shared/storagePrecision';
 import { BottomSheet } from '../../components/BottomSheet';
+import { readBarWeight, writeBarWeight } from '../../lib/inputPreferences';
 import { WEIGHT_UNITS, type WeightUnit } from './setPresentation';
 
 const DISPLAY_SCALE = 100;
@@ -81,8 +82,10 @@ export function PlateCalculatorSheet({
     weightKg === null
       ? preset.defaultBar
       : Math.round(weightKg * factor * DISPLAY_SCALE) / DISPLAY_SCALE;
-  const [barWeight, setBarWeight] = useState(preset.defaultBar);
-  const [targetWeight, setTargetWeight] = useState(initialDisplayWeight);
+  const [barWeight, setBarWeight] = useState(() => readBarWeight(unit));
+  const [targetWeight, setTargetWeight] = useState(
+    weightKg === null ? readBarWeight(unit) : initialDisplayWeight,
+  );
   const breakdown = useMemo(
     () => calculatePlates(targetWeight, barWeight, preset.plates),
     [targetWeight, barWeight, preset.plates],
@@ -200,6 +203,7 @@ export function PlateCalculatorSheet({
                   const diff = option - barWeight;
 
                   setBarWeight(option);
+                  writeBarWeight(unit, option);
                   setTargetWeight((current) =>
                     Math.max(option, current + diff),
                   );

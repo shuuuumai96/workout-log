@@ -1,6 +1,6 @@
 import { Button } from 'konsta/react';
 import { useAtomValue, useSetAtom } from 'jotai';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppState } from '../../../../shared/schemas';
 import {
   ensureRecordDayAtom,
@@ -36,28 +36,46 @@ export function MoveWorkoutSheet({
   const [serverRecordedDates, setServerRecordedDates] = useState<string[]>(() =>
     data.workouts.map((row) => row.local_date),
   );
+  const loadedMonthsRef = useRef(new Set<string>());
+  const mountedRef = useRef(true);
 
   useEffect(() => {
-    let cancelled = false;
+    mountedRef.current = true;
 
-    void fetchWorkoutCalendar(workout.local_date.slice(0, 7))
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const loadCalendarMonth = useCallback((targetMonth: string) => {
+    if (loadedMonthsRef.current.has(targetMonth)) {
+      return;
+    }
+
+    loadedMonthsRef.current.add(targetMonth);
+    void fetchWorkoutCalendar(targetMonth)
       .then((calendar) => {
-        if (!cancelled) {
-          setServerRecordedDates(calendar.recordedDates);
+        if (!mountedRef.current) {
+          return;
         }
+
+        setServerRecordedDates((current) => [
+          ...new Set([...current, ...calendar.recordedDates]),
+        ]);
       })
       .catch((error) => {
+        loadedMonthsRef.current.delete(targetMonth);
         logClassifiedError(
           '移動先カレンダーの記録日取得に失敗しました',
           error,
           isExpectedRequestError,
         );
       });
+  }, []);
 
-    return () => {
-      cancelled = true;
-    };
-  }, [workout.local_date]);
+  useEffect(() => {
+    loadCalendarMonth(workout.local_date.slice(0, 7));
+  }, [workout.local_date, loadCalendarMonth]);
 
   useEffect(() => {
     if (date !== workout.local_date && !loadedDays.has(date)) {
@@ -94,6 +112,7 @@ export function MoveWorkoutSheet({
         <DateCalendar
           value={date}
           recordedDates={serverRecordedDates}
+          onMonthChange={loadCalendarMonth}
           onChange={(value) => {
             setDate(value);
             setError('');

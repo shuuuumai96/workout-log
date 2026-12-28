@@ -60,6 +60,7 @@ export const SetRow = memo(function SetRow({
   const { setExpanded, copySet, factor, update } = editor;
   const [plateCalcOpen, setPlateCalcOpen] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
+  const secondInputRef = useRef<HTMLInputElement>(null);
   const deletingRef = useRef(false);
   const cardio = exercise.tracking_type === 'cardio';
   const barbell = exercise.equipment === 'barbell';
@@ -75,8 +76,11 @@ export const SetRow = memo(function SetRow({
   );
   const patch = (values: Partial<SetData>) =>
     editor.updateSet(set, values, exercise);
-  const numeric = (field: SetField, label: string) =>
-    editor.numeric(set, field, label, exercise);
+  const numeric = (
+    field: SetField,
+    label: string,
+    options?: Parameters<SetEditor['numeric']>[4],
+  ) => editor.numeric(set, field, label, exercise, options);
 
   function stepWeight(direction: -1 | 1) {
     const currentKg = set[weightField] ?? 0;
@@ -104,16 +108,18 @@ export const SetRow = memo(function SetRow({
   }
 
   function deleteSet() {
-    if (deletingRef.current || !confirm('このセットを削除しますか？')) {
+    if (deletingRef.current) {
       return;
     }
 
     deletingRef.current = true;
     editor.setSwipedSetId(null);
+    if (expanded) {
+      setExpanded(null);
+    }
+
     const commitDelete = () => {
-      update((d) => {
-        d.sets = d.sets.filter((x) => x.id !== set.id);
-      });
+      editor.deleteSet(set, exercise);
     };
     const row = rowRef.current;
 
@@ -229,7 +235,25 @@ export const SetRow = memo(function SetRow({
             >
               {previousLabel(previous, exercise, factor, editor.timeUnit)}
             </Button>
-            {columns.map(({ field, label }) => numeric(field, label))}
+            {columns.map(({ field, label }, columnIndex) =>
+              numeric(
+                field,
+                label,
+                columnIndex === 0 && columns.length > 1
+                  ? {
+                      enterKeyHint: 'next',
+                      onEnter: () => secondInputRef.current?.focus(),
+                    }
+                  : {
+                      enterKeyHint: 'done',
+                      inputRef:
+                        columnIndex === columns.length - 1
+                          ? secondInputRef
+                          : undefined,
+                      onEnter: () => secondInputRef.current?.blur(),
+                    },
+              ),
+            )}
 
             <Button
               rounded

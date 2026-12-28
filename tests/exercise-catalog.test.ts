@@ -6,7 +6,7 @@ import {
   exerciseChoices,
   materializeExercise,
 } from '../frontend/src/features/exercises/exerciseCatalog';
-import { muscleGroups } from '../frontend/src/lib/labels';
+import { muscleGroups, normalizeSearchText } from '../frontend/src/lib/labels';
 
 test('空の記録でも全部位の標準種目を表示し、記録データは変更しない', () => {
   const data = emptyState();
@@ -117,4 +117,13 @@ test('有酸素・アシスト種目の記録方式を正しく登録する', ()
   assert.equal(assisted.tracking_type, 'strength');
   assert.equal(assisted.uses_assistance, true);
   assert.equal(data.exercises.length, 2);
+});
+
+test('検索正規化でひらがな・半角カタカナ・大文字小文字の揺らぎを吸収する', () => {
+  assert.equal(
+    normalizeSearchText('べんちぷれす'),
+    normalizeSearchText('ベンチプレス'),
+  );
+  assert.equal(normalizeSearchText('ﾍﾞﾝﾁ'), normalizeSearchText('べんち'));
+  assert.equal(normalizeSearchText(' ＲＤＬ '), normalizeSearchText('rdl'));
 });

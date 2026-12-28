@@ -130,11 +130,21 @@ test('クイック調整バーとプレート計算が320px/390pxで崩れず永
 
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('20kg × 1');
+  await dialog.getByRole('button', { name: '15 kg', exact: true }).click();
+  await dialog.getByRole('button', { name: '20 kg', exact: true }).click();
   await dialog.getByRole('button', { name: '+2.5' }).click();
   await dialog
     .getByRole('button', { name: /この重量を入力（67\.5 kg）/ })
     .click();
   await expect(benchPanel.getByLabel('重量 kg')).toHaveValue('67.5');
+
+  // 重量入力欄でEnterを押すと回数入力欄へフォーカスが移る
+  const weightInput = benchPanel.getByLabel('重量 kg');
+  const repsInput = benchPanel.getByLabel('回数');
+
+  await weightInput.focus();
+  await weightInput.press('Enter');
+  await expect(repsInput).toBeFocused();
 
   await expect(page.getByRole('status').first()).toContainText('保存済み');
   await page.reload();
@@ -172,6 +182,21 @@ test('種目別の休憩時間記憶・自動開始・スーパーセット・�
     .click();
 
   await benchPanel.getByLabel('ベンチプレスの操作').click();
+  const deleteExerciseButton = page.getByRole('button', {
+    name: '種目を削除',
+    exact: true,
+  });
+
+  await expect(deleteExerciseButton).toBeVisible();
+  await expect(deleteExerciseButton).toHaveCSS('white-space', 'nowrap');
+  await page.getByRole('button', { name: '種目メモを編集' }).click();
+  const noteDialog = page.getByRole('dialog', { name: 'ベンチプレスのメモ' });
+
+  await noteDialog.getByLabel('種目メモ').fill('ボトムで1秒静止');
+  await noteDialog.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(benchPanel).toContainText('ボトムで1秒静止');
+
+  await benchPanel.getByLabel('ベンチプレスの操作').click();
   await page.getByRole('button', { name: '次の種目とスーパーセット' }).click();
   await expect(
     page.getByRole('group', {
@@ -179,6 +204,7 @@ test('種目別の休憩時間記憶・自動開始・スーパーセット・�
     }),
   ).toBeVisible();
 
+  await page.getByLabel('この日の操作').click();
   await page.getByRole('button', { name: 'テンプレートとして保存' }).click();
   const saveDialog = page.getByRole('dialog', {
     name: 'テンプレートとして保存',
