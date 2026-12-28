@@ -39,6 +39,10 @@ function fetchVersioned<T>(path: string, cachedRevision?: number) {
   return etag ? apiIfModified<T>(path, etag) : apiGet<T>(path);
 }
 
+export function clearPendingBootstrapPreload() {
+  pendingPreload = undefined;
+}
+
 export function preloadBootstrap(cached?: BootstrapData) {
   const etag = toEtag(cached);
   const promise = apiIfModified<BootstrapData>(API_PATHS.bootstrap, etag);

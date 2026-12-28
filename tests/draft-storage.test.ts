@@ -14,12 +14,7 @@ import {
 } from '../frontend/src/journal/bootstrapCache';
 import { fixture } from './helpers/fixture';
 import { journalChanges } from '../shared/journalChanges';
-import {
-  replaceRow,
-  replaceSet,
-  withRowEdit,
-  withSetEdit,
-} from '../frontend/src/journal/setEdits';
+import { replaceRow, withRowEdit } from '../frontend/src/journal/setEdits';
 
 test('同じセットの連続編集では保存済みの値を照合に使い、新規行や別の編集を保持する', () => {
   const base = fixture();
@@ -30,20 +25,24 @@ test('同じセットの連続編集では保存済みの値を照合に使い�
     sets: [saved, added],
     workouts: [{ ...base.workouts[0], notes: '編集済み' }],
   };
-  const first = withSetEdit(journalChanges(base, draft), saved, {
+  const first = withRowEdit(journalChanges(base, draft), 'sets', saved, {
     ...saved,
     reps: 11,
   });
   const latest = { ...saved, reps: 12 };
-  const second = withSetEdit(first, saved, latest);
+  const second = withRowEdit(first, 'sets', saved, latest);
   const editedNew = { ...added, reps: 13 };
-  const combined = withSetEdit(second, undefined, editedNew);
-  const current = replaceSet(replaceSet(draft, latest)!, editedNew)!;
+  const combined = withRowEdit(second, 'sets', undefined, editedNew);
+  const current = replaceRow(
+    replaceRow(draft, 'sets', latest)!,
+    'sets',
+    editedNew,
+  )!;
 
   assert.deepEqual(combined, journalChanges(base, current));
   assert.deepEqual(
-    withSetEdit(combined, saved, saved),
-    journalChanges(base, replaceSet(current, saved)!),
+    withRowEdit(combined, 'sets', saved, saved),
+    journalChanges(base, replaceRow(current, 'sets', saved)!),
   );
   assert.equal(current.workouts, draft.workouts);
   assert.equal(draft.sets[0], saved);

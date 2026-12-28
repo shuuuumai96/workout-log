@@ -2,7 +2,12 @@ import {
   evictBootstrapCache,
   localStorageBootstrapCache,
 } from './bootstrapCache';
-import { preloadBootstrap } from './journalPersistence';
+import { draftWriteQueue } from './journalCoreAtoms';
+import {
+  clearPendingBootstrapPreload,
+  preloadBootstrap,
+} from './journalPersistence';
+import { clearInflightDayRequests } from './recordDayAtoms';
 import { clearViewCaches, preloadInitialRoute } from './viewCache';
 
 export { JournalLifecycle } from './JournalLifecycle';
@@ -59,7 +64,6 @@ export {
 } from './recordPreviewAtoms';
 
 export {
-  addToDate,
   applyTemplateToDate,
   clonedSet,
   copyableSetValues,
@@ -68,7 +72,6 @@ export {
   saveSessionAsTemplate,
   saveTemplate,
   selectExerciseOnDate,
-  type TemplateExerciseDraft,
 } from './recordState';
 
 export {
@@ -81,17 +84,13 @@ export { changeThemeAtom, themeAtom, themes, type Theme } from './themeAtoms';
 
 export type { UpdateJournal, UpdateSet } from './types';
 
-export { useCachedResource } from './useCachedResource';
+export { useStoredDrafts, useViewResource } from './useCachedResource';
 
 export {
-  getCachedAnalyticsExerciseDetail,
-  getCachedAnalyticsOverview,
-  getCachedHistoryPage,
-  getCachedHomeOverview,
-  loadAnalyticsExerciseDetailCached,
-  loadAnalyticsOverviewCached,
-  loadHistoryPageCached,
-  loadHomeOverviewCached,
+  analyticsExerciseDetailResource,
+  analyticsOverviewResource,
+  historyPageResource,
+  homeOverviewResource,
   scheduleIdleTask,
 } from './viewCache';
 
@@ -104,8 +103,11 @@ export function preloadInitialJournal(
   preloadInitialRoute(pathname, search, today);
 }
 
-/** 接続モード切替時に全キャッシュを消去し、別データソースとの混在を防ぐ。 */
+/** 接続モード切替時に全キャッシュ・遅延下書きキュー・進行中取得レジストリを消去し、別データソースとの混在を防ぐ。 */
 export function resetJournalCaches() {
+  draftWriteQueue.cancel();
+  clearPendingBootstrapPreload();
+  clearInflightDayRequests();
   evictBootstrapCache();
   clearViewCaches();
 }

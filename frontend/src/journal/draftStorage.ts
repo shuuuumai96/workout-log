@@ -1,13 +1,20 @@
-import type { AppState, MutationInspectPayload } from '../../../shared/schemas';
+import type { AppState } from '../../../shared/schemas';
 import {
   applyJournalChanges,
   type JournalPatch,
 } from '../../../shared/journalChanges';
-import { isStorageConstraintError, logRecoverable } from '../lib/logger';
+import { RECORD_KEYS } from '../../../shared/state';
+import { DRAFT_STORAGE_PREFIX } from '../lib/earlyFetch';
+import {
+  isStorageConstraintError,
+  logClassifiedError,
+  logRecoverable,
+} from '../lib/logger';
 import { evictBootstrapCache } from './bootstrapCache';
 
-export const DRAFT_PREFIX = 'workout-log-draft:';
+export const DRAFT_PREFIX = DRAFT_STORAGE_PREFIX;
 const DRAFT_VERSION = 3;
+const DEFAULT_DEBOUNCE_MS = 250;
 
 export type StoredDraft = { key: string; text: string };
 
@@ -17,6 +24,51 @@ export type ParsedDraft = {
   sent?: JournalPatch;
   sentMutationId?: string;
 };
+
+export type PendingDraftInput = {
+  changes: JournalPatch;
+  mutationId: string;
+  sent?: { changes: JournalPatch; mutationId: string };
+};
+
+export type DraftStore = {
+  scheduleEdit: (
+    task: PendingDraftInput,
+    existingDraft?: StoredDraft,
+  ) => StoredDraft;
+  writeImmediately: (
+    task: PendingDraftInput,
+    existingDraft?: StoredDraft,
+    restored?: StoredDraft,
+  ) => StoredDraft;
+  flush: () => StoredDraft | undefined;
+  cancel: () => void;
+  clear: (stateDraft?: StoredDraft, restored?: StoredDraft) => void;
+};
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isAppStateShape(value: unknown): value is AppState {
+  if (!isPlainRecord(value) || !isPlainRecord(value.settings)) {
+    return false;
+  }
+
+  return RECORD_KEYS.every((key) => Array.isArray(value[key]));
+}
+
+function isJournalPatchShape(value: unknown): value is JournalPatch {
+  return (
+    isPlainRecord(value) &&
+    isAppStateShape(value.before) &&
+    isAppStateShape(value.after)
+  );
+}
+
+function createDraftKey(now = Date.now()) {
+  return `${DRAFT_PREFIX}${new Date(now).toISOString()}:${crypto.randomUUID()}`;
+}
 
 function updatedAt(key: string, text: string) {
   let parsed: unknown;
@@ -36,10 +88,7 @@ function updatedAt(key: string, text: string) {
     throw error;
   }
 
-  const date =
-    typeof parsed === 'object' && parsed !== null
-      ? (parsed as { updatedAt?: unknown }).updatedAt
-      : undefined;
+  const date = isPlainRecord(parsed) ? parsed.updatedAt : undefined;
 
   if (typeof date === 'number' && Number.isFinite(date)) {
     return date;
@@ -48,7 +97,11 @@ function updatedAt(key: string, text: string) {
   return Date.parse(key.slice(DRAFT_PREFIX.length, key.lastIndexOf(':'))) || 0;
 }
 
-export function readDrafts() {
+export function readDrafts(): StoredDraft[] {
+  if (typeof localStorage === 'undefined') {
+    return [];
+  }
+
   const drafts: { draft: StoredDraft; updatedAt: number }[] = [];
 
   for (let index = 0; index < localStorage.length; index++) {
@@ -81,9 +134,7 @@ export function keepDraft(
   sent?: { changes: JournalPatch; mutationId: string },
 ): StoredDraft {
   const now = Date.now();
-  const key =
-    own?.key ??
-    `${DRAFT_PREFIX}${new Date(now).toISOString()}:${crypto.randomUUID()}`;
+  const key = own?.key ?? createDraftKey(now);
   const text = JSON.stringify({
     version: DRAFT_VERSION,
     updatedAt: now,
@@ -113,72 +164,41 @@ export function keepDraft(
 
 /** 内容が一致する場合のみ下書きを削除し、別タブが書き換えた新しい下書きを誤削除しない。 */
 export function clearDraft(draft: StoredDraft | undefined) {
-  if (draft && localStorage.getItem(draft.key) === draft.text) {
+  if (
+    typeof localStorage !== 'undefined' &&
+    draft &&
+    localStorage.getItem(draft.key) === draft.text
+  ) {
     localStorage.removeItem(draft.key);
   }
 }
 
 export function parseDraft(text: string): ParsedDraft | null {
-  const value = JSON.parse(text) as {
-    version?: number;
-    mutationId?: string;
-    changes?: JournalPatch;
-    sent?: JournalPatch;
-    sentMutationId?: string;
-  };
+  const parsed: unknown = JSON.parse(text);
 
-  if (value.version !== DRAFT_VERSION || !value.changes) {
+  if (!isPlainRecord(parsed) || parsed.version !== DRAFT_VERSION) {
+    return null;
+  }
+
+  if (!isJournalPatchShape(parsed.changes)) {
+    return null;
+  }
+
+  if (parsed.sent !== undefined && !isJournalPatchShape(parsed.sent)) {
     return null;
   }
 
   return {
-    mutationId: value.mutationId || crypto.randomUUID(),
-    changes: value.changes,
-    sent: value.sent,
-    sentMutationId: value.sentMutationId,
-  };
-}
-
-export function collectChangesScope(
-  ...patches: (JournalPatch | undefined)[]
-): MutationInspectPayload {
-  const exercises = new Set<string>();
-  const workouts = new Set<string>();
-  const workoutExercises = new Set<string>();
-  const sets = new Set<string>();
-  const templates = new Set<string>();
-  const templateExercises = new Set<string>();
-  const settings = new Set<string>();
-  const dates = new Set<string>();
-
-  for (const patch of patches) {
-    if (!patch) {
-      continue;
-    }
-
-    for (const side of [patch.before, patch.after]) {
-      side.exercises.forEach((row) => exercises.add(row.id));
-      side.workouts.forEach((row) => {
-        workouts.add(row.id);
-        dates.add(row.local_date);
-      });
-      side.workout_exercises.forEach((row) => workoutExercises.add(row.id));
-      side.sets.forEach((row) => sets.add(row.id));
-      side.workout_templates.forEach((row) => templates.add(row.id));
-      side.template_exercises.forEach((row) => templateExercises.add(row.id));
-      Object.keys(side.settings).forEach((key) => settings.add(key));
-    }
-  }
-
-  return {
-    exercises: [...exercises],
-    workouts: [...workouts],
-    workout_exercises: [...workoutExercises],
-    sets: [...sets],
-    workout_templates: [...templates],
-    template_exercises: [...templateExercises],
-    settings: [...settings],
-    dates: [...dates],
+    mutationId:
+      typeof parsed.mutationId === 'string' && parsed.mutationId.length > 0
+        ? parsed.mutationId
+        : crypto.randomUUID(),
+    changes: parsed.changes,
+    sent: parsed.sent,
+    sentMutationId:
+      typeof parsed.sentMutationId === 'string'
+        ? parsed.sentMutationId
+        : undefined,
   };
 }
 
@@ -222,4 +242,109 @@ export function resumeDraft(text: string, currentSlice: AppState) {
 
 function reverse({ before, after }: JournalPatch): JournalPatch {
   return { before: after, after: before };
+}
+
+/**
+ * 連続入力中の下書きデバウンス保存・キー発番・離脱時の即時フラッシュを単一箇所へ隠蔽する。
+ */
+export function createDraftStore(debounceMs = DEFAULT_DEBOUNCE_MS): DraftStore {
+  let pendingTask: (PendingDraftInput & { key: string }) | undefined;
+  let writeHandle: ReturnType<typeof setTimeout> | undefined;
+  let lastWrittenDraft: StoredDraft | undefined;
+
+  function cancel() {
+    if (writeHandle !== undefined) {
+      clearTimeout(writeHandle);
+      writeHandle = undefined;
+    }
+
+    pendingTask = undefined;
+  }
+
+  function flush(): StoredDraft | undefined {
+    if (writeHandle !== undefined) {
+      clearTimeout(writeHandle);
+      writeHandle = undefined;
+    }
+
+    if (!pendingTask) {
+      return lastWrittenDraft;
+    }
+
+    const task = pendingTask;
+
+    pendingTask = undefined;
+    const written = keepDraft(
+      task.changes,
+      task.mutationId,
+      { key: task.key, text: lastWrittenDraft?.text ?? '' },
+      task.sent,
+    );
+
+    lastWrittenDraft = written;
+
+    return written;
+  }
+
+  function scheduleEdit(
+    task: PendingDraftInput,
+    existingDraft?: StoredDraft,
+  ): StoredDraft {
+    const key = existingDraft?.key ?? lastWrittenDraft?.key ?? createDraftKey();
+
+    pendingTask = { key, ...task };
+    if (writeHandle !== undefined) {
+      clearTimeout(writeHandle);
+    }
+
+    writeHandle = setTimeout(() => {
+      writeHandle = undefined;
+      try {
+        flush();
+      } catch (error) {
+        logClassifiedError(
+          '下書きの遅延保存に失敗しました',
+          error,
+          isStorageConstraintError,
+        );
+      }
+    }, debounceMs);
+
+    return existingDraft ?? { key, text: '' };
+  }
+
+  function writeImmediately(
+    task: PendingDraftInput,
+    existingDraft?: StoredDraft,
+    restored?: StoredDraft,
+  ): StoredDraft {
+    cancel();
+    const written = keepDraft(
+      task.changes,
+      task.mutationId,
+      existingDraft,
+      task.sent,
+    );
+
+    lastWrittenDraft = written;
+    clearDraft(restored);
+
+    return written;
+  }
+
+  function clear(stateDraft?: StoredDraft, restored?: StoredDraft) {
+    cancel();
+    clearDraft(restored);
+    clearDraft(lastWrittenDraft);
+    clearDraft(stateDraft);
+    lastWrittenDraft = undefined;
+  }
+
+  return {
+    scheduleEdit,
+    writeImmediately,
+    flush,
+    cancel,
+    clear,
+  };
 }

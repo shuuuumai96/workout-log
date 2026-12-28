@@ -17,9 +17,9 @@ import {
   retainDaySlices,
 } from '../frontend/src/journal/snapshotSlices';
 import {
+  analyticsOverviewResource,
   clearViewCaches,
   consumePreloadedRecordDay,
-  loadAnalyticsOverviewCached,
   preloadInitialRoute,
 } from '../frontend/src/journal/viewCache';
 import { createViewResource } from '../frontend/src/journal/viewResource';
@@ -471,7 +471,7 @@ test('分析概要キャッシュは既定3か月以外でlocalStorageを上書�
   storage.set(CACHE_STORAGE_KEYS.analyticsOverview, seedPayload);
 
   // 1か月表示を取得しても既定3か月用のlocalStorageキャッシュは上書きされない
-  await loadAnalyticsOverviewCached(
+  await analyticsOverviewResource.load(
     { start: shiftDate(today, -29), end: today },
     7,
   );

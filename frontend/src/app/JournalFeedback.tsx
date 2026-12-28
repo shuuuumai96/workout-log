@@ -3,7 +3,6 @@ import { Button } from 'konsta/react';
 import { useMemo } from 'react';
 import {
   clearJournalErrorAtom,
-  clearRecordPreviewAtom,
   journalErrorAtom,
   journalReviewAtom,
   journalStatusAtom,
@@ -20,16 +19,10 @@ function ConflictFeedback() {
   const review = useAtomValue(journalReviewAtom);
   const reviewConflict = useSetAtom(reviewConflictAtom);
   const resolveConflict = useSetAtom(resolveConflictAtom);
-  const clearPreview = useSetAtom(clearRecordPreviewAtom);
   const diffItems = useMemo(
     () => (review ? summarizeConflictDiff(review.latest, review.proposed) : []),
     [review],
   );
-
-  function resolve(reapply: boolean) {
-    clearPreview();
-    resolveConflict(reapply);
-  }
 
   return (
     <section
@@ -77,10 +70,10 @@ function ConflictFeedback() {
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button rounded inline clear onClick={() => resolve(false)}>
+            <Button rounded inline clear onClick={() => resolveConflict(false)}>
               サーバーの値を採用
             </Button>
-            <Button rounded inline onClick={() => resolve(true)}>
+            <Button rounded inline onClick={() => resolveConflict(true)}>
               自分の変更を再適用
             </Button>
           </div>

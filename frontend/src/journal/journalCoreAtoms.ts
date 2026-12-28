@@ -8,8 +8,7 @@ import {
   createDeferredBootstrapCache,
   localStorageBootstrapCache,
 } from './bootstrapCache';
-import type { StoredDraft } from './draftStorage';
-import { createDraftWriteQueue } from './draftWriteQueue';
+import { createDraftStore, type StoredDraft } from './draftStorage';
 import {
   hydrateInitialSnapshot,
   type DayContext,
@@ -30,6 +29,15 @@ export type ConflictReview = {
   latest: AppState;
   revision: number;
   proposed: AppState;
+};
+
+/** 記録画面でまだ値を入力していない空フォームを含めた表示用オーバーレイ。 */
+export type RecordPreview = {
+  date: string;
+  data: AppState;
+  historySource: AppState;
+  base: AppState;
+  baseRevision: number;
 };
 
 export type Failure = 'loadFailed' | 'saveFailed' | 'offline' | 'conflict';
@@ -60,7 +68,7 @@ export const bootstrapCache = createDeferredBootstrapCache(
   localStorageBootstrapCache,
 );
 
-export const draftWriteQueue = createDraftWriteQueue();
+export const draftWriteQueue = createDraftStore();
 
 /** ページ離脱（`pagehide` 等）前に遅延書込み中の下書きと各キャッシュを同期フラッシュする。 */
 export function flushSnapshotCache() {
@@ -100,9 +108,11 @@ export const loadingDaysAtom = atom<Set<string>>(new Set<string>());
 
 export const dayLoadErrorsBaseAtom = atom<Map<string, string>>(new Map());
 
-export const dayContextsAtom = atom<Map<string, DayContext>>(
+export const dayContextsBaseAtom = atom<Map<string, DayContext>>(
   initialRecordState.dayContexts,
 );
+
+export const previewBaseAtom = atom<RecordPreview | null>(null);
 
 export function currentData({ edit, saved }: Journal) {
   return edit?.data ?? saved?.data ?? EMPTY_DATA;
@@ -139,6 +149,8 @@ export const loadedRecordDaysAtom = atom((get) => get(loadedDaysAtom));
 export const loadingRecordDaysAtom = atom((get) => get(loadingDaysAtom));
 
 export const dayLoadErrorsAtom = atom((get) => get(dayLoadErrorsBaseAtom));
+
+export const dayContextsAtom = atom((get) => get(dayContextsBaseAtom));
 
 export const journalStatusAtom = atom((get): JournalStatus => {
   const { saved, edit, sending, failure } = get(journalAtom);

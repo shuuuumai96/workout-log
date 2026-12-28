@@ -23,10 +23,10 @@ import { RestTimer } from '../features/timer';
 import {
   clearRecordPreviewAtom,
   ensureRecordDayAtom,
+  historyPageResource,
+  homeOverviewResource,
   journalReadyAtom,
   journalRevisionAtom,
-  loadHistoryPageCached,
-  loadHomeOverviewCached,
 } from '../journal';
 import { DEFAULT_HISTORY_LIMIT } from '../lib/earlyFetch';
 import { registerAndroidBackHandler } from '../lib/nativeBridge';
@@ -57,18 +57,17 @@ const ROUTE_PREFETCHERS: Record<string, RoutePrefetcher> = {
   [ROUTE_PATHS.home]: ({ revision }) => {
     const today = localDate();
 
-    void loadHomeOverviewCached(today, today.slice(0, 7), revision).catch(
-      () => undefined,
-    );
+    void homeOverviewResource
+      .load({ today, month: today.slice(0, 7) }, revision)
+      .catch(() => undefined);
   },
   [ROUTE_PATHS.record]: ({ date, ensureRecordDay }) => {
     void ensureRecordDay(date);
   },
   [ROUTE_PATHS.history]: ({ revision }) => {
-    void loadHistoryPageCached(
-      { completion: 'all', limit: DEFAULT_HISTORY_LIMIT },
-      revision,
-    ).catch(() => undefined);
+    void historyPageResource
+      .load({ completion: 'all', limit: DEFAULT_HISTORY_LIMIT }, revision)
+      .catch(() => undefined);
   },
 };
 

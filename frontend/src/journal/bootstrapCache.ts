@@ -1,13 +1,16 @@
 import type { BootstrapData } from '../../../shared/schemas';
 import { CACHE_STORAGE_KEYS } from '../lib/earlyFetch';
+import { isStorageConstraintError, logClassifiedError } from '../lib/logger';
 import {
-  isStorageConstraintError,
-  logClassifiedError,
-  logRecoverable,
-} from '../lib/logger';
-import { isNonNegativeInt, isRecord, scheduleIdleTask } from './viewResource';
+  isNonNegativeInt,
+  isRecord,
+  readStoredValidated,
+  removeStorageKey,
+  scheduleIdleTask,
+} from './viewResource';
 
 export const BOOTSTRAP_CACHE_KEY = CACHE_STORAGE_KEYS.bootstrap;
+const BOOTSTRAP_CACHE_LABEL = 'bootstrapキャッシュ';
 const IDLE_WRITE_TIMEOUT_MS = 1000;
 const FALLBACK_DEFER_DELAY_MS = 32;
 
@@ -34,20 +37,7 @@ let cachedParsed: BootstrapData | undefined;
 export function evictBootstrapCache() {
   cachedRaw = undefined;
   cachedParsed = undefined;
-
-  if (typeof localStorage === 'undefined') {
-    return;
-  }
-
-  try {
-    localStorage.removeItem(BOOTSTRAP_CACHE_KEY);
-  } catch (error) {
-    logClassifiedError(
-      'bootstrapキャッシュの削除に失敗しました',
-      error,
-      isStorageConstraintError,
-    );
-  }
+  removeStorageKey(BOOTSTRAP_CACHE_KEY, BOOTSTRAP_CACHE_LABEL);
 }
 
 export const localStorageBootstrapCache: BootstrapCache = {
@@ -64,7 +54,7 @@ export const localStorageBootstrapCache: BootstrapCache = {
       cachedRaw = undefined;
       cachedParsed = undefined;
       logClassifiedError(
-        'bootstrapキャッシュの読み出しに失敗しました',
+        `${BOOTSTRAP_CACHE_LABEL}の読み出しに失敗しました`,
         error,
         isStorageConstraintError,
       );
@@ -83,29 +73,15 @@ export const localStorageBootstrapCache: BootstrapCache = {
       return cachedParsed;
     }
 
-    let parsed: unknown;
+    const parsed = readStoredValidated(
+      BOOTSTRAP_CACHE_KEY,
+      BOOTSTRAP_CACHE_LABEL,
+      isBootstrapData,
+    );
 
-    try {
-      parsed = JSON.parse(raw);
-    } catch (error) {
-      if (error instanceof SyntaxError) {
-        logRecoverable(
-          'bootstrapキャッシュが破損していたため破棄します',
-          error,
-        );
-        evictBootstrapCache();
-
-        return undefined;
-      }
-
-      throw error;
-    }
-
-    if (!isBootstrapData(parsed)) {
-      logRecoverable('bootstrapキャッシュの形式が一致しないため破棄します', {
-        key: BOOTSTRAP_CACHE_KEY,
-      });
-      evictBootstrapCache();
+    if (!parsed) {
+      cachedRaw = undefined;
+      cachedParsed = undefined;
 
       return undefined;
     }
@@ -128,7 +104,7 @@ export const localStorageBootstrapCache: BootstrapCache = {
       cachedParsed = bootstrap;
     } catch (error) {
       logClassifiedError(
-        'bootstrapキャッシュの保存に失敗したため退避します',
+        `${BOOTSTRAP_CACHE_LABEL}の保存に失敗したため退避します`,
         error,
         isStorageConstraintError,
       );

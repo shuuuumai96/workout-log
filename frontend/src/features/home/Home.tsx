@@ -6,13 +6,12 @@ import type { HomeOverviewData } from '../../../../shared/schemas';
 import { PageHeading } from '../../components/PageHeading';
 import { RetryAlert } from '../../components/RetryAlert';
 import {
-  getCachedHomeOverview,
+  homeOverviewResource,
   journalDataAtom,
   journalDirtyAtom,
   journalRevisionAtom,
-  loadHomeOverviewCached,
   scheduleIdleTask,
-  useCachedResource,
+  useViewResource,
 } from '../../journal';
 import { dateLabel, shiftDate } from '../../lib/dates';
 import { isExpectedRequestError, logClassifiedError } from '../../lib/logger';
@@ -81,15 +80,17 @@ export default function Home({
   const [selectedDate, setSelectedDate] = useState(today);
   const fallbackOverview = useMemo(() => emptyOverview(today), [today]);
 
-  const overviewResource = useCachedResource<HomeOverviewData>({
-    cacheKey: `${today}:${month}`,
-    revision,
-    readCache: () => getCachedHomeOverview(today, month)?.data,
-    load: () => loadHomeOverviewCached(today, month, revision),
-    fallback: fallbackOverview,
-    errorMessage: '最新の記録概要を読み込めませんでした。',
-    logLabel: 'ホーム概要の取得に失敗しました',
-  });
+  const overviewParams = useMemo(() => ({ today, month }), [today, month]);
+  const overviewResource = useViewResource(
+    homeOverviewResource,
+    overviewParams,
+    {
+      revision,
+      fallback: fallbackOverview,
+      errorMessage: '最新の記録概要を読み込めませんでした。',
+      logLabel: 'ホーム概要の取得に失敗しました',
+    },
+  );
 
   useEffect(
     () =>
@@ -97,15 +98,15 @@ export default function Home({
         () => {
           const previousMonth = shiftMonth(month, -1);
 
-          void loadHomeOverviewCached(today, previousMonth, revision).catch(
-            (error) => {
+          void homeOverviewResource
+            .load({ today, month: previousMonth }, revision)
+            .catch((error) => {
               logClassifiedError(
                 '前月ホーム概要の事前取得に失敗しました',
                 error,
                 isExpectedRequestError,
               );
-            },
-          );
+            });
         },
         PREVIOUS_MONTH_PREFETCH_TIMEOUT_MS,
         PREVIOUS_MONTH_PREFETCH_FALLBACK_MS,

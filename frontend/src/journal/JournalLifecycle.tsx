@@ -18,15 +18,23 @@ import {
 } from './journalCoreAtoms';
 import { ensureRecordDayAtom } from './recordDayAtoms';
 import {
-  loadHistoryPageCached,
-  loadHomeOverviewCached,
+  historyPageResource,
+  homeOverviewResource,
   scheduleIdleTask,
 } from './viewCache';
 import type { JournalStatus } from './status';
 
 const DEFAULT_AUTOSAVE_DELAY_MS = 700;
 
-function resolveAutosaveDelayMs(): number {
+function resolveAutosaveDelayMs(explicit?: number): number {
+  if (
+    typeof explicit === 'number' &&
+    Number.isFinite(explicit) &&
+    explicit >= 0
+  ) {
+    return explicit;
+  }
+
   const override = (
     window as Window & { __WORKOUT_AUTOSAVE_DELAY_MS__?: unknown }
   ).__WORKOUT_AUTOSAVE_DELAY_MS__;
@@ -56,7 +64,11 @@ const ONLINE_RETRY_STATUSES = new Set<JournalStatus>(['offline', 'loadFailed']);
  *   バックグラウンド遷移時は保留中の保存も前倒し実行してモバイルでの取りこぼしを防ぐ。
  * - `online` 復帰時にオフライン／初回読込失敗状態を自動再試行し、アイドル時に主要ビューを段階的に温める。
  */
-export function JournalLifecycle() {
+export function JournalLifecycle({
+  autosaveDelayMs,
+}: {
+  autosaveDelayMs?: number;
+} = {}) {
   const store = useStore();
 
   useEffect(() => {
@@ -67,7 +79,7 @@ export function JournalLifecycle() {
       if (store.get(journalAutosaveAtom)) {
         timeout = setTimeout(
           () => void store.set(saveJournalAtom),
-          resolveAutosaveDelayMs(),
+          resolveAutosaveDelayMs(autosaveDelayMs),
         );
       }
     }
@@ -103,33 +115,33 @@ export function JournalLifecycle() {
     function runSecondaryWarmup() {
       const latestRevision = store.get(journalRevisionAtom);
 
-      void loadHistoryPageCached(
-        { completion: 'all', limit: DEFAULT_HISTORY_LIMIT },
-        latestRevision,
-      ).catch((error) => {
-        logClassifiedError(
-          '履歴一覧の事前読み込みに失敗しました',
-          error,
-          isExpectedRequestError,
-        );
-      });
+      void historyPageResource
+        .load(
+          { completion: 'all', limit: DEFAULT_HISTORY_LIMIT },
+          latestRevision,
+        )
+        .catch((error) => {
+          logClassifiedError(
+            '履歴一覧の事前読み込みに失敗しました',
+            error,
+            isExpectedRequestError,
+          );
+        });
     }
 
     function runPrimaryWarmup() {
       const latestRevision = store.get(journalRevisionAtom);
       const today = localDate();
 
-      void loadHomeOverviewCached(
-        today,
-        today.slice(0, 7),
-        latestRevision,
-      ).catch((error) => {
-        logClassifiedError(
-          'ホーム概要の事前読み込みに失敗しました',
-          error,
-          isExpectedRequestError,
-        );
-      });
+      void homeOverviewResource
+        .load({ today, month: today.slice(0, 7) }, latestRevision)
+        .catch((error) => {
+          logClassifiedError(
+            'ホーム概要の事前読み込みに失敗しました',
+            error,
+            isExpectedRequestError,
+          );
+        });
       void store.set(ensureRecordDayAtom, today);
 
       // 履歴一覧はデータ量が大きいため、初期表示と軽いスライスが落ち着いてから温める
@@ -178,7 +190,7 @@ export function JournalLifecycle() {
       window.removeEventListener(ONLINE_EVENT, retryOnOnline);
       document.removeEventListener(VISIBILITY_CHANGE_EVENT, flushOnHidden);
     };
-  }, [store]);
+  }, [store, autosaveDelayMs]);
 
   return null;
 }

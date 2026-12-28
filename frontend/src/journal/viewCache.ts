@@ -184,7 +184,7 @@ function isRecordDayData(value: unknown): value is RecordDayData {
   );
 }
 
-const homeOverviewResource = createViewResource<
+export const homeOverviewResource = createViewResource<
   HomeOverviewParams,
   HomeOverviewData,
   StoredHomeEntry
@@ -207,7 +207,7 @@ const homeOverviewResource = createViewResource<
   },
 });
 
-const historyPageResource = createViewResource<
+export const historyPageResource = createViewResource<
   Record<string, string | undefined>,
   HistoryPageData
 >({
@@ -225,7 +225,7 @@ const historyPageResource = createViewResource<
   },
 });
 
-const analyticsOverviewResource = createViewResource<
+export const analyticsOverviewResource = createViewResource<
   AnalyticsOverviewParams,
   AnalyticsOverviewData,
   StoredAnalyticsOverviewEntry
@@ -255,7 +255,7 @@ const analyticsOverviewResource = createViewResource<
   },
 });
 
-const analyticsExerciseDetailResource = createViewResource<
+export const analyticsExerciseDetailResource = createViewResource<
   string,
   AnalyticsExerciseDetailData
 >({
@@ -269,53 +269,6 @@ const analyticsExerciseDetailResource = createViewResource<
 const recordDayPreloads = new Map<string, Promise<RecordDayData | undefined>>();
 let cancelRecordDayWrite: (() => void) | undefined;
 let pendingRecordDayWrite: RecordDayData | undefined;
-
-export function getCachedHomeOverview(today: string, month: string) {
-  return homeOverviewResource.getCached({ today, month });
-}
-
-export function loadHomeOverviewCached(
-  today: string,
-  month: string,
-  expectedRevision?: number,
-) {
-  return homeOverviewResource.load({ today, month }, expectedRevision);
-}
-
-export function getCachedHistoryPage(
-  params: Record<string, string | undefined>,
-) {
-  return historyPageResource.getCached(params);
-}
-
-export function loadHistoryPageCached(
-  params: Record<string, string | undefined>,
-  expectedRevision?: number,
-) {
-  return historyPageResource.load(params, expectedRevision);
-}
-
-export function getCachedAnalyticsOverview(params: AnalyticsOverviewParams) {
-  return analyticsOverviewResource.getCached(params);
-}
-
-export function loadAnalyticsOverviewCached(
-  params: AnalyticsOverviewParams,
-  expectedRevision?: number,
-) {
-  return analyticsOverviewResource.load(params, expectedRevision);
-}
-
-export function getCachedAnalyticsExerciseDetail(exerciseId: string) {
-  return analyticsExerciseDetailResource.getCached(exerciseId);
-}
-
-export function loadAnalyticsExerciseDetailCached(
-  exerciseId: string,
-  expectedRevision: number,
-) {
-  return analyticsExerciseDetailResource.load(exerciseId, expectedRevision);
-}
 
 export function getCachedRecordDay(date: string): RecordDayData | undefined {
   if (pendingRecordDayWrite?.date === date) {
@@ -400,39 +353,43 @@ const HISTORY_TAB_PRELOADERS: Record<
   (today: string) => void
 > = {
   analysis: (today) => {
-    void loadAnalyticsOverviewCached(defaultAnalysisRange(today)).catch(
-      (error) => {
+    void analyticsOverviewResource
+      .load(defaultAnalysisRange(today))
+      .catch((error) => {
         logClassifiedError(
           '初期ルートの分析概要プリロードに失敗しました',
           error,
           isExpectedRequestError,
         );
-      },
-    );
+      });
   },
   history: () => {
-    void loadHistoryPageCached({
-      completion: 'all',
-      limit: DEFAULT_HISTORY_LIMIT,
-    }).catch((error) => {
-      logClassifiedError(
-        '初期ルートの履歴一覧プリロードに失敗しました',
-        error,
-        isExpectedRequestError,
-      );
-    });
+    void historyPageResource
+      .load({
+        completion: 'all',
+        limit: DEFAULT_HISTORY_LIMIT,
+      })
+      .catch((error) => {
+        logClassifiedError(
+          '初期ルートの履歴一覧プリロードに失敗しました',
+          error,
+          isExpectedRequestError,
+        );
+      });
   },
 };
 
 const ROUTE_PRELOADERS: Record<string, RoutePreloader> = {
   '/': (_search, today) => {
-    void loadHomeOverviewCached(today, today.slice(0, 7)).catch((error) => {
-      logClassifiedError(
-        '初期ルートのホーム概要プリロードに失敗しました',
-        error,
-        isExpectedRequestError,
-      );
-    });
+    void homeOverviewResource
+      .load({ today, month: today.slice(0, 7) })
+      .catch((error) => {
+        logClassifiedError(
+          '初期ルートのホーム概要プリロードに失敗しました',
+          error,
+          isExpectedRequestError,
+        );
+      });
   },
   '/record': preloadRecordRoute,
   '/record/exercises': preloadRecordRoute,

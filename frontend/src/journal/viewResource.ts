@@ -27,6 +27,7 @@ export type ViewResourceConfig<Params, Data, Stored = Data> = {
 };
 
 export type ViewResource<Params, Data> = {
+  cacheKey: (params: Params) => string;
   getCached: (params: Params) => CacheEntry<Data> | undefined;
   load: (params: Params, expectedRevision?: number) => Promise<Data>;
   clear: () => void;
@@ -285,5 +286,5 @@ export function createViewResource<Params, Data, Stored = Data>(
     }
   }
 
-  return { getCached, load, clear };
+  return { cacheKey: config.cacheKey, getCached, load, clear };
 }

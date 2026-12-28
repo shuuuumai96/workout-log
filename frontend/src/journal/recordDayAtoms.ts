@@ -6,7 +6,7 @@ import type {
 } from '../../../shared/schemas';
 import { isExpectedRequestError, logClassifiedError } from '../lib/logger';
 import {
-  dayContextsAtom,
+  dayContextsBaseAtom,
   dayLoadErrorsBaseAtom,
   errorMessage,
   journalAtom,
@@ -29,6 +29,11 @@ const inflightDayRequests = new Map<
   Promise<RecordDayData | undefined>
 >();
 const inflightExerciseContexts = new Set<string>();
+
+export function clearInflightDayRequests() {
+  inflightDayRequests.clear();
+  inflightExerciseContexts.clear();
+}
 
 /** 指定日の記録スライスを必要時のみ取得し、LRU上限内でスナップショットへ合成する。 */
 export const ensureRecordDayAtom = atom(
@@ -117,7 +122,7 @@ export const ensureRecordDayAtom = atom(
       writeCachedRecordDay(dayData);
     }
 
-    set(dayContextsAtom, (prev) => {
+    set(dayContextsBaseAtom, (prev) => {
       const next = new Map(prev);
 
       next.set(date, {
@@ -155,7 +160,7 @@ export const ensureRecordDayAtom = atom(
     const keepDates = new Set(nextLoaded.keys());
 
     set(loadedDaysAtom, nextLoaded);
-    set(dayContextsAtom, (prev) => {
+    set(dayContextsBaseAtom, (prev) => {
       const next = new Map<string, DayContext>();
 
       for (const [key, value] of prev) {
@@ -182,7 +187,7 @@ export const ensureExerciseContextAtom = atom(
   null,
   async (get, set, params: { date: string; exerciseId: string }) => {
     const { date, exerciseId } = params;
-    const context = get(dayContextsAtom).get(date);
+    const context = get(dayContextsBaseAtom).get(date);
 
     if (context?.previous.has(exerciseId)) {
       return;
@@ -198,7 +203,7 @@ export const ensureExerciseContextAtom = atom(
     try {
       const previous = await fetchExerciseContext(date, exerciseId);
 
-      set(dayContextsAtom, (prev) => {
+      set(dayContextsBaseAtom, (prev) => {
         const next = new Map(prev);
         const existing = next.get(date) ?? {
           revision: get(journalRevisionAtom),
@@ -214,7 +219,7 @@ export const ensureExerciseContextAtom = atom(
       });
       if (date === localDate()) {
         const latest = get(journalAtom);
-        const updatedContext = get(dayContextsAtom).get(date);
+        const updatedContext = get(dayContextsBaseAtom).get(date);
 
         if (latest.saved && updatedContext && get(loadedDaysAtom).has(date)) {
           writeCachedRecordDay(

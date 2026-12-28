@@ -3,6 +3,7 @@ import { localDate } from '../../../shared/domain';
 import { HTTP_STATUS } from '../../../shared/httpStatus';
 import {
   applyJournalChanges,
+  collectChangesScope,
   hasJournalChanges,
   journalChanges,
   type JournalPatch,
@@ -23,17 +24,11 @@ import {
   logClassifiedError,
   logRecoverable,
 } from '../lib/logger';
-import {
-  collectChangesScope,
-  DRAFT_PREFIX,
-  parseDraft,
-  resumeDraft,
-  type StoredDraft,
-} from './draftStorage';
+import { parseDraft, resumeDraft, type StoredDraft } from './draftStorage';
 import {
   bootstrapCache,
   currentData,
-  dayContextsAtom,
+  dayContextsBaseAtom,
   dayLoadErrorsBaseAtom,
   draftWriteQueue,
   errorMessage,
@@ -41,6 +36,7 @@ import {
   journalDataAtom,
   loadedDaysAtom,
   loadingAtom,
+  previewBaseAtom,
   type Edit,
   type Journal,
 } from './journalCoreAtoms';
@@ -138,12 +134,10 @@ function queueEdit(
         '端末に下書きを保存できません。保存が終わるまでページを閉じないでください。';
     }
   } else {
-    const key =
-      state.draft?.key ??
-      `${DRAFT_PREFIX}${new Date().toISOString()}:${crypto.randomUUID()}`;
-
-    next.draft = state.draft ?? { key, text: '' };
-    draftWriteQueue.schedule({ key, changes: edit.changes, mutationId, sent });
+    next.draft = draftWriteQueue.scheduleEdit(
+      { changes: edit.changes, mutationId, sent },
+      state.draft,
+    );
   }
 
   return next;
@@ -305,13 +299,14 @@ export const loadJournalAtom = atom(
 
     if (forceReloadSlices) {
       clearViewCaches();
+      set(previewBaseAtom, null);
     }
 
     if (revisionChanged) {
       bootstrapCache.write(result);
       set(loadedDaysAtom, retained.nextLoaded);
       set(dayLoadErrorsBaseAtom, new Map());
-      set(dayContextsAtom, (prev) =>
+      set(dayContextsBaseAtom, (prev) =>
         retained.retainedDates.size > 0
           ? filterMapByKeys(prev, retained.retainedDates)
           : new Map(),
@@ -437,7 +432,7 @@ export const saveJournalAtom = atom(null, async (get, set) => {
 
     bootstrapCache.write(extractBootstrap(saved));
     const today = localDate();
-    const todayContext = get(dayContextsAtom).get(today);
+    const todayContext = get(dayContextsBaseAtom).get(today);
 
     if (todayContext && get(loadedDaysAtom).has(today)) {
       writeCachedRecordDay(extractRecordDaySlice(saved, today, todayContext));
@@ -583,6 +578,8 @@ export const resolveConflictAtom = atom(null, (get, set, reapply: boolean) => {
   };
 
   bootstrapCache.write(extractBootstrap(saved));
+  // 競合解決時に古い未入力プレビューを原子的に破棄し、呼び出し側の順序制約をなくす。
+  set(previewBaseAtom, null);
 
   set(
     journalAtom,

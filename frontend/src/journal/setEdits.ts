@@ -1,8 +1,4 @@
-import type {
-  AppState,
-  RecordCollection,
-  SetData,
-} from '../../../shared/schemas';
+import type { AppState, RecordCollection } from '../../../shared/schemas';
 import { emptyState } from '../../../shared/state';
 import { sameRecord, type JournalPatch } from '../../../shared/journalChanges';
 
@@ -97,20 +93,4 @@ export function withRowEdit<K extends RecordCollection>(
       ),
     },
   };
-}
-
-export function findSet(state: AppState, id: string) {
-  return findRow(state, 'sets', id);
-}
-
-export function replaceSet(state: AppState, set: SetData) {
-  return replaceRow(state, 'sets', set);
-}
-
-export function withSetEdit(
-  pending: JournalPatch | undefined,
-  saved: SetData | undefined,
-  edited: SetData,
-): JournalPatch {
-  return withRowEdit(pending, 'sets', saved, edited);
 }

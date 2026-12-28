@@ -1,9 +1,5 @@
 import { atom } from 'jotai/vanilla';
-import type {
-  AppState,
-  ExerciseRecord,
-  SetData,
-} from '../../../shared/schemas';
+import type { ExerciseRecord, SetData } from '../../../shared/schemas';
 import { draftState } from '../../../shared/state';
 import {
   isSetRecorded,
@@ -16,6 +12,7 @@ import {
   journalDataAtom,
   journalDirtyAtom,
   journalRevisionAtom,
+  previewBaseAtom,
 } from './journalCoreAtoms';
 import {
   replaceExistingSetAtom,
@@ -23,23 +20,13 @@ import {
   replaceRecordAtom,
   updateJournalAtom,
 } from './journalAtoms';
-import { findRow, findSet, replaceRow, replaceSet } from './setEdits';
+import { findRow, replaceRow } from './setEdits';
 import { hasSameDaySlice, overlayDaySlice } from './snapshotSlices';
 import type { UpdateJournal } from './types';
 
-type RecordPreview = {
-  date: string;
-  data: AppState;
-  historySource: AppState;
-  base: AppState;
-  baseRevision: number;
-};
-
-const previewAtom = atom<RecordPreview | null>(null);
-
 /** 保存対象の記録に加え、まだ値を入力していないフォームを表示用に保持する。 */
 export const recordPreviewAtom = atom((get) => {
-  const preview = get(previewAtom);
+  const preview = get(previewBaseAtom);
 
   if (!preview) {
     return null;
@@ -95,7 +82,7 @@ export const stageRecordAtom = atom(
       });
     }
 
-    set(previewAtom, {
+    set(previewBaseAtom, {
       date,
       data: draft,
       historySource: draft,
@@ -117,7 +104,7 @@ export const updateRecordAtom = atom(
     });
 
     set(replaceRecordAtom, withoutNewEmptyRecords(data, draft));
-    set(previewAtom, {
+    set(previewBaseAtom, {
       date,
       data: draft,
       historySource: draft,
@@ -152,7 +139,7 @@ export const updateWorkoutNotesAtom = atom(
       set(replaceRecordAtom, withoutNewEmptyRecords(data, next));
     }
 
-    set(previewAtom, {
+    set(previewBaseAtom, {
       date,
       data: next,
       historySource: active?.historySource ?? displayed,
@@ -177,7 +164,7 @@ export const updateSetAtom = atom(
     const preview = get(recordPreviewAtom);
     const active = preview?.date === date ? preview : null;
     const displayed = active?.data ?? data;
-    const current = findSet(displayed, row.id);
+    const current = findRow(displayed, 'sets', row.id);
 
     if (!current) {
       return;
@@ -198,13 +185,13 @@ export const updateSetAtom = atom(
     const next =
       saved?.previous.sets === displayed.sets
         ? { ...displayed, sets: saved.next.sets }
-        : replaceSet(displayed, edited)!;
+        : replaceRow(displayed, 'sets', edited)!;
 
     if (!saved) {
       set(replaceRecordAtom, withoutNewEmptyRecords(data, next));
     }
 
-    set(previewAtom, {
+    set(previewBaseAtom, {
       date,
       data: next,
       historySource: active?.historySource ?? displayed,
@@ -215,5 +202,5 @@ export const updateSetAtom = atom(
 );
 
 export const clearRecordPreviewAtom = atom(null, (_get, set) => {
-  set(previewAtom, null);
+  set(previewBaseAtom, null);
 });

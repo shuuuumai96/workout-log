@@ -2,17 +2,15 @@ import { Button, Segmented, SegmentedButton } from 'konsta/react';
 import { useAtomValue } from 'jotai';
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { localDate, OPEN_DATE_END } from '../../../../shared/domain';
-import type { HistoryPageData } from '../../../../shared/schemas';
 import { DisclosureChevron } from '../../components/Icons';
 import { PageHeading } from '../../components/PageHeading';
 import { RetryAlert } from '../../components/RetryAlert';
 import {
   exercisesAtom,
   fetchHistoryPage,
-  getCachedHistoryPage,
+  historyPageResource,
   journalRevisionAtom,
-  loadHistoryPageCached,
-  useCachedResource,
+  useViewResource,
 } from '../../journal';
 import { DEFAULT_HISTORY_LIMIT } from '../../lib/earlyFetch';
 import { isExpectedRequestError, logClassifiedError } from '../../lib/logger';
@@ -103,12 +101,9 @@ export default function History({
     [rangeStart, rangeEnd, exerciseId, muscle, historyCompletion],
   );
 
-  const historyResource = useCachedResource<HistoryPageData>({
+  const historyResource = useViewResource(historyPageResource, historyParams, {
     enabled: view === 'history' && !invalidRange,
-    cacheKey: `${historyParams.start ?? ''}|${historyParams.end ?? ''}|${historyParams.exercise_id ?? ''}|${historyParams.muscle ?? ''}|${historyParams.completion}`,
     revision,
-    readCache: () => getCachedHistoryPage(historyParams)?.data,
-    load: () => loadHistoryPageCached(historyParams, revision),
     fallback: EMPTY_HISTORY_PAGE,
     errorMessage: '履歴を読み込めませんでした。',
     logLabel: '履歴一覧の取得に失敗しました',

@@ -3,17 +3,14 @@ import { useMemo, useState } from 'react';
 import { localDate, OPEN_DATE_END } from '../../../../shared/domain';
 import type {
   AnalyticsActiveExerciseData,
-  AnalyticsExerciseDetailData,
   AnalyticsOverviewData,
   ExerciseRecord,
 } from '../../../../shared/schemas';
 import { RetryAlert } from '../../components/RetryAlert';
 import {
-  getCachedAnalyticsExerciseDetail,
-  getCachedAnalyticsOverview,
-  loadAnalyticsExerciseDetailCached,
-  loadAnalyticsOverviewCached,
-  useCachedResource,
+  analyticsExerciseDetailResource,
+  analyticsOverviewResource,
+  useViewResource,
 } from '../../journal';
 import { AnalysisExerciseDetailView } from './AnalysisExerciseDetailView';
 import {
@@ -85,45 +82,44 @@ export function AnalysisPanel({
     [range.start, range.end, selectedMuscle],
   );
 
-  const overviewResource = useCachedResource<AnalyticsOverviewData>({
-    cacheKey: `${overviewParams.start ?? ''}|${overviewParams.end ?? ''}|${overviewParams.muscle ?? ''}`,
-    revision,
-    readCache: () => getCachedAnalyticsOverview(overviewParams)?.data,
-    load: () => loadAnalyticsOverviewCached(overviewParams, revision),
-    fallback: EMPTY_OVERVIEW,
-    errorMessage: '分析データを読み込めませんでした。',
-    logLabel: '全体分析データの取得に失敗しました',
-    shouldCommit: (data) => {
-      if (
-        userPeriod === null &&
-        !autoFallbackAll &&
-        !selectedMuscle &&
-        data.daily.length === 0 &&
-        data.active_exercises.length > 0
-      ) {
-        setAutoFallbackAll(true);
+  const overviewResource = useViewResource(
+    analyticsOverviewResource,
+    overviewParams,
+    {
+      revision,
+      fallback: EMPTY_OVERVIEW,
+      errorMessage: '分析データを読み込めませんでした。',
+      logLabel: '全体分析データの取得に失敗しました',
+      shouldCommit: (data) => {
+        if (
+          userPeriod === null &&
+          !autoFallbackAll &&
+          !selectedMuscle &&
+          data.daily.length === 0 &&
+          data.active_exercises.length > 0
+        ) {
+          setAutoFallbackAll(true);
 
-        return false;
-      }
+          return false;
+        }
 
-      return true;
+        return true;
+      },
     },
-  });
+  );
 
-  const detailResource = useCachedResource<AnalyticsExerciseDetailData | null>({
-    enabled: Boolean(selectedExerciseId),
-    resetWhenDisabled: true,
-    cacheKey: selectedExerciseId,
-    revision,
-    readCache: () =>
-      selectedExerciseId
-        ? getCachedAnalyticsExerciseDetail(selectedExerciseId)?.data
-        : undefined,
-    load: () => loadAnalyticsExerciseDetailCached(selectedExerciseId, revision),
-    fallback: null,
-    errorMessage: '種目の分析データを読み込めませんでした。',
-    logLabel: '種目別分析データの取得に失敗しました',
-  });
+  const detailResource = useViewResource(
+    analyticsExerciseDetailResource,
+    selectedExerciseId,
+    {
+      enabled: Boolean(selectedExerciseId),
+      resetWhenDisabled: true,
+      revision,
+      fallback: null,
+      errorMessage: '種目の分析データを読み込めませんでした。',
+      logLabel: '種目別分析データの取得に失敗しました',
+    },
+  );
 
   const selectedExercise = selectedExerciseId
     ? exercisesById.get(selectedExerciseId)

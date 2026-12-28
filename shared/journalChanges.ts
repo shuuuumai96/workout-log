@@ -185,39 +185,64 @@ export function applyJournalChanges(
   return true;
 }
 
-function uniqueIds(rows: ReadonlyArray<{ id: string }>): string[] {
-  return [...new Set(rows.map((row) => row.id))];
-}
+/** 複数の変更パッチから競合照会・差分統合の対象IDと日付スコープを重複なしで抽出する。 */
+export function collectChangesScope(
+  ...patches: ReadonlyArray<JournalPatch | undefined>
+): MutationInspectPayload {
+  const exercises = new Set<string>();
+  const workouts = new Set<string>();
+  const workoutExercises = new Set<string>();
+  const sets = new Set<string>();
+  const workoutTemplates = new Set<string>();
+  const templateExercises = new Set<string>();
+  const settings = new Set<string>();
+  const dates = new Set<string>();
 
-/** 変更パッチから競合照会・差分統合の対象IDと日付スコープを重複なしで抽出する。 */
-export function collectChangesScope({
-  before,
-  after,
-}: JournalPatch): MutationInspectPayload {
-  const workouts = [...before.workouts, ...after.workouts];
+  for (const patch of patches) {
+    if (!patch) {
+      continue;
+    }
+
+    for (const side of [patch.before, patch.after]) {
+      for (const row of side.exercises) {
+        exercises.add(row.id);
+      }
+
+      for (const row of side.workouts) {
+        workouts.add(row.id);
+        dates.add(row.local_date);
+      }
+
+      for (const row of side.workout_exercises) {
+        workoutExercises.add(row.id);
+      }
+
+      for (const row of side.sets) {
+        sets.add(row.id);
+      }
+
+      for (const row of side.workout_templates) {
+        workoutTemplates.add(row.id);
+      }
+
+      for (const row of side.template_exercises) {
+        templateExercises.add(row.id);
+      }
+
+      for (const key of Object.keys(side.settings)) {
+        settings.add(key);
+      }
+    }
+  }
 
   return {
-    exercises: uniqueIds([...before.exercises, ...after.exercises]),
-    workouts: uniqueIds(workouts),
-    workout_exercises: uniqueIds([
-      ...before.workout_exercises,
-      ...after.workout_exercises,
-    ]),
-    sets: uniqueIds([...before.sets, ...after.sets]),
-    workout_templates: uniqueIds([
-      ...before.workout_templates,
-      ...after.workout_templates,
-    ]),
-    template_exercises: uniqueIds([
-      ...before.template_exercises,
-      ...after.template_exercises,
-    ]),
-    settings: [
-      ...new Set([
-        ...Object.keys(before.settings),
-        ...Object.keys(after.settings),
-      ]),
-    ],
-    dates: [...new Set(workouts.map((workout) => workout.local_date))],
+    exercises: [...exercises],
+    workouts: [...workouts],
+    workout_exercises: [...workoutExercises],
+    sets: [...sets],
+    workout_templates: [...workoutTemplates],
+    template_exercises: [...templateExercises],
+    settings: [...settings],
+    dates: [...dates],
   };
 }

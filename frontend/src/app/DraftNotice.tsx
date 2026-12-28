@@ -1,31 +1,14 @@
 import { Button } from 'konsta/react';
 import { useAtomValue, useSetAtom } from 'jotai';
-import { useEffect, useMemo, useReducer, useState } from 'react';
+import { useState } from 'react';
 import { ConfirmSheet } from '../components/ConfirmSheet';
-import { isStorageConstraintError, logClassifiedError } from '../lib/logger';
 import {
   clearDraft,
   journalDirtyAtom,
   journalReadyAtom,
-  readDrafts,
   resumeDraftAtom,
+  useStoredDrafts,
 } from '../journal';
-
-const STORAGE_EVENT = 'storage';
-
-function availableDrafts() {
-  try {
-    return readDrafts();
-  } catch (error) {
-    logClassifiedError(
-      '端末内の下書き一覧の読み出しに失敗しました',
-      error,
-      isStorageConstraintError,
-    );
-
-    return [];
-  }
-}
 
 export function DraftNotice() {
   const ready = useAtomValue(journalReadyAtom);
@@ -33,25 +16,10 @@ export function DraftNotice() {
   const resumeDraft = useSetAtom(resumeDraftAtom);
   const [selectedKey, setSelectedKey] = useState('');
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
-  const [version, refreshDrafts] = useReducer((count: number) => count + 1, 0);
+  const enabled = ready && !dirty;
+  const { drafts, refresh } = useStoredDrafts(enabled);
 
-  useEffect(() => {
-    window.addEventListener(STORAGE_EVENT, refreshDrafts);
-
-    return () => window.removeEventListener(STORAGE_EVENT, refreshDrafts);
-  }, [refreshDrafts]);
-
-  const drafts = useMemo(() => {
-    if (!ready || dirty) {
-      return [];
-    }
-
-    void version;
-
-    return availableDrafts();
-  }, [ready, dirty, version]);
-
-  if (!ready || dirty) {
+  if (!enabled) {
     return null;
   }
 
@@ -87,7 +55,7 @@ export function DraftNotice() {
           inline
           clear
           onClick={() => {
-            void Promise.resolve(resumeDraft(draft)).finally(refreshDrafts);
+            void Promise.resolve(resumeDraft(draft)).finally(refresh);
           }}
         >
           下書きを再開
@@ -129,7 +97,7 @@ export function DraftNotice() {
           confirmLabel="破棄する"
           onConfirm={() => {
             clearDraft(draft);
-            refreshDrafts();
+            refresh();
           }}
           onClose={() => setConfirmingDiscard(false)}
         />
