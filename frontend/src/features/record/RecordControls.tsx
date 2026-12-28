@@ -34,8 +34,7 @@ export const RecordControls = memo(function RecordControls({
   onMoveWorkout,
   onSaveTemplate,
   onDeleteWorkout,
-  timerContext,
-  renderTimer,
+  timerSlot,
 }: {
   date: string;
   onDateChange: (value: string) => void;
@@ -55,8 +54,7 @@ export const RecordControls = memo(function RecordControls({
   onMoveWorkout?: () => void;
   onSaveTemplate?: () => void;
   onDeleteWorkout?: () => void;
-  timerContext?: Omit<RecordTimerProps, 'shown'>;
-  renderTimer?: (props: RecordTimerProps) => ReactNode;
+  timerSlot?: ReactNode;
 }) {
   const controlsRef = useRef<HTMLDivElement>(null);
   const hasExercises = exerciseCount > 0;
@@ -261,7 +259,7 @@ export const RecordControls = memo(function RecordControls({
           )}
         </div>
       </div>
-      {renderTimer?.({ shown: shown && hasExercises, ...timerContext })}
+      {timerSlot}
     </div>
   );
 });

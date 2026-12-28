@@ -1,22 +1,25 @@
+import { Block, Button } from 'konsta/react';
+import { memo, useMemo, useState } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { ConfirmSheet } from '../../components/ConfirmSheet';
 import { ItemMenu } from '../../components/ItemMenu';
-import { Block, Button } from 'konsta/react';
-import { memo, useMemo, useState } from 'react';
-import { removeLinkFromSupersets } from '../../../../shared/superset';
-import { SetRow } from './SetRow';
 import { equipmentNames } from '../../lib/labels';
-import { clonedSet } from '../../journal';
-import { useFlipList } from './useFlipList';
-import type { SetEditor } from './useSetEditor';
-import { setColumns } from './setPresentation';
+import { useRecordEditor } from './RecordEditorContext';
+import { SetRow } from './SetRow';
 import type { RecordExercise } from './recordDay';
+import {
+  copyPreviousSetsToLink,
+  deleteWorkoutExercise,
+  reorderWorkoutExercises,
+  saveExerciseNote,
+} from './recordMutations';
+import { setColumns } from './setPresentation';
+import { useFlipList } from './useFlipList';
 
 export const ExercisePanel = memo(function ExercisePanel({
   entry,
   linkIndex,
   linkCount,
-  editor,
   activeSetId,
   expandedSetId,
   swipedSetId,
@@ -32,7 +35,6 @@ export const ExercisePanel = memo(function ExercisePanel({
   entry: RecordExercise;
   linkIndex: number;
   linkCount: number;
-  editor: SetEditor;
   activeSetId: string | null;
   expandedSetId: string | null;
   swipedSetId: string | null;
@@ -45,7 +47,10 @@ export const ExercisePanel = memo(function ExercisePanel({
   onToggleSuperset?: () => void;
   onJumpToPartner?: () => void;
 }) {
-  const { copySet, update, timeUnit, unit } = editor;
+  const {
+    meta: { unit, timeUnit },
+    actions: { copySet, update },
+  } = useRecordEditor();
   const {
     exercise,
     link,
@@ -82,37 +87,23 @@ export const ExercisePanel = memo(function ExercisePanel({
     setEditingNote(true);
   }
 
-  function saveExerciseNote() {
+  function handleSaveNote() {
     update((draft) => {
-      const target = draft.workout_exercises.find((row) => row.id === link.id);
-
-      if (target) {
-        target.notes = noteDraft;
-      }
+      saveExerciseNote(draft, link.id, noteDraft);
     });
     setEditingNote(false);
   }
 
-  function deleteExercise() {
-    update((d) => {
-      d.workout_exercises = d.workout_exercises.filter((x) => x.id !== link.id);
-      d.sets = d.sets.filter((x) => x.workout_exercise_id !== link.id);
-      removeLinkFromSupersets(d.settings, link.session_id, link.id);
+  function handleDeleteExercise() {
+    update((draft) => {
+      deleteWorkoutExercise(draft, link.id);
     });
   }
 
-  function moveExercise(offset: number) {
+  function moveExercise(offset: -1 | 1) {
     onBeforeReorder?.();
     update((draft) => {
-      const links = draft.workout_exercises
-        .filter((row) => row.session_id === link.session_id)
-        .sort((a, b) => a.order_index - b.order_index);
-      const neighbor = linkIndex + offset;
-
-      [links[neighbor], links[linkIndex]] = [links[linkIndex], links[neighbor]];
-      links.forEach((row, index) => {
-        row.order_index = index;
-      });
+      reorderWorkoutExercises(draft, link.session_id, linkIndex, offset);
     });
   }
 
@@ -246,11 +237,12 @@ export const ExercisePanel = memo(function ExercisePanel({
             clear
             className="text-button h-8! text-xs!"
             onClick={() =>
-              update((d) => {
-                d.sets.push(
-                  ...previousSets.map((s, i) =>
-                    clonedSet(link.id, nextSetIndex + i, s),
-                  ),
+              update((draft) => {
+                copyPreviousSetsToLink(
+                  draft,
+                  link.id,
+                  previousSets,
+                  nextSetIndex,
                 );
               })
             }
@@ -272,7 +264,6 @@ export const ExercisePanel = memo(function ExercisePanel({
           {columns.map(({ field, heading }) => (
             <span key={field}>{heading}</span>
           ))}
-
           <span />
         </div>
         {sets.map((set, index) => (
@@ -283,14 +274,9 @@ export const ExercisePanel = memo(function ExercisePanel({
             previous={previousSets[index]}
             set={set}
             index={index}
-            count={sets.length}
-            nextSetIndex={nextSetIndex}
-            editor={editor}
             active={active && set.id === currentSetId}
-            best={bestSetIds.has(set.id)}
             expanded={expandedSetId === set.id}
             swipeOpen={swipedSetId === set.id}
-            onBeforeReorder={setFlip.capture}
           />
         ))}
       </div>
@@ -314,7 +300,7 @@ export const ExercisePanel = memo(function ExercisePanel({
             className="space-y-4"
             onSubmit={(event) => {
               event.preventDefault();
-              saveExerciseNote();
+              handleSaveNote();
             }}
           >
             <label>
@@ -356,7 +342,7 @@ export const ExercisePanel = memo(function ExercisePanel({
           title={`${panelTitle}を削除`}
           message="この日の記録からこの種目とセットを削除します。"
           confirmLabel="削除する"
-          onConfirm={deleteExercise}
+          onConfirm={handleDeleteExercise}
           onClose={() => setConfirmingDelete(false)}
         />
       )}

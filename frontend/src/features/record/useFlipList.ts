@@ -1,8 +1,8 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
+import { prefersReducedMotion } from '../../lib/useReducedMotion';
 
 const FLIP_DURATION_MS = 220;
 const FLIP_EASING = 'cubic-bezier(0.77, 0, 0.175, 1)';
-const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
 /**
  * 種目やセットの並べ替え時に FLIP（First-Last-Invert-Play）で位置移動を補間する。
@@ -16,7 +16,7 @@ export function useFlipList(orderKey: string) {
   const capture = useCallback(() => {
     const container = containerRef.current;
 
-    if (!container || window.matchMedia(REDUCED_MOTION_QUERY).matches) {
+    if (!container || prefersReducedMotion()) {
       snapshotRef.current = null;
 
       return;

@@ -12,6 +12,10 @@ export type Theme = (typeof themes)[number][0];
 const storageKey = 'workout-log.theme';
 
 function readTheme(): Theme {
+  if (typeof localStorage === 'undefined') {
+    return 'system';
+  }
+
   let saved: string | null = null;
 
   try {
@@ -42,6 +46,10 @@ export const themeAtom = atom((get) => get(storedThemeAtom));
 
 export const changeThemeAtom = atom(null, (_get, set, theme: Theme) => {
   set(storedThemeAtom, theme);
+  if (typeof localStorage === 'undefined') {
+    return;
+  }
+
   try {
     localStorage.setItem(storageKey, theme);
   } catch (error) {

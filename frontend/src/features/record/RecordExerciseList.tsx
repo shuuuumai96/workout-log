@@ -5,11 +5,10 @@ import {
   toggleSupersetPair,
   type SupersetPair,
 } from '../../../../shared/superset';
-import type { UpdateJournal } from '../../journal';
 import type { RecordDisplayBlock } from './displayBlocks';
 import { ExercisePanel } from './ExercisePanel';
+import { useRecordEditor } from './RecordEditorContext';
 import type { RecordExercise } from './recordDay';
-import type { SetEditing } from './useSetEditor';
 
 export function RecordExerciseList({
   containerRef,
@@ -18,8 +17,9 @@ export function RecordExerciseList({
   workout,
   supersetPairs,
   currentLinkId,
-  editing,
-  update,
+  activeSetId,
+  expandedSetId,
+  swipedSetId,
   onActivateLink,
   onBeforeReorder,
   onJumpToExercise,
@@ -30,12 +30,17 @@ export function RecordExerciseList({
   workout?: WorkoutRecord;
   supersetPairs: readonly SupersetPair[];
   currentLinkId?: string;
-  editing: SetEditing;
-  update: UpdateJournal;
+  activeSetId: string | null;
+  expandedSetId: string | null;
+  swipedSetId: string | null;
   onActivateLink: (linkId: string) => void;
   onBeforeReorder: () => void;
   onJumpToExercise: (linkId: string) => void;
 }) {
+  const {
+    actions: { update },
+  } = useRecordEditor();
+
   const renderPanel = (
     entry: RecordExercise,
     linkIndex: number,
@@ -60,10 +65,9 @@ export function RecordExerciseList({
         entry={entry}
         linkIndex={linkIndex}
         linkCount={entries.length}
-        editor={editing.editor}
-        activeSetId={containsSet(editing.activeSetId)}
-        expandedSetId={containsSet(editing.expanded)}
-        swipedSetId={containsSet(editing.swipedSetId)}
+        activeSetId={containsSet(activeSetId)}
+        expandedSetId={containsSet(expandedSetId)}
+        swipedSetId={containsSet(swipedSetId)}
         active={entry.link.id === currentLinkId}
         onActivate={onActivateLink}
         onBeforeReorder={onBeforeReorder}
@@ -101,10 +105,12 @@ export function RecordExerciseList({
         }
 
         const [first, second] = block.pair;
+        const groupId = `superset-${first.entry.link.id}-${second.entry.link.id}`;
 
         return (
           <div
-            key={`superset-${first.entry.link.id}-${second.entry.link.id}`}
+            key={groupId}
+            data-flip-id={groupId}
             className="superset-group my-4 overflow-visible rounded-2xl border border-primary/25 bg-app-panel shadow-[0_2px_14px_rgba(0,0,0,0.04)] dark:border-primary/35 dark:shadow-none"
             role="group"
             aria-label={`スーパーセット：${first.entry.exercise.name}・${second.entry.exercise.name}`}

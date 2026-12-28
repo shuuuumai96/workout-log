@@ -1,32 +1,21 @@
 import { Button } from 'konsta/react';
-import { memo, useRef, useState } from 'react';
-import type { ExerciseRecord, SetData } from '../../../../shared/schemas';
-import {
-  INCLINE_UNITS,
-  SET_FIELDS,
-  type SetField,
-} from '../../../../shared/setFields';
-import {
-  roundToStorage,
-  STORAGE_SCALES,
-} from '../../../../shared/storagePrecision';
+import { memo, useRef } from 'react';
 import { formatPace, pace } from '../../../../shared/domain';
-import { PlateCalculatorSheet } from './PlateCalculatorSheet';
-import { SetFeedback } from './SetFeedback';
-import { previousLabel, type InputColumn } from './setPresentation';
-import type { SetEditor } from './useSetEditor';
+import type { ExerciseRecord, SetData } from '../../../../shared/schemas';
 import { copyableSetValues } from '../../journal';
 import { SET_TYPE_LABELS } from '../../lib/labels';
-import { BottomSheet } from '../../components/BottomSheet';
 import { prefersReducedMotion } from '../../lib/useReducedMotion';
+import { SetNumberInput, useRecordEditor } from './RecordEditorContext';
+import {
+  stepSetReps,
+  stepSetWeight,
+  weightStepForUnit,
+} from './recordMutations';
+import { previousLabel, type InputColumn } from './setPresentation';
 import { SET_SWIPE_ACTION_WIDTH, useSetSwipe } from './useSetSwipe';
 
-const SET_TYPE_OPTIONS = Object.entries(SET_TYPE_LABELS);
 const DELETE_COLLAPSE_DURATION_MS = 180;
 const DELETE_COLLAPSE_EASING = 'cubic-bezier(0.23, 1, 0.32, 1)';
-const WEIGHT_STEP_KG = 2.5;
-const WEIGHT_STEP_LBS = 5;
-const REPS_STEP = 1;
 
 export const SetRow = memo(function SetRow({
   exercise,
@@ -34,31 +23,30 @@ export const SetRow = memo(function SetRow({
   previous,
   set,
   index,
-  count,
-  nextSetIndex,
-  editor,
   active,
-  best,
   expanded,
   swipeOpen,
-  onBeforeReorder,
 }: {
   exercise: ExerciseRecord;
   columns: InputColumn[];
   previous: SetData | undefined;
   set: SetData;
   index: number;
-  count: number;
-  nextSetIndex: number;
-  editor: SetEditor;
   active: boolean;
-  best: boolean;
   expanded: boolean;
   swipeOpen: boolean;
-  onBeforeReorder?: () => void;
 }) {
-  const { setExpanded, copySet, factor, update } = editor;
-  const [plateCalcOpen, setPlateCalcOpen] = useState(false);
+  const {
+    meta: { unit, timeUnit, factor },
+    actions: {
+      updateSet,
+      deleteSet: commitDeleteSet,
+      setActiveSetId,
+      setExpandedSetId,
+      setSwipedSetId,
+      openPlateCalc,
+    },
+  } = useRecordEditor();
   const rowRef = useRef<HTMLDivElement>(null);
   const secondInputRef = useRef<HTMLInputElement>(null);
   const deletingRef = useRef(false);
@@ -67,45 +55,12 @@ export const SetRow = memo(function SetRow({
   const weightField: 'weight_kg' | 'assistance_kg' = exercise.uses_assistance
     ? 'assistance_kg'
     : 'weight_kg';
-  const weightStepDisplay =
-    editor.unit === 'lbs' ? WEIGHT_STEP_LBS : WEIGHT_STEP_KG;
-  const linkId = set.workout_exercise_id;
+  const weightStepDisplay = weightStepForUnit(unit);
   const badge = SET_TYPE_LABELS[set.set_type].badge;
   const swipe = useSetSwipe(swipeOpen, (open) =>
-    editor.setSwipedSetId(open ? set.id : null),
+    setSwipedSetId(open ? set.id : null),
   );
-  const patch = (values: Partial<SetData>) =>
-    editor.updateSet(set, values, exercise);
-  const numeric = (
-    field: SetField,
-    label: string,
-    options?: Parameters<SetEditor['numeric']>[4],
-  ) => editor.numeric(set, field, label, exercise, options);
-
-  function stepWeight(direction: -1 | 1) {
-    const currentKg = set[weightField] ?? 0;
-    const currentDisplay = currentKg * factor;
-    const nextDisplay = Math.max(
-      0,
-      currentDisplay + direction * weightStepDisplay,
-    );
-    const nextKg = Math.min(
-      SET_FIELDS[weightField].maximum,
-      roundToStorage(nextDisplay / factor, STORAGE_SCALES[weightField]),
-    );
-
-    patch({ [weightField]: nextKg });
-  }
-
-  function stepReps(direction: -1 | 1) {
-    const current = set.reps ?? 0;
-    const next = Math.max(
-      0,
-      Math.min(SET_FIELDS.reps.maximum, current + direction * REPS_STEP),
-    );
-
-    patch({ reps: next });
-  }
+  const patch = (values: Partial<SetData>) => updateSet(set, values, exercise);
 
   function deleteSet() {
     if (deletingRef.current) {
@@ -113,13 +68,13 @@ export const SetRow = memo(function SetRow({
     }
 
     deletingRef.current = true;
-    editor.setSwipedSetId(null);
+    setSwipedSetId(null);
     if (expanded) {
-      setExpanded(null);
+      setExpandedSetId(null);
     }
 
     const commitDelete = () => {
-      editor.deleteSet(set, exercise);
+      commitDeleteSet(set, exercise);
     };
     const row = rowRef.current;
 
@@ -148,21 +103,6 @@ export const SetRow = memo(function SetRow({
     );
 
     void animation.finished.finally(commitDelete);
-  }
-
-  function moveSet(offset: number) {
-    onBeforeReorder?.();
-    update((draft) => {
-      const sets = draft.sets
-        .filter((row) => row.workout_exercise_id === linkId)
-        .sort((a, b) => a.set_index - b.set_index);
-      const neighbor = index + offset;
-
-      [sets[neighbor], sets[index]] = [sets[index], sets[neighbor]];
-      sets.forEach((row, setIndex) => {
-        row.set_index = setIndex;
-      });
-    });
   }
 
   return (
@@ -205,9 +145,9 @@ export const SetRow = memo(function SetRow({
             aria-label={`${index + 1}セット目`}
             data-active={active}
             onFocusCapture={() => {
-              editor.setActiveSetId(set.id);
+              setActiveSetId(set.id);
               if (swipeOpen) {
-                editor.setSwipedSetId(null);
+                setSwipedSetId(null);
               }
             }}
           >
@@ -236,27 +176,29 @@ export const SetRow = memo(function SetRow({
               title="前回の値をこのセットにコピー"
               onClick={() => previous && patch(copyableSetValues(previous))}
             >
-              {previousLabel(previous, exercise, factor, editor.timeUnit)}
+              {previousLabel(previous, exercise, factor, timeUnit)}
             </Button>
-            {columns.map(({ field, label }, columnIndex) =>
-              numeric(
-                field,
-                label,
-                columnIndex === 0 && columns.length > 1
-                  ? {
-                      enterKeyHint: 'next',
-                      onEnter: () => secondInputRef.current?.focus(),
-                    }
-                  : {
-                      enterKeyHint: 'done',
-                      inputRef:
-                        columnIndex === columns.length - 1
-                          ? secondInputRef
-                          : undefined,
-                      onEnter: () => secondInputRef.current?.blur(),
-                    },
-              ),
-            )}
+            {columns.map(({ field, label }, columnIndex) => {
+              const isFirstOfPair = columnIndex === 0 && columns.length > 1;
+              const isLast = columnIndex === columns.length - 1;
+
+              return (
+                <SetNumberInput
+                  key={field}
+                  set={set}
+                  field={field}
+                  label={label}
+                  exercise={exercise}
+                  enterKeyHint={isFirstOfPair ? 'next' : 'done'}
+                  inputRef={isLast ? secondInputRef : undefined}
+                  onEnter={
+                    isFirstOfPair
+                      ? () => secondInputRef.current?.focus()
+                      : () => secondInputRef.current?.blur()
+                  }
+                />
+              );
+            })}
 
             <Button
               rounded
@@ -266,7 +208,7 @@ export const SetRow = memo(function SetRow({
               className="row-more icon-button size-11! shrink-0 p-0! text-xl!"
               aria-label={`セット${index + 1}の詳細`}
               aria-expanded={expanded}
-              onClick={() => setExpanded(expanded ? null : set.id)}
+              onClick={() => setExpandedSetId(expanded ? null : set.id)}
             >
               ⋯
             </Button>
@@ -281,17 +223,30 @@ export const SetRow = memo(function SetRow({
                 <div className="inline-flex h-8 items-center divide-x divide-app-ink/10 overflow-hidden rounded-lg bg-app-panel ring-1 ring-app-ink/[0.08]">
                   <button
                     type="button"
-                    aria-label={`−${weightStepDisplay}${editor.unit}`}
+                    aria-label={`−${weightStepDisplay}${unit}`}
                     className="h-full cursor-pointer px-2.5 text-xs font-semibold text-app-ink tabular-nums active:bg-app-ink/[0.08]"
-                    onClick={() => stepWeight(-1)}
+                    onClick={() =>
+                      patch({
+                        [weightField]: stepSetWeight(
+                          set,
+                          weightField,
+                          -1,
+                          unit,
+                        ),
+                      })
+                    }
                   >
                     −{weightStepDisplay}
                   </button>
                   <button
                     type="button"
-                    aria-label={`+${weightStepDisplay}${editor.unit}`}
+                    aria-label={`+${weightStepDisplay}${unit}`}
                     className="h-full cursor-pointer px-2.5 text-xs font-semibold text-app-ink tabular-nums active:bg-app-ink/[0.08]"
-                    onClick={() => stepWeight(1)}
+                    onClick={() =>
+                      patch({
+                        [weightField]: stepSetWeight(set, weightField, 1, unit),
+                      })
+                    }
                   >
                     +{weightStepDisplay}
                   </button>
@@ -300,7 +255,7 @@ export const SetRow = memo(function SetRow({
                   <button
                     type="button"
                     className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-primary/10 px-2.5 text-xs font-semibold text-primary active:bg-primary/18"
-                    onClick={() => setPlateCalcOpen(true)}
+                    onClick={() => openPlateCalc(set.id)}
                   >
                     <svg
                       viewBox="0 0 20 20"
@@ -322,7 +277,7 @@ export const SetRow = memo(function SetRow({
                   type="button"
                   aria-label="−1レップ"
                   className="h-full cursor-pointer px-2.5 text-xs font-semibold text-app-ink tabular-nums active:bg-app-ink/[0.08]"
-                  onClick={() => stepReps(-1)}
+                  onClick={() => patch({ reps: stepSetReps(set, -1) })}
                 >
                   −1回
                 </button>
@@ -330,7 +285,7 @@ export const SetRow = memo(function SetRow({
                   type="button"
                   aria-label="+1レップ"
                   className="h-full cursor-pointer px-2.5 text-xs font-semibold text-app-ink tabular-nums active:bg-app-ink/[0.08]"
-                  onClick={() => stepReps(1)}
+                  onClick={() => patch({ reps: stepSetReps(set, 1) })}
                 >
                   +1回
                 </button>
@@ -343,7 +298,7 @@ export const SetRow = memo(function SetRow({
               large
               clear
               className="set-note h-auto! min-h-11! w-full! justify-start! gap-2! px-4! py-2! text-left! text-sm! leading-relaxed! font-normal! whitespace-pre-wrap! text-app-ink/65!"
-              onClick={() => setExpanded(set.id)}
+              onClick={() => setExpandedSetId(set.id)}
             >
               <svg
                 className="mt-1 size-4 shrink-0 self-start text-app-ink/35"
@@ -370,124 +325,6 @@ export const SetRow = memo(function SetRow({
           ) : null}
         </div>
       </div>
-      {plateCalcOpen && (
-        <PlateCalculatorSheet
-          weightKg={set.weight_kg}
-          unit={editor.unit}
-          onApplyWeightKg={(weightKg) => patch({ weight_kg: weightKg })}
-          onClose={() => setPlateCalcOpen(false)}
-        />
-      )}
-      {expanded && (
-        <BottomSheet
-          title={`${exercise.name}・セット${index + 1}`}
-          onClose={() => setExpanded(null)}
-        >
-          <div className="set-details space-y-4">
-            <SetFeedback
-              exercise={exercise}
-              set={set}
-              previous={previous}
-              best={best}
-              unit={editor.unit}
-            />
-            <div className="fields grid grid-cols-2 gap-4">
-              <label>
-                セット種別
-                <select
-                  value={set.set_type}
-                  onChange={(e) =>
-                    patch({
-                      set_type: e.target.value as SetData['set_type'],
-                    })
-                  }
-                >
-                  {SET_TYPE_OPTIONS.map(([type, { option }]) => (
-                    <option key={type} value={type}>
-                      {option}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {!cardio && (
-                <label>
-                  残り可能回数（任意）
-                  {numeric('rir', 'RIR 0〜10')}
-                </label>
-              )}
-              {cardio && (
-                <>
-                  <label>傾斜{numeric('incline_value', '傾斜')}</label>
-                  <label>
-                    傾斜の単位
-                    <select
-                      value={set.incline_unit}
-                      onChange={(e) =>
-                        patch({
-                          incline_unit: e.target
-                            .value as SetData['incline_unit'],
-                        })
-                      }
-                    >
-                      <option value={INCLINE_UNITS.PERCENT}>勾配 %</option>
-                      <option value={INCLINE_UNITS.DEGREES}>角度 °</option>
-                    </select>
-                  </label>
-                </>
-              )}
-            </div>
-            <label>
-              メモ
-              <textarea
-                aria-label="セットメモ"
-                value={set.notes}
-                onChange={(e) => patch({ notes: e.target.value })}
-              />
-            </label>
-            <div className="actions flex flex-wrap items-center gap-2">
-              <Button
-                rounded
-                large
-                inline
-                clear
-                onClick={() => copySet(linkId, nextSetIndex, set)}
-              >
-                このセットをコピー
-              </Button>
-              <Button
-                rounded
-                large
-                inline
-                clear
-                disabled={!index}
-                onClick={() => moveSet(-1)}
-              >
-                上へ
-              </Button>
-              <Button
-                rounded
-                large
-                inline
-                clear
-                disabled={index === count - 1}
-                onClick={() => moveSet(1)}
-              >
-                下へ
-              </Button>
-              <Button
-                rounded
-                large
-                inline
-                clear
-                className="danger-text text-red-600! dark:text-red-300!"
-                onClick={deleteSet}
-              >
-                削除
-              </Button>
-            </div>
-          </div>
-        </BottomSheet>
-      )}
     </div>
   );
 });

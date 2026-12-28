@@ -1,18 +1,48 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { ExercisePreviousData } from '../shared/schemas';
+import { REST_SECONDS } from '../shared/setFields';
+import { emptyState } from '../shared/state';
+import { readSupersetPairs, toggleSupersetPair } from '../shared/superset';
+import { groupRecordDisplayBlocks } from '../frontend/src/features/record/displayBlocks';
 import {
-  indexRecordDay,
+  indexScopedRecordDay,
   recordDay,
 } from '../frontend/src/features/record/recordDay';
+import {
+  buildSetFieldSpec,
+  deleteSetFromDraft,
+  deleteWorkoutExercise,
+  deleteWorkoutSession,
+  reorderExerciseSets,
+  reorderWorkoutExercises,
+  restoreDeletedSet,
+  stepSetReps,
+  stepSetWeight,
+  updateExerciseRestSeconds,
+} from '../frontend/src/features/record/recordMutations';
 import {
   clonedSet,
   copyableSetValues,
   selectExerciseOnDate,
 } from '../frontend/src/journal/recordState';
-import { emptyState } from '../shared/state';
+import { buildExerciseContext } from '../frontend/src/lib/localQueries';
+import { summarizeTemplates } from '../frontend/src/lib/templateCatalog';
 import { fixture } from './helpers/fixture';
 
-test('同じ日のセット入力は過去の索引を再利用し、番号順・実施済み・自己ベストを更新する', () => {
+function buildPreviousMap(
+  data: ReturnType<typeof fixture>,
+  date: string,
+): Map<string, ExercisePreviousData> {
+  return new Map(
+    data.exercises.map((exercise) => [
+      exercise.id,
+      buildExerciseContext(data, date, exercise.id),
+    ]),
+  );
+}
+
+test('同じ日のセット入力は本番の indexScopedRecordDay 索引を再利用し、番号順・実施済み・自己ベストを更新する', () => {
   const data = fixture();
   const [previous] = data.sets;
   const date = '2026-11-02';
@@ -39,7 +69,7 @@ test('同じ日のセット入力は過去の索引を再利用し、番号順�
   data.workout_exercises.push(link);
   data.sets.push(second, first);
 
-  const index = indexRecordDay(data, date);
+  const index = indexScopedRecordDay(data, date, buildPreviousMap(data, date));
   const before = recordDay(index, data.sets).entries[0];
   const edited = { ...first, weight_kg: 50, reps: 10, is_completed: true };
   const after = recordDay(index, [previous, second, edited]).entries[0];
@@ -166,7 +196,8 @@ test('同日の複数枠に回数ラベルを付け、過去日の複数枠と�
   data.workout_exercises.push(bikeFirst, todayBench);
   data.sets.push(bikeFirstSet);
 
-  const singleIndex = indexRecordDay(data, date);
+  const previousMap = buildPreviousMap(data, date);
+  const singleIndex = indexScopedRecordDay(data, date, previousMap);
   const singleEntries = recordDay(singleIndex, data.sets).entries;
 
   assert.equal(singleEntries[0].occurrenceLabel, undefined);
@@ -184,7 +215,7 @@ test('同日の複数枠に回数ラベルを付け、過去日の複数枠と�
   };
 
   data.workout_exercises.push(bikeSecond, bikeThird);
-  const multiIndex = indexRecordDay(data, date);
+  const multiIndex = indexScopedRecordDay(data, date, previousMap);
   const multiEntries = recordDay(
     multiIndex,
     data.sets,
@@ -199,6 +230,16 @@ test('同日の複数枠に回数ラベルを付け、過去日の複数枠と�
   assert.deepEqual(multiEntries[0].previousSets, [pastSetFirst]);
   assert.deepEqual(multiEntries[2].previousSets, [pastSetSecond]);
   assert.deepEqual(multiEntries[3].previousSets, [pastSetSecond]);
+
+  // スーパーセット編成の単体テスト
+  toggleSupersetPair(data.settings, today.id, bikeFirst.id, todayBench.id);
+  const blocks = groupRecordDisplayBlocks(
+    multiEntries,
+    readSupersetPairs(data.settings, today.id),
+  );
+
+  assert.equal(blocks[0].kind, 'superset');
+  assert.equal(blocks[1].kind, 'single');
 });
 
 test('前回値の転記とセット複製は計測値だけを引き継ぎ、メモを上書き・複製しない', () => {
@@ -226,4 +267,132 @@ test('前回値の転記とセット複製は計測値だけを引き継ぎ、�
   assert.equal(copied.reps, 8);
   assert.equal(copied.is_completed, false);
   assert.equal(copied.notes, '');
+});
+
+test('recordMutations は境界外操作・孤児復元・重複復元・セッション削除の不変条件を保つ', () => {
+  const draft = fixture();
+  const workout = draft.workouts[0];
+  const link = draft.workout_exercises[0];
+  const set0 = draft.sets[0];
+  const set1 = { ...set0, id: 'set-1', set_index: 1, weight_kg: 70 };
+
+  draft.sets.push(set1);
+
+  // 境界外並替は false で無害に拒否
+  assert.equal(reorderExerciseSets(draft, link.id, 0, -1), false);
+  assert.equal(reorderExerciseSets(draft, link.id, 1, 1), false);
+  assert.equal(reorderExerciseSets(draft, link.id, 0, 1), true);
+  assert.deepEqual(
+    draft.sets
+      .filter((row) => row.workout_exercise_id === link.id)
+      .sort((a, b) => a.set_index - b.set_index)
+      .map((row) => [row.id, row.set_index]),
+    [
+      [set1.id, 0],
+      [set0.id, 1],
+    ],
+  );
+
+  // セット削除と冪等復元・親リンク欠落時の孤児復元拒否
+  const snapshot = { ...set1 };
+
+  deleteSetFromDraft(draft, snapshot.id);
+  assert.equal(draft.sets.length, 1);
+  assert.equal(draft.sets[0].set_index, 0);
+
+  assert.equal(restoreDeletedSet(draft, snapshot), true);
+  assert.equal(restoreDeletedSet(draft, snapshot), false);
+  assert.equal(
+    restoreDeletedSet(draft, {
+      ...snapshot,
+      id: 'orphan-set',
+      workout_exercise_id: 'missing-link',
+    }),
+    false,
+  );
+
+  // 数値刻みと異常休憩秒数のクランプ
+  assert.equal(
+    stepSetWeight({ ...set0, weight_kg: 0 }, 'weight_kg', -1, 'kg'),
+    0,
+  );
+  assert.equal(stepSetReps({ ...set0, reps: 0 }, -1), 0);
+  const spec = buildSetFieldSpec(
+    { ...set0, duration_seconds: 90 },
+    'duration_seconds',
+    'kg',
+    'minutes',
+  );
+
+  assert.equal(spec.displayValue, 1.5);
+  assert.equal(spec.toStored(1.5), 90);
+
+  updateExerciseRestSeconds(draft, link.id, link.exercise_id, 99_999);
+  assert.equal(draft.workout_exercises[0].rest_seconds, REST_SECONDS.maximum);
+  updateExerciseRestSeconds(draft, link.id, link.exercise_id, Number.NaN);
+  assert.equal(draft.workout_exercises[0].rest_seconds, REST_SECONDS.maximum);
+
+  // 種目並替と削除時のスーパーセット掃除
+  const secondLink = { ...link, id: 'link-2', order_index: 1 };
+
+  draft.workout_exercises.push(secondLink);
+  toggleSupersetPair(draft.settings, workout.id, link.id, secondLink.id);
+  assert.equal(reorderWorkoutExercises(draft, workout.id, 0, -1), false);
+  assert.equal(reorderWorkoutExercises(draft, workout.id, 0, 1), true);
+  deleteWorkoutExercise(draft, secondLink.id);
+  assert.deepEqual(readSupersetPairs(draft.settings, workout.id), []);
+
+  // セッション削除は配下リンク・セット・スーパーセットを孤児なく全消去
+  deleteWorkoutSession(draft, workout.id);
+  assert.equal(draft.workouts.length, 0);
+  assert.equal(draft.workout_exercises.length, 0);
+  assert.equal(draft.sets.length, 0);
+});
+
+test('summarizeTemplates は種目順を保ち O(N+M) で一貫した区切り字幕を組み立てる', () => {
+  const base = fixture();
+  const [ex1] = base.exercises;
+  const ex2 = { ...ex1, id: 'ex-2', name: 'インクラインプレス' };
+  const summaries = summarizeTemplates(
+    [
+      {
+        id: 'tpl-1',
+        name: '胸の日',
+        description: '',
+        created_at: ex1.created_at,
+        updated_at: ex1.updated_at,
+      },
+      {
+        id: 'tpl-empty',
+        name: '空テンプレート',
+        description: '',
+        created_at: ex1.created_at,
+        updated_at: ex1.updated_at,
+      },
+    ],
+    [
+      {
+        id: 'te-2',
+        template_id: 'tpl-1',
+        exercise_id: ex2.id,
+        order_index: 1,
+        target_sets: 3,
+        target_reps: 10,
+        notes: '',
+      },
+      {
+        id: 'te-1',
+        template_id: 'tpl-1',
+        exercise_id: ex1.id,
+        order_index: 0,
+        target_sets: 3,
+        target_reps: 10,
+        notes: '',
+      },
+    ],
+    [ex1, ex2],
+  );
+
+  assert.equal(summaries[0].subtitle, `${ex1.name} · ${ex2.name}`);
+  assert.equal(summaries[1].subtitle, '種目なし');
 });

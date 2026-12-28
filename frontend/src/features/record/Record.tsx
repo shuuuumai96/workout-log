@@ -12,25 +12,14 @@ import {
 } from 'react';
 import { useLocation } from 'react-router-dom';
 import { DEFAULT_REST_SECONDS } from '../../../../shared/domain';
-import { writeExerciseRestSeconds } from '../../../../shared/exerciseRest';
 import { missingSetInput } from '../../../../shared/exerciseRules';
 import type { ExerciseRecord, SetData } from '../../../../shared/schemas';
-import {
-  clearSessionSupersets,
-  readSupersetPairs,
-} from '../../../../shared/superset';
+import { readSupersetPairs } from '../../../../shared/superset';
 import { BottomSheet } from '../../components/BottomSheet';
 import { ConfirmSheet } from '../../components/ConfirmSheet';
 import { ArrowIcon } from '../../components/Icons';
 import { RetryAlert } from '../../components/RetryAlert';
 import { UndoToast } from '../../components/UndoToast';
-import {
-  readTimeUnit,
-  readWeightUnit,
-  writeTimeUnit,
-  writeWeightUnit,
-} from '../../lib/inputPreferences';
-import { triggerHaptic } from '../../lib/nativeBridge';
 import {
   applyTemplateToDate,
   dayContextsAtom,
@@ -52,20 +41,41 @@ import {
   type UpdateSet,
 } from '../../journal';
 import { dateLabel, shiftDate } from '../../lib/dates';
+import {
+  readTimeUnit,
+  readWeightUnit,
+  writeTimeUnit,
+  writeWeightUnit,
+} from '../../lib/inputPreferences';
+import { triggerHaptic } from '../../lib/nativeBridge';
 import { useSwipePaging } from '../../lib/useSwipePaging';
 import { groupRecordDisplayBlocks } from './displayBlocks';
+import { PlateCalculatorSheet } from './PlateCalculatorSheet';
 import { RecordControls, type RecordTimerProps } from './RecordControls';
 import { RecordDayFooter } from './RecordDayFooter';
-import { RecordEmptyState } from './RecordEmptyState';
+import { RecordEditorContext } from './RecordEditorContext';
+import { RecordEmptyState, RecordLoadErrorState } from './RecordEmptyState';
 import { RecordExerciseList } from './RecordExerciseList';
+import { SetDetailSheet } from './SetDetailSheet';
 import {
   indexScopedRecordDay,
   recordDay,
   type RecordExercise,
 } from './recordDay';
+import {
+  appendSetToLink,
+  deleteSetFromDraft,
+  deleteWorkoutSession,
+  restoreDeletedSet,
+  updateExerciseRestSeconds,
+} from './recordMutations';
+import {
+  WEIGHT_UNITS,
+  type TimeUnit,
+  type WeightUnit,
+} from './setPresentation';
 import { useFlipList } from './useFlipList';
 import { useRecordTransition } from './useRecordTransition';
-import { useSetEditor, type TimeUnit, type WeightUnit } from './useSetEditor';
 
 const MoveWorkoutSheet = lazy(() =>
   import('./MoveWorkoutSheet').then((module) => ({
@@ -92,6 +102,32 @@ const PANEL_FALLBACK = (
     読み込み中…
   </p>
 );
+
+function findSetContext(
+  entries: readonly RecordExercise[],
+  setId: string | null,
+) {
+  if (!setId) {
+    return null;
+  }
+
+  for (const entry of entries) {
+    const index = entry.sets.findIndex((row) => row.id === setId);
+
+    if (index >= 0) {
+      const lastSet = entry.sets.at(-1);
+
+      return {
+        entry,
+        set: entry.sets[index],
+        index,
+        nextSetIndex: (lastSet?.set_index ?? -1) + 1,
+      };
+    }
+  }
+
+  return null;
+}
 
 export default function Record({
   date,
@@ -163,6 +199,10 @@ export default function Record({
   const [unit, setUnitState] = useState<WeightUnit>(readWeightUnit);
   const [timeUnit, setTimeUnitState] = useState<TimeUnit>(readTimeUnit);
   const [activeLinkId, setActiveLinkId] = useState<string | null>(null);
+  const [activeSetId, setActiveSetId] = useState<string | null>(null);
+  const [expandedSetId, setExpandedSetId] = useState<string | null>(null);
+  const [swipedSetId, setSwipedSetId] = useState<string | null>(null);
+  const [plateCalcSetId, setPlateCalcSetId] = useState<string | null>(null);
 
   const setUnit = useCallback((next: WeightUnit) => {
     setUnitState(next);
@@ -203,12 +243,21 @@ export default function Record({
     [date, changeSet],
   );
 
+  const copySet = useCallback(
+    (linkId: string, nextSetIndex: number, source?: SetData) => {
+      update((draft) => {
+        appendSetToLink(draft, linkId, nextSetIndex, source);
+      });
+    },
+    [update],
+  );
+
   const handleDeleteSet = useCallback(
     (set: SetData, exercise: ExerciseRecord) => {
       const snapshot = { ...set };
 
       update((draft) => {
-        draft.sets = draft.sets.filter((row) => row.id !== snapshot.id);
+        deleteSetFromDraft(draft, snapshot.id);
       });
       setDeletedSet({ set: snapshot, exerciseName: exercise.name });
     },
@@ -224,34 +273,32 @@ export default function Record({
     const restored = deletedSet.set;
 
     update((draft) => {
-      if (draft.sets.some((row) => row.id === restored.id)) {
-        return;
-      }
-
-      const siblings = draft.sets
-        .filter(
-          (row) => row.workout_exercise_id === restored.workout_exercise_id,
-        )
-        .sort((a, b) => a.set_index - b.set_index);
-      const insertAt = Math.min(restored.set_index, siblings.length);
-
-      siblings.splice(insertAt, 0, restored);
-      siblings.forEach((row, idx) => {
-        row.set_index = idx;
-      });
-      draft.sets.push(restored);
+      restoreDeletedSet(draft, restored);
     });
     setDeletedSet(null);
   }, [deletedSet, update]);
 
-  const editing = useSetEditor(
-    update,
-    updateSet,
-    unit,
-    timeUnit,
-    handleDeleteSet,
+  const editorContextValue = useMemo(
+    () => ({
+      meta: {
+        unit,
+        timeUnit,
+        factor: WEIGHT_UNITS[unit].factor,
+      },
+      actions: {
+        update,
+        updateSet,
+        copySet,
+        deleteSet: handleDeleteSet,
+        setActiveSetId,
+        setExpandedSetId,
+        setSwipedSetId,
+        openPlateCalc: setPlateCalcSetId,
+      },
+    }),
+    [unit, timeUnit, update, updateSet, copySet, handleDeleteSet],
   );
-  const { setActiveSetId } = editing.editor;
+
   const { hash, pathname } = useLocation();
   const activateLink = useCallback((linkId: string) => {
     setActiveLinkId(linkId);
@@ -328,6 +375,14 @@ export default function Record({
         entries[0]
       )?.link.id;
   const currentEntry = entries.find(({ link }) => link.id === currentLinkId);
+  const expandedSetContext = useMemo(
+    () => findSetContext(entries, expandedSetId),
+    [entries, expandedSetId],
+  );
+  const plateCalcContext = useMemo(
+    () => findSetContext(entries, plateCalcSetId),
+    [entries, plateCalcSetId],
+  );
 
   const handleChangeExerciseRestSeconds = useCallback(
     (seconds: number) => {
@@ -339,30 +394,25 @@ export default function Record({
       const targetExerciseId = currentEntry.exercise.id;
 
       update((draft) => {
-        const link = draft.workout_exercises.find(
-          (row) => row.id === targetLinkId,
+        updateExerciseRestSeconds(
+          draft,
+          targetLinkId,
+          targetExerciseId,
+          seconds,
         );
-
-        if (link) {
-          link.rest_seconds = seconds;
-        }
-
-        writeExerciseRestSeconds(draft.settings, targetExerciseId, seconds);
       });
     },
     [currentEntry, update],
   );
 
-  const timerContext = useMemo(
-    () => ({
-      exerciseId: currentEntry?.exercise.id,
-      exerciseName: currentEntry?.exercise.name,
-      exerciseRestSeconds: currentEntry?.link.rest_seconds,
-      onChangeExerciseRestSeconds: handleChangeExerciseRestSeconds,
-      autoStartTrigger,
-    }),
-    [currentEntry, handleChangeExerciseRestSeconds, autoStartTrigger],
-  );
+  const timerSlot = renderTimer?.({
+    shown: !summary && hasExercises,
+    exerciseId: currentEntry?.exercise.id,
+    exerciseName: currentEntry?.exercise.name,
+    exerciseRestSeconds: currentEntry?.link.rest_seconds,
+    onChangeExerciseRestSeconds: handleChangeExerciseRestSeconds,
+    autoStartTrigger,
+  });
 
   const supersetPairs = useMemo(
     () => (workout ? readSupersetPairs(data.settings, workout.id) : []),
@@ -385,7 +435,13 @@ export default function Record({
   const dateSwipe = useSwipePaging({
     onPrevious: () => onDateChange(shiftDate(date, -1)),
     onNext: () => onDateChange(shiftDate(date, 1)),
-    enabled: !summary && !moving && !savingTemplate && !menuOpen,
+    enabled:
+      !summary &&
+      !moving &&
+      !savingTemplate &&
+      !menuOpen &&
+      !expandedSetContext &&
+      !plateCalcContext,
     ignoreSelector: RECORD_SWIPE_IGNORE,
   });
   const setViewContentElement = useCallback(
@@ -405,233 +461,267 @@ export default function Record({
         : null,
     );
     setActiveSetId(null);
+    setExpandedSetId(null);
+    setPlateCalcSetId(null);
     setDeletedSet(null);
-  }, [date, hash, setActiveSetId]);
+  }, [date, hash]);
+
+  const showLoadError = Boolean(
+    dayLoadError && !loadedDays.has(date) && !workout,
+  );
 
   return (
-    <div
-      className="record-page touch-pan-y touch-pinch-zoom"
-      {...dateSwipe.handlers}
-    >
-      <RecordControls
-        date={date}
-        onDateChange={onDateChange}
-        onPickExercise={onPickExercise}
-        shown={!summary}
-        recordVisible={visible && pathname === RECORD_PATH}
-        exerciseCount={entries.length}
-        completeCount={completeCount}
-        hasStrength={hasStrength}
-        hasCardio={hasCardio}
-        unit={unit}
-        timeUnit={timeUnit}
-        setUnit={setUnit}
-        setTimeUnit={setTimeUnit}
-        onOpenMenuBoard={renderMenuBoard ? () => setMenuOpen(true) : undefined}
-        hasWorkout={Boolean(workout)}
-        onMoveWorkout={workout ? () => setMoving(true) : undefined}
-        onSaveTemplate={
-          workout
-            ? () => {
-                setTemplateFeedback('');
-                setSavingTemplate(true);
-              }
-            : undefined
-        }
-        onDeleteWorkout={workout ? () => setDeletingWorkout(true) : undefined}
-        timerContext={timerContext}
-        renderTimer={renderTimer}
-      />
-      {visible && (
-        <div ref={setViewContentElement} className="record-view-content">
-          {summary ? (
-            <Suspense fallback={PANEL_FALLBACK}>
-              <SessionSummary
-                entries={entries}
-                date={date}
-                onBack={() => setSummary(false)}
-                unit={unit}
-                timeUnit={timeUnit}
-              />
-            </Suspense>
-          ) : (
-            <>
-              {menuOpen && renderMenuBoard && (
-                <BottomSheet
-                  title="メニュー表"
-                  closeLabel="閉じる"
-                  onClose={() => setMenuOpen(false)}
-                >
-                  {renderMenuBoard({
-                    date,
-                    onApplied: (firstLinkId) => {
-                      setMenuOpen(false);
-                      setActiveLinkId(firstLinkId);
-                    },
-                    onClose: () => setMenuOpen(false),
-                  })}
-                </BottomSheet>
-              )}
-              {moving && workout && (
-                <Suspense fallback={null}>
-                  <MoveWorkoutSheet
-                    data={data}
-                    workout={workout}
-                    update={update}
-                    onMoved={onDateChange}
-                    onClose={() => setMoving(false)}
-                  />
-                </Suspense>
-              )}
-              {savingTemplate && workout && (
-                <Suspense fallback={null}>
-                  <SaveTemplateSheet
-                    defaultName={`${dateLabel(date)}のメニュー`}
-                    exerciseCount={entries.length}
-                    onSave={(name, description) => {
-                      update((draft) => {
-                        saveSessionAsTemplate(
-                          draft,
-                          workout.id,
-                          name,
-                          description,
+    <RecordEditorContext value={editorContextValue}>
+      <div
+        className="record-page touch-pan-y touch-pinch-zoom"
+        {...dateSwipe.handlers}
+      >
+        <RecordControls
+          date={date}
+          onDateChange={onDateChange}
+          onPickExercise={onPickExercise}
+          shown={!summary}
+          recordVisible={visible && pathname === RECORD_PATH}
+          exerciseCount={entries.length}
+          completeCount={completeCount}
+          hasStrength={hasStrength}
+          hasCardio={hasCardio}
+          unit={unit}
+          timeUnit={timeUnit}
+          setUnit={setUnit}
+          setTimeUnit={setTimeUnit}
+          onOpenMenuBoard={
+            renderMenuBoard ? () => setMenuOpen(true) : undefined
+          }
+          hasWorkout={Boolean(workout)}
+          onMoveWorkout={workout ? () => setMoving(true) : undefined}
+          onSaveTemplate={
+            workout
+              ? () => {
+                  setTemplateFeedback('');
+                  setSavingTemplate(true);
+                }
+              : undefined
+          }
+          onDeleteWorkout={workout ? () => setDeletingWorkout(true) : undefined}
+          timerSlot={timerSlot}
+        />
+        {visible && (
+          <div ref={setViewContentElement} className="record-view-content">
+            {summary ? (
+              <Suspense fallback={PANEL_FALLBACK}>
+                <SessionSummary
+                  entries={entries}
+                  date={date}
+                  onBack={() => setSummary(false)}
+                  unit={unit}
+                  timeUnit={timeUnit}
+                />
+              </Suspense>
+            ) : (
+              <>
+                {menuOpen && renderMenuBoard && (
+                  <BottomSheet
+                    title="メニュー表"
+                    closeLabel="閉じる"
+                    onClose={() => setMenuOpen(false)}
+                  >
+                    {renderMenuBoard({
+                      date,
+                      onApplied: (firstLinkId) => {
+                        setMenuOpen(false);
+                        setActiveLinkId(firstLinkId);
+                      },
+                      onClose: () => setMenuOpen(false),
+                    })}
+                  </BottomSheet>
+                )}
+                {moving && workout && (
+                  <Suspense fallback={null}>
+                    <MoveWorkoutSheet
+                      data={data}
+                      workout={workout}
+                      update={update}
+                      onMoved={onDateChange}
+                      onClose={() => setMoving(false)}
+                    />
+                  </Suspense>
+                )}
+                {savingTemplate && workout && (
+                  <Suspense fallback={null}>
+                    <SaveTemplateSheet
+                      defaultName={`${dateLabel(date)}のメニュー`}
+                      exerciseCount={entries.length}
+                      onSave={(name, description) => {
+                        update((draft) => {
+                          saveSessionAsTemplate(
+                            draft,
+                            workout.id,
+                            name,
+                            description,
+                          );
+                        });
+                        setSavingTemplate(false);
+                        setTemplateFeedback(
+                          `テンプレート「${name}」を保存しました。`,
                         );
-                      });
-                      setSavingTemplate(false);
-                      setTemplateFeedback(
-                        `テンプレート「${name}」を保存しました。`,
-                      );
-                    }}
-                    onClose={() => setSavingTemplate(false)}
-                  />
-                </Suspense>
-              )}
-              {templateFeedback && (
-                <p
-                  role="status"
-                  className="my-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
-                >
-                  {templateFeedback}
-                </p>
-              )}
-              {dayLoadError &&
-                (hasExercises || workout || loadedDays.has(date)) && (
-                  <RetryAlert
-                    message={dayLoadError}
-                    onRetry={() => void ensureDay(date)}
+                      }}
+                      onClose={() => setSavingTemplate(false)}
+                    />
+                  </Suspense>
+                )}
+                {templateFeedback && (
+                  <p
+                    role="status"
+                    className="my-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
+                  >
+                    {templateFeedback}
+                  </p>
+                )}
+                {dayLoadError &&
+                  (hasExercises || workout || loadedDays.has(date)) && (
+                    <RetryAlert
+                      message={dayLoadError}
+                      onRetry={() => void ensureDay(date)}
+                    />
+                  )}
+                {initialDayLoading ? (
+                  PANEL_FALLBACK
+                ) : !hasExercises ? (
+                  showLoadError ? (
+                    <RecordLoadErrorState
+                      error={dayLoadError!}
+                      onRetry={() => void ensureDay(date)}
+                      onPickExercise={onPickExercise}
+                    />
+                  ) : (
+                    <RecordEmptyState
+                      templates={data.workout_templates}
+                      templateExercises={data.template_exercises}
+                      exercises={data.exercises}
+                      onPickExercise={onPickExercise}
+                      onApplyTemplate={(templateId) => {
+                        let firstLinkId: string | undefined;
+
+                        stageRecord(date, (draft) => {
+                          firstLinkId = applyTemplateToDate(
+                            draft,
+                            templateId,
+                            date,
+                          );
+                        });
+                        if (firstLinkId) {
+                          setActiveLinkId(firstLinkId);
+                        }
+                      }}
+                    />
+                  )
+                ) : null}
+                <RecordExerciseList
+                  containerRef={exerciseFlip.containerRef}
+                  displayBlocks={displayBlocks}
+                  entries={entries}
+                  workout={workout}
+                  supersetPairs={supersetPairs}
+                  currentLinkId={currentLinkId ?? undefined}
+                  activeSetId={activeSetId}
+                  expandedSetId={expandedSetId}
+                  swipedSetId={swipedSetId}
+                  onActivateLink={activateLink}
+                  onBeforeReorder={exerciseFlip.capture}
+                  onJumpToExercise={jumpToExercise}
+                />
+                {hasExercises && (
+                  <Button
+                    rounded
+                    large
+                    inline
+                    clear
+                    className="add-exercise-bottom my-2 h-12! w-full!"
+                    onClick={onPickExercise}
+                  >
+                    <span aria-hidden="true">＋</span>種目を追加
+                  </Button>
+                )}
+                {completeCount > 0 && (
+                  <Button
+                    rounded
+                    large
+                    inline
+                    clear
+                    className="session-finish mt-4 h-12! w-full! gap-1.5"
+                    onClick={() => setSummary(true)}
+                  >
+                    <span>成果を見る</span>
+                    <ArrowIcon direction="right" className="size-4" />
+                  </Button>
+                )}
+                {workout && (
+                  <RecordDayFooter
+                    workout={workout}
+                    onChangeNotes={(notes) =>
+                      changeWorkoutNotes(date, workout.id, notes)
+                    }
                   />
                 )}
-              {initialDayLoading ? (
-                PANEL_FALLBACK
-              ) : !hasExercises ? (
-                <RecordEmptyState
-                  dayLoadError={dayLoadError}
-                  showLoadError={Boolean(
-                    dayLoadError && !loadedDays.has(date) && !workout,
-                  )}
-                  templates={data.workout_templates}
-                  templateExercises={data.template_exercises}
-                  exercises={data.exercises}
-                  onRetry={() => void ensureDay(date)}
-                  onPickExercise={onPickExercise}
-                  onApplyTemplate={(templateId) => {
-                    let firstLinkId: string | undefined;
-
-                    stageRecord(date, (draft) => {
-                      firstLinkId = applyTemplateToDate(
-                        draft,
-                        templateId,
-                        date,
-                      );
-                    });
-                    if (firstLinkId) {
-                      setActiveLinkId(firstLinkId);
+                {expandedSetContext && (
+                  <SetDetailSheet
+                    exercise={expandedSetContext.entry.exercise}
+                    set={expandedSetContext.set}
+                    previous={
+                      expandedSetContext.entry.previousSets[
+                        expandedSetContext.index
+                      ]
                     }
-                  }}
-                />
-              ) : null}
-              <RecordExerciseList
-                containerRef={exerciseFlip.containerRef}
-                displayBlocks={displayBlocks}
-                entries={entries}
-                workout={workout}
-                supersetPairs={supersetPairs}
-                currentLinkId={currentLinkId ?? undefined}
-                editing={editing}
-                update={update}
-                onActivateLink={activateLink}
-                onBeforeReorder={exerciseFlip.capture}
-                onJumpToExercise={jumpToExercise}
-              />
-              {hasExercises && (
-                <Button
-                  rounded
-                  large
-                  inline
-                  clear
-                  className="add-exercise-bottom my-2 h-12! w-full!"
-                  onClick={onPickExercise}
-                >
-                  <span aria-hidden="true">＋</span>種目を追加
-                </Button>
-              )}
-              {completeCount > 0 && (
-                <Button
-                  rounded
-                  large
-                  inline
-                  clear
-                  className="session-finish mt-4 h-12! w-full! gap-1.5"
-                  onClick={() => setSummary(true)}
-                >
-                  <span>成果を見る</span>
-                  <ArrowIcon direction="right" className="size-4" />
-                </Button>
-              )}
-              {workout && (
-                <RecordDayFooter
-                  workout={workout}
-                  onChangeNotes={(notes) =>
-                    changeWorkoutNotes(date, workout.id, notes)
-                  }
-                />
-              )}
-              {deletingWorkout && workout && (
-                <ConfirmSheet
-                  title="この日の記録を削除"
-                  message={`${dateLabel(date)}の種目・セット・メモをすべて削除します。`}
-                  confirmLabel="削除する"
-                  onConfirm={() => {
-                    update((draft) => {
-                      const ids = new Set(entries.map(({ link }) => link.id));
-
-                      draft.sets = draft.sets.filter(
-                        (row) => !ids.has(row.workout_exercise_id),
-                      );
-                      draft.workout_exercises = draft.workout_exercises.filter(
-                        (row) => !ids.has(row.id),
-                      );
-                      draft.workouts = draft.workouts.filter(
-                        (row) => row.id !== workout.id,
-                      );
-                      clearSessionSupersets(draft.settings, workout.id);
-                    });
-                  }}
-                  onClose={() => setDeletingWorkout(false)}
-                />
-              )}
-              {deletedSet && (
-                <UndoToast
-                  key={deletedSet.set.id}
-                  message={`${deletedSet.exerciseName}のセットを削除しました`}
-                  onUndo={handleUndoDeleteSet}
-                  onDismiss={() => setDeletedSet(null)}
-                />
-              )}
-            </>
-          )}
-        </div>
-      )}
-    </div>
+                    index={expandedSetContext.index}
+                    count={expandedSetContext.entry.sets.length}
+                    nextSetIndex={expandedSetContext.nextSetIndex}
+                    best={expandedSetContext.entry.bestSetIds.has(
+                      expandedSetContext.set.id,
+                    )}
+                    onClose={() => setExpandedSetId(null)}
+                  />
+                )}
+                {plateCalcContext && (
+                  <PlateCalculatorSheet
+                    weightKg={plateCalcContext.set.weight_kg}
+                    unit={unit}
+                    onApplyWeightKg={(weightKg) =>
+                      updateSet(
+                        plateCalcContext.set,
+                        { weight_kg: weightKg },
+                        plateCalcContext.entry.exercise,
+                      )
+                    }
+                    onClose={() => setPlateCalcSetId(null)}
+                  />
+                )}
+                {deletingWorkout && workout && (
+                  <ConfirmSheet
+                    title="この日の記録を削除"
+                    message={`${dateLabel(date)}の種目・セット・メモをすべて削除します。`}
+                    confirmLabel="削除する"
+                    onConfirm={() => {
+                      update((draft) => {
+                        deleteWorkoutSession(draft, workout.id);
+                      });
+                    }}
+                    onClose={() => setDeletingWorkout(false)}
+                  />
+                )}
+                {deletedSet && (
+                  <UndoToast
+                    key={deletedSet.set.id}
+                    message={`${deletedSet.exerciseName}のセットを削除しました`}
+                    onUndo={handleUndoDeleteSet}
+                    onDismiss={() => setDeletedSet(null)}
+                  />
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </RecordEditorContext>
   );
 }
