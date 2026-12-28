@@ -1,8 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react';
-
-const POINTER_DOWN_EVENT = 'pointerdown';
-const KEY_DOWN_EVENT = 'keydown';
-const ESCAPE_KEY = 'Escape';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { useDismissibleLayer } from './useDismissibleLayer';
 
 export function ItemMenu({
   label,
@@ -15,51 +12,29 @@ export function ItemMenu({
 }) {
   const menuRef = useRef<HTMLDetailsElement>(null);
   const summaryRef = useRef<HTMLElement>(null);
+  const [open, setOpen] = useState(false);
 
-  useEffect(() => {
-    const menu = menuRef.current;
-
-    if (!menu) {
-      return;
+  const dismiss = useCallback(() => {
+    if (menuRef.current) {
+      menuRef.current.open = false;
     }
 
-    const close = (restoreFocus = false) => {
-      if (menu.open) {
-        menu.open = false;
-        if (restoreFocus) {
-          summaryRef.current?.focus({ preventScroll: true });
-        }
-      }
-    };
-
-    const handlePointerDown = (event: PointerEvent) => {
-      if (
-        menu.open &&
-        event.target instanceof Node &&
-        !menu.contains(event.target)
-      ) {
-        close();
-      }
-    };
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (menu.open && event.key === ESCAPE_KEY) {
-        event.preventDefault();
-        close(true);
-      }
-    };
-
-    document.addEventListener(POINTER_DOWN_EVENT, handlePointerDown, true);
-    document.addEventListener(KEY_DOWN_EVENT, handleKeyDown);
-
-    return () => {
-      document.removeEventListener(POINTER_DOWN_EVENT, handlePointerDown, true);
-      document.removeEventListener(KEY_DOWN_EVENT, handleKeyDown);
-    };
+    setOpen(false);
   }, []);
 
+  useDismissibleLayer({
+    open,
+    containerRef: menuRef,
+    triggerRef: summaryRef,
+    onDismiss: dismiss,
+  });
+
   return (
-    <details ref={menuRef} className="item-menu relative">
+    <details
+      ref={menuRef}
+      className="item-menu relative"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
       <summary
         ref={summaryRef}
         aria-label={label}
@@ -74,10 +49,9 @@ export function ItemMenu({
         onClick={(event) => {
           if (
             event.target instanceof Element &&
-            event.target.closest('button') &&
-            menuRef.current
+            event.target.closest('button')
           ) {
-            menuRef.current.open = false;
+            dismiss();
           }
         }}
       >

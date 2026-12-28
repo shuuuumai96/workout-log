@@ -10,6 +10,22 @@ import {
   triggerHaptic,
 } from '../../lib/nativeBridge';
 import {
+  adjustRestRemaining,
+  changeRestDuration,
+  completeFinishHold,
+  createRestTimerState,
+  decideCompletionNotification,
+  finishHoldRemainingMs,
+  resetRestTimer,
+  resolveEffectiveRestDuration,
+  shouldSuppressFallbackAfterSwPush,
+  startRestTimer,
+  syncExerciseDuration,
+  tickRestTimer,
+  toggleRestTimer,
+  type RestTimerState,
+} from './restTimerEngine';
+import {
   cancelServerTimerPush,
   dismissTimerNotifications,
   ensurePushSubscriptionEndpoint,
@@ -20,7 +36,6 @@ import {
   unlockTimerAudio,
 } from './timerAlert';
 import {
-  clampDuration,
   notificationPermission,
   PERMISSION_LABEL,
   readStoredAutoStart,
@@ -32,23 +47,9 @@ import {
   type PermissionCapability,
 } from './timerPreferences';
 
-const MS_PER_SECOND = 1000;
-const FINISHED_HOLD_MS = 4_000;
-const FALLBACK_NOTIFICATION_GRACE_MS = 5 * 60_000;
-const PUSH_FALLBACK_DELAY_MS = 1_500;
 const VISIBILITY_CHANGE_EVENT = 'visibilitychange';
 const MESSAGE_EVENT = 'message';
 const VISIBLE_VISIBILITY_STATE = 'visible';
-
-type Timer =
-  | { phase: 'idle'; remaining: number }
-  | { phase: 'running'; remaining: number; startedAt: number; end: number }
-  | { phase: 'finished'; remaining: 0; finishedAt: number };
-
-const idle = (remaining: number): Timer => ({ phase: 'idle', remaining });
-
-const secondsUntil = (end: number) =>
-  Math.max(0, Math.ceil((end - Date.now()) / MS_PER_SECOND));
 
 const NATIVE_PERMISSION_LABEL: Record<PermissionCapability, string> = {
   ...PERMISSION_LABEL,
@@ -73,9 +74,8 @@ export type AutoStartTrigger = {
 
 /**
  * 種目別の休憩タイマーを管理するフック。
- * - `setInterval` の累積誤差や端末スリープによる停止を避けるため、終了予定時刻（`end`）との差分で残秒数を算出する。
- * - バックグラウンド中はサーバー予約の Web Push（または Android ローカル通知）と連携し、
- *   SW 経由で既に通知済みの場合はローカルのフォールバック通知を抑止して二重通知を防ぐ。
+ * 純粋な状態遷移・スリープ復帰の差分計算・二重通知抑止ポリシーは `restTimerEngine` へ委譲し、
+ * このフックはブラウザ／ネイティブ通知アダプターとタイマー駆動の接続のみを担当する。
  */
 export function useRestTimer(options?: {
   exerciseId?: string;
@@ -83,20 +83,14 @@ export function useRestTimer(options?: {
   autoStartTrigger?: AutoStartTrigger | null;
 }) {
   const exerciseId = options?.exerciseId;
-  const effectiveExerciseRest =
-    readStoredExerciseRest(exerciseId) ?? options?.exerciseRestSeconds;
+  const effectiveDuration = resolveEffectiveRestDuration({
+    journalRestSeconds: options?.exerciseRestSeconds,
+    storedExerciseRest: readStoredExerciseRest(exerciseId),
+    defaultDuration: readStoredDuration(),
+  });
   const autoStartTrigger = options?.autoStartTrigger;
-  const [duration, setDuration] = useState(() =>
-    effectiveExerciseRest !== undefined
-      ? clampDuration(effectiveExerciseRest)
-      : readStoredDuration(),
-  );
-  const [timer, setTimer] = useState<Timer>(() =>
-    idle(
-      effectiveExerciseRest !== undefined
-        ? clampDuration(effectiveExerciseRest)
-        : readStoredDuration(),
-    ),
+  const [state, setState] = useState<RestTimerState>(() =>
+    createRestTimerState(effectiveDuration),
   );
   const [autoStart, setAutoStartState] = useState(readStoredAutoStart);
   const [permissionState, setPermissionState] = useState<PermissionCapability>(
@@ -105,7 +99,7 @@ export function useRestTimer(options?: {
   const [notificationStatus, setNotificationStatus] = useState<string>(() =>
     labelForPermission(initialPermissionState()),
   );
-  const durationRef = useRef(duration);
+  const stateRef = useRef(state);
   const exerciseIdRef = useRef(exerciseId);
   const autoStartRef = useRef(autoStart);
   const permissionStateRef = useRef(permissionState);
@@ -117,39 +111,21 @@ export function useRestTimer(options?: {
     undefined,
   );
 
-  function clearFallbackTimeout() {
+  stateRef.current = state;
+  exerciseIdRef.current = exerciseId;
+  autoStartRef.current = autoStart;
+  permissionStateRef.current = permissionState;
+
+  const { duration, timer } = state;
+  const end = timer.phase === 'running' ? timer.end : null;
+  const finishedAt = timer.phase === 'finished' ? timer.finishedAt : null;
+
+  const clearFallbackTimeout = useCallback(() => {
     if (fallbackTimeoutRef.current !== undefined) {
       clearTimeout(fallbackTimeoutRef.current);
       fallbackTimeoutRef.current = undefined;
     }
-  }
-
-  durationRef.current = duration;
-  exerciseIdRef.current = exerciseId;
-  autoStartRef.current = autoStart;
-  permissionStateRef.current = permissionState;
-  const end = timer.phase === 'running' ? timer.end : null;
-  const finishedAt = timer.phase === 'finished' ? timer.finishedAt : null;
-
-  useEffect(() => {
-    if (effectiveExerciseRest === undefined) {
-      return;
-    }
-
-    const next = clampDuration(effectiveExerciseRest);
-    const previousDuration = durationRef.current;
-
-    if (next === previousDuration) {
-      return;
-    }
-
-    setDuration(next);
-    setTimer((current) =>
-      current.phase === 'idle' && current.remaining === previousDuration
-        ? idle(next)
-        : current,
-    );
-  }, [effectiveExerciseRest]);
+  }, []);
 
   const syncPushForRunningTimer = useCallback((targetEnd: number) => {
     if (!isNativeApp() && notificationPermission() !== 'granted') {
@@ -168,6 +144,10 @@ export function useRestTimer(options?: {
   }, []);
 
   useEffect(() => {
+    setState((current) => syncExerciseDuration(current, effectiveDuration));
+  }, [effectiveDuration]);
+
+  useEffect(() => {
     if (
       !autoStartTrigger ||
       autoStartTrigger.id <= lastAutoStartIdRef.current
@@ -180,23 +160,18 @@ export function useRestTimer(options?: {
       return;
     }
 
-    const targetSeconds = clampDuration(autoStartTrigger.seconds);
-
     clearFallbackTimeout();
     unlockTimerAudio();
     void dismissTimerNotifications();
-    setDuration(targetSeconds);
-    const now = Date.now();
-    const targetEnd = now + targetSeconds * MS_PER_SECOND;
+    const started = startRestTimer(
+      stateRef.current,
+      Date.now(),
+      autoStartTrigger.seconds,
+    );
 
-    setTimer({
-      phase: 'running',
-      remaining: targetSeconds,
-      startedAt: now,
-      end: targetEnd,
-    });
-    syncPushForRunningTimer(targetEnd);
-  }, [autoStartTrigger, syncPushForRunningTimer]);
+    setState(started.state);
+    syncPushForRunningTimer(started.targetEnd);
+  }, [autoStartTrigger, clearFallbackTimeout, syncPushForRunningTimer]);
 
   function setAutoStart(enabled: boolean) {
     setAutoStartState(enabled);
@@ -231,7 +206,7 @@ export function useRestTimer(options?: {
         onServiceWorkerMessage,
       );
     };
-  }, []);
+  }, [clearFallbackTimeout]);
 
   useEffect(() => {
     if (!isNativeApp()) {
@@ -241,14 +216,12 @@ export function useRestTimer(options?: {
     let active = true;
     const syncNativePermission = () => {
       void checkNativeNotificationPermission().then((next) => {
-        if (!active) {
+        if (!active || permissionStateRef.current === next) {
           return;
         }
 
-        if (permissionStateRef.current !== next) {
-          setPermissionState(next);
-          setNotificationStatus(labelForPermission(next));
-        }
+        setPermissionState(next);
+        setNotificationStatus(labelForPermission(next));
       });
     };
 
@@ -281,8 +254,8 @@ export function useRestTimer(options?: {
         return;
       }
 
-      if (timer.phase === 'running') {
-        syncPushForRunningTimer(timer.end);
+      if (stateRef.current.timer.phase === 'running') {
+        syncPushForRunningTimer(stateRef.current.timer.end);
       }
 
       const sent = await showTimerNotification('test');
@@ -316,8 +289,8 @@ export function useRestTimer(options?: {
 
       const pushEndpoint = await ensurePushSubscriptionEndpoint();
 
-      if (timer.phase === 'running') {
-        syncPushForRunningTimer(timer.end);
+      if (stateRef.current.timer.phase === 'running') {
+        syncPushForRunningTimer(stateRef.current.timer.end);
       }
 
       await showTimerNotification('test');
@@ -345,7 +318,7 @@ export function useRestTimer(options?: {
 
     let timeout: ReturnType<typeof setTimeout> | undefined;
 
-    const notifyCompletion = (completedEnd: number, now: number) => {
+    const notifyCompletion = (completedEnd: number, nowMs: number) => {
       if (notifiedEndRef.current === completedEnd) {
         return;
       }
@@ -355,20 +328,22 @@ export function useRestTimer(options?: {
         playTimerCompletionFeedback();
       }
 
-      const lateMs = now - completedEnd;
+      const decision = decideCompletionNotification({
+        completedEnd,
+        nowMs,
+        permissionGranted: notificationPermission() === 'granted',
+        pushArmedEnd: pushArmedEndRef.current,
+        swPushedAt: swPushedAtRef.current,
+      });
 
-      if (
-        lateMs > FALLBACK_NOTIFICATION_GRACE_MS ||
-        notificationPermission() !== 'granted'
-      ) {
+      if (decision.action === 'skip') {
         return;
       }
 
       const sendClientNotification = () => {
         fallbackTimeoutRef.current = undefined;
         if (
-          swPushedAtRef.current !== null &&
-          Math.abs(swPushedAtRef.current - completedEnd) < 10_000
+          shouldSuppressFallbackAfterSwPush(completedEnd, swPushedAtRef.current)
         ) {
           return;
         }
@@ -386,12 +361,10 @@ export function useRestTimer(options?: {
       };
 
       clearFallbackTimeout();
-      const remainingFallbackMs = PUSH_FALLBACK_DELAY_MS - lateMs;
-
-      if (pushArmedEndRef.current === completedEnd && remainingFallbackMs > 0) {
+      if (decision.action === 'delay') {
         fallbackTimeoutRef.current = setTimeout(
           sendClientNotification,
-          remainingFallbackMs,
+          decision.delayMs,
         );
       } else {
         sendClientNotification();
@@ -399,41 +372,22 @@ export function useRestTimer(options?: {
     };
 
     const tick = () => {
-      const now = Date.now();
-      const milliseconds = Math.max(0, end - now);
-      const remaining = Math.ceil(milliseconds / MS_PER_SECOND);
+      const nowMs = Date.now();
+      const stepped = tickRestTimer(stateRef.current, nowMs);
 
-      if (remaining > 0) {
-        setTimer((current) => {
-          if (
-            current.phase !== 'running' ||
-            current.end !== end ||
-            current.remaining === remaining
-          ) {
-            return current;
-          }
+      if (stepped.state !== stateRef.current) {
+        setState(stepped.state);
+      }
 
-          return { ...current, remaining };
-        });
-        const nextSecond = milliseconds - (remaining - 1) * MS_PER_SECOND;
-
-        timeout = setTimeout(tick, nextSecond);
+      if (stepped.nextTickDelayMs !== undefined) {
+        timeout = setTimeout(tick, stepped.nextTickDelayMs);
 
         return;
       }
 
-      notifyCompletion(end, now);
-      const holdAlreadyElapsed = now - end >= FINISHED_HOLD_MS;
-
-      setTimer((current) => {
-        if (current.phase !== 'running' || current.end !== end) {
-          return current;
-        }
-
-        return holdAlreadyElapsed
-          ? idle(durationRef.current)
-          : { phase: 'finished', remaining: 0, finishedAt: end };
-      });
+      if (stepped.completedEnd !== undefined) {
+        notifyCompletion(stepped.completedEnd, nowMs);
+      }
     };
 
     const refreshOnVisible = () => {
@@ -454,62 +408,41 @@ export function useRestTimer(options?: {
       clearTimeout(timeout);
       document.removeEventListener(VISIBILITY_CHANGE_EVENT, refreshOnVisible);
     };
-  }, [end]);
+  }, [end, clearFallbackTimeout]);
 
   useEffect(() => {
     if (finishedAt === null) {
       return;
     }
 
-    const remainingHold = Math.max(
-      0,
-      FINISHED_HOLD_MS - (Date.now() - finishedAt),
-    );
+    const remainingHold = finishHoldRemainingMs(stateRef.current, Date.now());
+
+    if (remainingHold === null) {
+      return;
+    }
+
     const handle = setTimeout(() => {
-      setTimer((current) =>
-        current.phase === 'finished' ? idle(durationRef.current) : current,
-      );
+      setState((current) => completeFinishHold(current));
     }, remainingHold);
 
     return () => clearTimeout(handle);
   }, [finishedAt]);
 
-  function startFrom(remainingSeconds: number) {
-    clearFallbackTimeout();
-    unlockTimerAudio();
-    void dismissTimerNotifications();
-    const now = Date.now();
-    const targetEnd = now + remainingSeconds * MS_PER_SECOND;
-    const startedAt = targetEnd - duration * MS_PER_SECOND;
-
-    setTimer({
-      phase: 'running',
-      remaining: remainingSeconds,
-      startedAt,
-      end: targetEnd,
-    });
-    syncPushForRunningTimer(targetEnd);
-  }
-
   function toggle() {
     triggerHaptic('light');
-    const strategies: Record<Timer['phase'], () => void> = {
-      running: () => {
-        if (timer.phase !== 'running') {
-          return;
-        }
+    const result = toggleRestTimer(stateRef.current, Date.now());
 
-        const pausedRemaining = secondsUntil(timer.end);
+    if (result.effect === 'started') {
+      clearFallbackTimeout();
+      unlockTimerAudio();
+      void dismissTimerNotifications();
+      syncPushForRunningTimer(result.targetEnd);
+    } else {
+      pushArmedEndRef.current = null;
+      void cancelServerTimerPush();
+    }
 
-        pushArmedEndRef.current = null;
-        void cancelServerTimerPush();
-        setTimer(idle(pausedRemaining || duration));
-      },
-      idle: () => startFrom(timer.remaining || duration),
-      finished: () => startFrom(duration),
-    };
-
-    strategies[timer.phase]();
+    setState(result.state);
   }
 
   function reset() {
@@ -518,77 +451,48 @@ export function useRestTimer(options?: {
     pushArmedEndRef.current = null;
     void cancelServerTimerPush();
     void dismissTimerNotifications();
-    setTimer(idle(duration));
+    setState((current) => resetRestTimer(current));
   }
 
   function adjustRemaining(deltaSeconds: number) {
-    if (!Number.isFinite(deltaSeconds) || deltaSeconds === 0) {
+    const result = adjustRestRemaining(
+      stateRef.current,
+      deltaSeconds,
+      Date.now(),
+    );
+
+    if (result.state === stateRef.current) {
       return;
     }
 
     triggerHaptic('selection');
-
-    const strategies: Record<Timer['phase'], () => void> = {
-      running: () => {
-        if (timer.phase !== 'running') {
-          return;
-        }
-
-        const now = Date.now();
-        const nextRemaining = clampDuration(
-          secondsUntil(timer.end) + deltaSeconds,
-        );
-        const nextEnd = now + nextRemaining * MS_PER_SECOND;
-
-        setTimer({
-          phase: 'running',
-          remaining: nextRemaining,
-          startedAt: timer.startedAt,
-          end: nextEnd,
-        });
-        syncPushForRunningTimer(nextEnd);
-      },
-      idle: () => setTimer(idle(clampDuration(timer.remaining + deltaSeconds))),
-      finished: () => setTimer(idle(clampDuration(duration + deltaSeconds))),
-    };
-
-    strategies[timer.phase]();
+    setState(result.state);
+    if (result.rescheduledEnd !== undefined) {
+      syncPushForRunningTimer(result.rescheduledEnd);
+    }
   }
 
   function changeDuration(value: number) {
-    if (!Number.isFinite(value)) {
+    const result = changeRestDuration(stateRef.current, value, Date.now());
+
+    if (result.state === stateRef.current && result.effect === 'none') {
       return;
     }
 
-    const next = clampDuration(value);
+    writeStoredDuration(result.state.duration);
+    writeStoredExerciseRest(exerciseIdRef.current, result.state.duration);
 
-    setDuration(next);
-    writeStoredDuration(next);
-    writeStoredExerciseRest(exerciseIdRef.current, next);
-    setTimer((current) => {
-      if (current.phase !== 'running') {
-        return idle(next);
-      }
+    if (result.effect === 'cancelled') {
+      pushArmedEndRef.current = null;
+      void cancelServerTimerPush();
+    } else if (
+      result.effect === 'rescheduled' &&
+      result.nextEnd !== undefined
+    ) {
+      syncPushForRunningTimer(result.nextEnd);
+    }
 
-      const now = Date.now();
-      const nextEnd = current.startedAt + next * MS_PER_SECOND;
-
-      if (nextEnd <= now) {
-        pushArmedEndRef.current = null;
-        void cancelServerTimerPush();
-
-        return idle(next);
-      }
-
-      syncPushForRunningTimer(nextEnd);
-
-      return {
-        phase: 'running',
-        remaining: Math.ceil((nextEnd - now) / MS_PER_SECOND),
-        startedAt: current.startedAt,
-        end: nextEnd,
-      };
-    });
+    setState(result.state);
   }
 
   return {

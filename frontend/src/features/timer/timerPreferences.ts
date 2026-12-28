@@ -18,13 +18,6 @@ export const PERMISSION_LABEL: Record<PermissionCapability, string> = {
   unsupported: 'このブラウザでは通知を利用できません。',
 };
 
-export function clampDuration(value: number) {
-  return Math.max(
-    REST_SECONDS.minimum,
-    Math.min(REST_SECONDS.maximum, Math.round(value)),
-  );
-}
-
 export function readStoredDuration() {
   if (typeof localStorage === 'undefined') {
     return DEFAULT_REST_SECONDS;

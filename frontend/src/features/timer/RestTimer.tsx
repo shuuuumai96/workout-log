@@ -1,12 +1,9 @@
 import { Button } from 'konsta/react';
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useRef, useState } from 'react';
 import { CloseIcon } from '../../components/Icons';
+import { useDismissibleLayer } from '../../components/useDismissibleLayer';
 import { formatRestTime, RestDurationEditor } from './RestDurationEditor';
 import { useRestTimer, type AutoStartTrigger } from './useRestTimer';
-
-const POINTER_DOWN_EVENT = 'pointerdown';
-const KEY_DOWN_EVENT = 'keydown';
-const ESCAPE_KEY = 'Escape';
 
 export const RestTimer = memo(function RestTimer({
   shown,
@@ -60,39 +57,16 @@ function RestTimerRow({
   const progress =
     duration > 0 ? Math.max(0, Math.min(1, remaining / duration)) : 0;
 
-  useEffect(() => {
-    if (!notificationOpen) {
-      return;
-    }
+  const closeNotifications = useCallback(() => {
+    setNotificationOpen(false);
+  }, []);
 
-    const handlePointerDown = (event: PointerEvent) => {
-      const container = notificationRef.current;
-
-      if (
-        container &&
-        event.target instanceof Node &&
-        !container.contains(event.target)
-      ) {
-        setNotificationOpen(false);
-      }
-    };
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === ESCAPE_KEY) {
-        event.preventDefault();
-        setNotificationOpen(false);
-        bellButtonRef.current?.focus({ preventScroll: true });
-      }
-    };
-
-    document.addEventListener(POINTER_DOWN_EVENT, handlePointerDown, true);
-    document.addEventListener(KEY_DOWN_EVENT, handleKeyDown);
-
-    return () => {
-      document.removeEventListener(POINTER_DOWN_EVENT, handlePointerDown, true);
-      document.removeEventListener(KEY_DOWN_EVENT, handleKeyDown);
-    };
-  }, [notificationOpen]);
+  useDismissibleLayer({
+    open: notificationOpen,
+    containerRef: notificationRef,
+    triggerRef: bellButtonRef,
+    onDismiss: closeNotifications,
+  });
 
   return (
     <div
