@@ -70,7 +70,7 @@ Workout Log は、個人用の筋力トレーニング・有酸素運動記録�
 - 作業開始時は必要に応じて `jj status` / `jj diff` / `jj log` を確認する。
 - 機能・目的単位で変更をまとめ、`jj describe`（英語、`feat:` / `fix:` / `docs:` / `refactor:` / `test:` / `chore:` 等）で記述し、`jj new` で次の変更を開始する。取り消し時は `jj undo` 等の影響を確認する。
 - 新規初期化の明示依頼時のみ `jj git init --colocate` を使用し、`git init` や無断初期化は行わない。
-- GitHub への push はユーザーの明示指示時のみ `jj git push` で実施する。
+- GitHub への push はユーザーの明示指示時のみ `jj git push` で実施する。使用するリモートは `origin`（`https://github.com/shuuuumai96/workout-log`）の `main` のみとし、不要なリモートやマージ済みの一時ブックマークは残さない。
 
 ---
 
