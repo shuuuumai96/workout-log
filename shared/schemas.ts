@@ -13,8 +13,10 @@ export { TEXT_MAX_LENGTH };
 
 const text = T.String({ maxLength: TEXT_MAX_LENGTH });
 const SETTING_KEY_MAX_LENGTH = 120;
+// JSON由来のキーでプロトタイプ汚染（__proto__）を許さないための否定先読み。
 const safeSettingKey = '^(?!__proto__(?![\\s\\S]))';
 // AjvはUnicodeモードで、TypeBoxのValue.Checkは通常の正規表現で検証する。
+// サロゲートペアを1文字として数えるため両エンジン共通で解釈できるパターンを使う。
 const surrogatePair = '[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]';
 const settingKey = T.String({
   pattern: `${safeSettingKey}(?:${surrogatePair}|(?!${surrogatePair})[\\s\\S]){0,${SETTING_KEY_MAX_LENGTH}}(?![\\s\\S])`,
@@ -34,6 +36,7 @@ export const SettingsMap = T.Record(settingKey, text, {
   additionalProperties: false,
 });
 
+/** 種目マスタ。履歴保護のため削除せず `is_archived` で非表示化する。 */
 export const Exercise = T.Object(
   {
     id: Id,
@@ -61,6 +64,11 @@ export const Exercise = T.Object(
   { additionalProperties: false },
 );
 
+/**
+ * 1セットの実績。
+ * 未入力（`null`）と `0` を厳密に区別し、必須項目が揃った時点で `is_completed = true` となる。
+ * DB内部では重量を整数グラム・距離を整数メートルで保持し、API境界で小数 kg / km へ変換する。
+ */
 export const SetRecord = T.Object(
   {
     id: Id,
@@ -85,6 +93,7 @@ export const SetRecord = T.Object(
   { additionalProperties: false },
 );
 
+/** あるトレーニング日に紐づく実施種目枠。同日に同じ種目を複数枠並べる構成を許容する。 */
 export const WorkoutExercise = T.Object(
   {
     id: Id,
@@ -99,6 +108,7 @@ export const WorkoutExercise = T.Object(
   { additionalProperties: false },
 );
 
+/** 日別トレーニングセッション。1ローカル日付（`YYYY-MM-DD`）につき1件。 */
 export const Workout = T.Object(
   {
     id: Id,
@@ -145,6 +155,10 @@ const RECORD_COLLECTIONS = {
 
 export type RecordCollection = keyof typeof RECORD_COLLECTIONS;
 
+/**
+ * アプリ全体の正規化スナップショット。
+ * サーバーとの差分同期・バックアップ・インメモリ実行エンジンの共通データモデルとして使う。
+ */
 export const State = T.Object(
   {
     ...RECORD_COLLECTIONS,
@@ -158,6 +172,11 @@ export const JournalChanges = T.Object(
   { additionalProperties: false },
 );
 
+/**
+ * 楽観的ロック付きの差分更新リクエスト。
+ * `before` にクライアントが見ていた旧行、`after` に変更後の行だけを載せ、
+ * `mutation_id` で通信リトライ時の二重適用（冪等性）を担保する。
+ */
 export const MutationRequest = T.Object(
   {
     mutation_id: Id,
@@ -167,6 +186,7 @@ export const MutationRequest = T.Object(
   { additionalProperties: false },
 );
 
+/** 競合解決時に、衝突した行と日付だけをサーバーから取得するための照会キー集合。 */
 export const MutationInspectRequest = T.Object(
   {
     exercises: T.Array(Id),
@@ -189,6 +209,7 @@ export const ScopedSnapshotResponse = T.Object(
   { additionalProperties: false },
 );
 
+/** 初期起動時に必要な軽量マスター（種目・テンプレート・設定）と現在リビジョン。 */
 export const BootstrapResponse = T.Object(
   {
     revision: T.Integer({ minimum: 0 }),
@@ -221,6 +242,11 @@ export const HomeMetricPoint = T.Object(
   { additionalProperties: false },
 );
 
+/**
+ * ホーム画面の概況レスポンス。
+ * `volume` / `cardioSeconds` は当日分、`week` は当日を含む直近7日間の日別推移、
+ * `totals` は直近28日間の日別推移を返す。
+ */
 export const HomeOverviewResponse = T.Object(
   {
     revision: T.Integer({ minimum: 0 }),
@@ -238,6 +264,7 @@ export const HomeOverviewResponse = T.Object(
   { additionalProperties: false },
 );
 
+/** 記録画面で前回値コピーと自己ベスト判定に使う、対象種目の直前実施データ。 */
 export const ExercisePreviousContext = T.Object(
   {
     exercise_id: Id,
@@ -249,6 +276,7 @@ export const ExercisePreviousContext = T.Object(
   { additionalProperties: false },
 );
 
+/** 記録画面の1日分データ。対象日の記録に加え、前回値と種目選択用の最終実施日を同梱する。 */
 export const RecordDayResponse = T.Object(
   {
     revision: T.Integer({ minimum: 0 }),
@@ -289,6 +317,10 @@ export const HistoryPreviousLink = T.Object(
   { additionalProperties: false },
 );
 
+/**
+ * 履歴ノートのカーソルページング応答。
+ * `dates` に絞り込み条件に合う全日付を返し、`workouts` 以降は現在ページ分のみを含める。
+ */
 export const HistoryPageResponse = T.Object(
   {
     revision: T.Integer({ minimum: 0 }),
@@ -320,6 +352,7 @@ export const ExportPeriod = T.Object({
   end: T.Optional(T.String({ format: 'date' })),
 });
 
+/** バックアップ復元APIの入力。`confirm: false` で検証＋件数プレビュー、`true` で全件置換を実行する。 */
 export const BackupImport = T.Object({
   backup: Backup,
   confirm: T.Boolean(),
@@ -415,6 +448,7 @@ export const AnalyticsActiveExercise = T.Object(
   { additionalProperties: false },
 );
 
+/** 分析全体ビューの応答。部位フィルタ適用時も `muscles` は期間全体のバランスを維持する。 */
 export const AnalyticsOverviewResponse = T.Object(
   {
     revision: T.Integer({ minimum: 0 }),
@@ -458,6 +492,7 @@ export const AnalyticsExerciseSession = T.Object(
   { additionalProperties: false },
 );
 
+/** 種目別分析の詳細応答。ウォームアップを除いた完了済みセットのみを日別集計する。 */
 export const AnalyticsExerciseDetailResponse = T.Object(
   {
     revision: T.Integer({ minimum: 0 }),

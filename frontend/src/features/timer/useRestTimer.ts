@@ -71,6 +71,12 @@ export type AutoStartTrigger = {
   seconds: number;
 };
 
+/**
+ * 種目別の休憩タイマーを管理するフック。
+ * - `setInterval` の累積誤差や端末スリープによる停止を避けるため、終了予定時刻（`end`）との差分で残秒数を算出する。
+ * - バックグラウンド中はサーバー予約の Web Push（または Android ローカル通知）と連携し、
+ *   SW 経由で既に通知済みの場合はローカルのフォールバック通知を抑止して二重通知を防ぐ。
+ */
 export function useRestTimer(options?: {
   exerciseId?: string;
   exerciseRestSeconds?: number;

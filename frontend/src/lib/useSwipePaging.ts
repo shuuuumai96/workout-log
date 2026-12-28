@@ -47,6 +47,11 @@ function dampedOffset(dx: number, available: boolean) {
   );
 }
 
+/**
+ * 画面・カレンダーの左右スワイプページングを提供する。
+ * 縦スクロールとの誤爆を防ぐため横移動が縦の `HORIZONTAL_RATIO` 倍以上になってからドラッグを確定し、
+ * 移動先がない方向ではラバーバンド減衰、スワイプ直後の合成 `click` はキャプチャ段階で抑止する。
+ */
 export function useSwipePaging({
   onPrevious,
   onNext,

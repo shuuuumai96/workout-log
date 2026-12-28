@@ -66,6 +66,10 @@ function differentRows<T extends Row>(before: T[], after: T[]) {
   return { before: [...previous.values()], after: changed };
 }
 
+/**
+ * 2つの `AppState` から変更・追加・削除された行と設定だけを抽出する。
+ * 参照が同一のコレクションは比較を省略し、編集直後の自動保存コストを抑える。
+ */
 export function journalChanges(
   before: AppState,
   after: AppState,
@@ -128,7 +132,11 @@ function applyRows<T extends Row>(
   return [...current.values()];
 }
 
-/** 変更対象が読み込み時から更新されていない場合に差分を適用する。競合時は全体を維持する。 */
+/**
+ * 差分パッチを `state` へ適用する。
+ * `overwrite = false` のときは現在行が `before` と一致する場合のみ反映し、
+ * 他端末・別タブの変更を検出したら一切書き換えずに `false` を返して競合扱いとする。
+ */
 export function applyJournalChanges(
   state: AppState,
   { before, after }: JournalPatch,

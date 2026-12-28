@@ -188,6 +188,11 @@ const NORMALIZED_SCHEMA_DDL = `
   CREATE INDEX IF NOT EXISTS push_timers_fire_at ON push_timers(fire_at_ms);
 `;
 
+/**
+ * SQLite 接続の初期化とスキーマ適用を行う。
+ * WAL + `busy_timeout` で読み書き並列性とロック耐性を確保し、
+ * `link_metrics` の定義バージョン変更や件数不整合を検出した場合は起動時に自動再構築する。
+ */
 export function initializeDatabase(db: Database) {
   db.run(`
     PRAGMA foreign_keys = ON;

@@ -84,6 +84,11 @@ function finishEdit(state: Journal, restored?: StoredDraft): Journal {
   }
 }
 
+/**
+ * 編集内容を未保存キューへ積み、端末内下書きの永続化を手配する。
+ * 送信中（`state.sending`）に追加入力があった場合は先行送信の差分も下書きへ併記し、
+ * 応答受信前にタブを閉じても再開時に先行分と後続分を整合復元できるようにする。
+ */
 function queueEdit(
   state: Journal,
   editInput: { data: AppState; changes: JournalPatch; mutationId?: string },
@@ -144,6 +149,11 @@ function queueEdit(
   return next;
 }
 
+/**
+ * 既存1行（セット数値やメモ等）の高速な差分更新。
+ * 全コレクション比較を避けつつ、先行送信と同じ `mutationId` を再利用して
+ * サーバー側の冪等キャッシュに弾かれないよう送信中だけ新しい ID を採番する。
+ */
 function replaceExistingRow<K extends RecordCollection>(
   state: Journal,
   collection: K,
@@ -233,6 +243,10 @@ function resolvePreservedSlices(
     : emptyState();
 }
 
+/**
+ * マスターデータ（bootstrap）を読み込み、必要に応じてキャッシュ済み日別スライスを同期する。
+ * 通信中に未保存編集が始まった場合や、すでに新しい revision を保持している場合は古い応答を捨てる。
+ */
 export const loadJournalAtom = atom(
   null,
   async (get, set, forceReloadSlices = false) => {
@@ -329,6 +343,9 @@ export const loadJournalAtom = atom(
   },
 );
 
+/**
+ * `draftState` 上でアプリ状態を変更し、種目属性の変更に伴う過去セットの再判定も同時に適用する。
+ */
 export const updateJournalAtom = atom(
   null,
   (get, set, change: Parameters<UpdateJournal>[0]) => {
@@ -398,6 +415,11 @@ export const replaceExistingWorkoutAtom = atom(
   },
 );
 
+/**
+ * 未保存の差分をサーバーへ送信する。
+ * 送信中に追加編集が入った場合（`current.edit !== edit`）は、今回確定した `saved` 基準で
+ * 差分を再計算し新しい `mutationId` で次の保存サイクルへ引き継ぐ。
+ */
 export const saveJournalAtom = atom(null, async (get, set) => {
   const start = get(journalAtom);
   const { edit } = start;
@@ -492,6 +514,10 @@ export const retryJournalAtom = atom(null, (get, set) => {
   return set(saveJournalAtom);
 });
 
+/**
+ * 競合した変更スコープの最新値をサーバーから取得し、再適用時の整合処理（`reconcileReapply`）を
+ * 通した提案状態（`review`）を組み立てて比較UIへ渡す。
+ */
 export const reviewConflictAtom = atom(null, async (get, set) => {
   const { edit, saved, failure } = get(journalAtom);
 
@@ -539,6 +565,7 @@ export const reviewConflictAtom = atom(null, async (get, set) => {
   });
 });
 
+/** 競合解決を実行する。`reapply: true` で自分の変更を再適用キューへ積み、`false` でサーバー値を採用する。 */
 export const resolveConflictAtom = atom(null, (get, set, reapply: boolean) => {
   const state = get(journalAtom);
   const { review } = state;
@@ -569,6 +596,10 @@ export const resolveConflictAtom = atom(null, (get, set, reapply: boolean) => {
   );
 });
 
+/**
+ * 端末に残った下書きを再開する。
+ * 適用前に対象スコープの最新サーバー状態を照会し、別端末で既に更新済みなら上書きせず警告する。
+ */
 export const resumeDraftAtom = atom(
   null,
   async (get, set, draft: StoredDraft) => {

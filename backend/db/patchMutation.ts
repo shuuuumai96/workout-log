@@ -640,6 +640,7 @@ export function applyMutationBatch(
 
   return orm.transaction(
     (tx) => {
+      // 同トランザクション内の日付入れ替えや親子同時更新で途中の順序制約エラーを避け、コミット時に検証する。
       tx.run(sql`PRAGMA defer_foreign_keys = ON`);
 
       const existingMutation = tx
@@ -682,6 +683,7 @@ export function applyMutationBatch(
         throw new DomainError('日付が不正です');
       }
 
+      // パッチに含まれない既存セッションと移動先日付が衝突した場合、UNIQUE違反で500にせず409競合として返す。
       const touchedWorkoutIds = new Set(scope.workouts);
       const nextDates = nextSlice.workouts.map((row) => row.local_date);
       const dateCollisions = chunked(nextDates, (dates) =>
@@ -780,6 +782,7 @@ export function applyMutationBatch(
 
       return nextRevision;
     },
+    // 読み取り後の書込みロック昇格による SQLITE_BUSY / デッドロックを防ぐため最初から書込みトランザクションにする。
     { behavior: 'immediate' },
   );
 }

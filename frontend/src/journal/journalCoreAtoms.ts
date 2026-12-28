@@ -18,12 +18,14 @@ import {
 import type { JournalStatus } from './status';
 import { flushRecordDayCache, getCachedRecordDay } from './viewCache';
 
+/** サーバーへ未反映の変更単位。`mutationId` で通信リトライ時の冪等性を担保する。 */
 export type Edit = {
   mutationId: string;
   data: AppState;
   changes: JournalPatch;
 };
 
+/** 保存競合時にサーバー最新値とローカル変更を比較・解決するための提案状態。 */
 export type ConflictReview = {
   latest: AppState;
   revision: number;
@@ -32,6 +34,13 @@ export type ConflictReview = {
 
 export type Failure = 'loadFailed' | 'saveFailed' | 'offline' | 'conflict';
 
+/**
+ * ジャーナル同期のコア状態機械。
+ * - `saved`: サーバー確定済みのベースライン
+ * - `edit`: 画面へ即時反映済みの未保存編集（`sending` 中に追加入力があればここだけ進む）
+ * - `sending`: 現在サーバーへ送信中のスナップショット（完了時に `edit` と参照比較して追加入力を検知する）
+ * - `draft`: `localStorage` に退避中の下書き参照
+ */
 export type Journal = {
   saved?: WorkingSnapshot;
   edit?: Edit;
@@ -53,6 +62,7 @@ export const bootstrapCache = createDeferredBootstrapCache(
 
 export const draftWriteQueue = createDraftWriteQueue();
 
+/** ページ離脱（`pagehide` 等）前に遅延書込み中の下書きと各キャッシュを同期フラッシュする。 */
 export function flushSnapshotCache() {
   try {
     draftWriteQueue.flush();
@@ -148,6 +158,7 @@ export const journalStatusAtom = atom((get): JournalStatus => {
   return saved ? 'saved' : 'loading';
 });
 
+/** 自動保存トリガー用。送信中・失敗・競合時は `undefined` を返し、多重送信や競合上書きを防ぐ。 */
 export const journalAutosaveAtom = atom((get) => {
   const { edit, sending, failure } = get(journalAtom);
 

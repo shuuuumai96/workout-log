@@ -15,6 +15,10 @@ export const CURRENT_LINK_METRICS_VERSION = 1;
 
 export const LINK_METRICS_VERSION_META_KEY = 'link_metrics_version';
 
+/**
+ * SQLite 側で「何かしらの入力があるセット」を判定する式。
+ * `shared/recordContent.ts` の `hasSetInput` と定義を揃え、空のプレビュー行を履歴・集計から除外する。
+ */
 export const SET_HAS_INPUT_SQL =
   "(weight_g IS NOT NULL OR reps IS NOT NULL OR assistance_g IS NOT NULL OR rir IS NOT NULL OR duration_seconds IS NOT NULL OR distance_m IS NOT NULL OR incline_value IS NOT NULL OR TRIM(notes) != '')";
 
@@ -24,11 +28,16 @@ export const migrations = sqliteTable('migrations', {
   version: integer('version').primaryKey(),
 });
 
+/** グローバル revision や link_metrics_version などの永続メタ情報を保持する。 */
 export const meta = sqliteTable('meta', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),
 });
 
+/**
+ * 適用済み `mutation_id` の履歴テーブル。
+ * 応答喪失後の自動リトライで同じ差分が再送されても、二重適用せず元の revision を返して冪等性を保つ。
+ */
 export const appliedMutations = sqliteTable(
   'applied_mutations',
   {
@@ -114,6 +123,10 @@ export const workoutExercises = sqliteTable(
   ],
 );
 
+/**
+ * 筋力・有酸素セット共通の物理カラム定義。
+ * 浮動小数点丸め誤差を避けるため重量は整数グラム（`weight_g` / `assistance_g`）、距離は整数メートル（`distance_m`）で保存する。
+ */
 function setColumns() {
   return {
     id: text('id').primaryKey(),
@@ -154,6 +167,11 @@ export const cardioSets = sqliteTable('cardio_sets', setColumns(), (table) => [
   index('cardio_sets_exercise').on(table.workout_exercise_id, table.set_index),
 ]);
 
+/**
+ * 実施種目（`workout_exercises`）単位の事前集計テーブル。
+ * ホーム・履歴・分析クエリで毎回セット全行を走査せずに済むよう、書込みトランザクション内で同期更新する。
+ * `non_warmup_completed_1rm_x40g` は `weight_g * (40 + reps)` の整数で保持し、SQL集計中の除算丸め誤差を防ぐ。
+ */
 export const linkMetrics = sqliteTable(
   'link_metrics',
   {
@@ -235,6 +253,7 @@ export const settings = sqliteTable('settings', {
   value: text('value').notNull(),
 });
 
+/** バックグラウンド通知用に予約された休憩タイマーのスケジュール（端末 endpoint ごとに1件）。 */
 export const pushTimers = sqliteTable(
   'push_timers',
   {

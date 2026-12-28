@@ -64,6 +64,11 @@ type StoredAnalyticsOverviewEntry = {
   data: AnalyticsOverviewData;
 };
 
+/**
+ * ホーム・履歴・分析・日別記録の読み取りキャッシュ群。
+ * リビジョン照合により自端末／他端末で更新が進んだ古いエントリを自動で無効化し、
+ * デフォルト条件（初期表示で最も頻繁に開く画面）だけを `localStorage` に永続化して再訪時の即描画を実現する。
+ */
 export function homeCacheKey(today: string, month: string) {
   return `${today}:${month}`;
 }

@@ -1,6 +1,7 @@
 import { PLATE_PRESETS } from '../../../shared/plateCalculator';
 
 export type StoredWeightUnit = 'kg' | 'lbs';
+
 export type StoredTimeUnit = 'minutes' | 'seconds';
 
 const WEIGHT_UNIT_KEY = 'workout-log.unit.weight';

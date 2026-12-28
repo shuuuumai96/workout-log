@@ -29,6 +29,11 @@ export function cloneState(state: AppState): AppState {
   return copy;
 }
 
+/**
+ * コピーオンライトで `AppState` を更新する。
+ * 未変更コレクションの配列参照をそのまま保つことで、Jotai の購読通知と
+ * `journalChanges` の差分抽出（参照一致スキップ）の双方を高速化する。
+ */
 export function draftState(
   state: AppState,
   change: (draft: AppState) => void,

@@ -81,6 +81,10 @@ type CachedJsonEntry = {
   gzipped?: Buffer;
 };
 
+/**
+ * ペイロード長と `Accept-Encoding` に応じて Brotli / Gzip 圧縮して応答する。
+ * 圧縮失敗時はクライアントへエラーを返さず非圧縮レスポンスへ安全にフォールバックする。
+ */
 export async function sendMaybeCompressed(
   req: FastifyRequest,
   reply: FastifyReply,
@@ -119,6 +123,11 @@ export type SendCachedView = (
   compute: () => unknown,
 ) => Promise<FastifyReply>;
 
+/**
+ * DB のグローバル revision を ETag として使うビュー応答キャッシュを生成する。
+ * 同一 revision 内では JSON 化と圧縮結果を LRU 保持して CPU 負荷を抑え、
+ * revision が進んだ瞬間に全エントリを破棄することで古いデータの返却を防ぐ。
+ */
 export function createRevisionViewCache(
   readRevision: () => number,
 ): SendCachedView {

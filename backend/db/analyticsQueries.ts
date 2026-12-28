@@ -55,6 +55,10 @@ function emptyDailyTotals(): DailyAnalyticsTotals {
 const compareCodeUnits = (left: string, right: string) =>
   left < right ? -1 : left > right ? 1 : 0;
 
+/**
+ * 日別の分析サマリーを返す（公開分析API向け）。
+ * ウォームアップを除いたセットを集計し、指定期間内にセッションが存在する日付を昇順で返す。
+ */
 export function readAnalyticsSummary(
   db: DbExecutor,
   options: AnalyticsQueryOptions = {},
@@ -293,6 +297,10 @@ export function readAnalyticsSummary(
   });
 }
 
+/**
+ * 分析全体ビュー用の集計を `link_metrics` から算出する。
+ * 部位フィルタ指定時も `muscles` は期間全体の部位バランスを返し、UI上で他部位へ切り替えられる状態を保つ。
+ */
 export function readAnalyticsOverview(
   db: DbExecutor,
   options: AnalyticsOverviewQueryOptions = {},
@@ -448,6 +456,7 @@ export function readAnalyticsOverview(
 }
 
 /** 種目別詳細分析に必要な生データだけを取得する。セッション集計はサービス層へ委ねる。 */
+/** 種目別分析の詳細算出に必要な、対象種目の全実施日とウォームアップ除外済みセットを返す。 */
 export function readExerciseAnalyticsSource(
   db: DbExecutor,
   exerciseId: string,

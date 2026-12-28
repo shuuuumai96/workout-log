@@ -20,6 +20,10 @@ const DOCUMENT_POLICY = [
   "object-src 'none'",
 ].join('; ');
 
+/**
+ * クエリ文字列を除いたパスをデコードして返す。
+ * `%2Fapi%2F` のようにパーセントエンコードされた別名パスで `Cache-Control: no-store` を回避されるのを防ぐ。
+ */
 export function normalizedRequestPath(url: string) {
   const queryIndex = url.indexOf('?');
   const rawPath = queryIndex === -1 ? url : url.slice(0, queryIndex);
@@ -60,6 +64,11 @@ function configuredOrigins(value: string) {
   return allowed;
 }
 
+/**
+ * 全リクエストに対するセキュリティヘッダ付与・Host 検証・CSRF 防御を登録する。
+ * - Host 許可リストで DNS リバインディングを防止し、Tailscale Funnel 経由の公開アクセスを拒否する。
+ * - 更新系メソッドは `Sec-Fetch-Site` と `Origin` を検証し、他オリジンからの CSRF を遮断する。
+ */
 export function registerRequestSecurity(
   app: FastifyInstance,
   originList: string,

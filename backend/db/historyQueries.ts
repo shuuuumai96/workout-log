@@ -383,6 +383,10 @@ function resolveUnresolvedPreviousLinks(
   flushPendingDate();
 }
 
+/**
+ * 履歴ノート画面向けに、絞り込み条件に一致する全日付と現在ページの記録データを返す。
+ * `cursor` で次ページをたどりつつ、`until_date` 指定時は前回ジャンプ先の日付まで一括取得する。
+ */
 export function readHistoryPage(
   orm: OrmDatabase,
   options: HistoryQueryOptions = {},

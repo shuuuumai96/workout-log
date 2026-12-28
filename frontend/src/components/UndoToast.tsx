@@ -1,5 +1,4 @@
 import { useEffect } from 'react';
-import { triggerHaptic } from '../lib/nativeBridge';
 
 const DEFAULT_DURATION_MS = 5000;
 
@@ -33,10 +32,7 @@ export function UndoToast({
         <button
           type="button"
           className="shrink-0 cursor-pointer rounded-lg px-2.5 py-1.5 text-sm font-semibold text-blue-300 active:bg-white/12 dark:text-blue-600"
-          onClick={() => {
-            triggerHaptic('selection');
-            onUndo();
-          }}
+          onClick={onUndo}
         >
           {actionLabel}
         </button>

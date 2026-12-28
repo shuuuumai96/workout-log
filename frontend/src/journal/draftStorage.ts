@@ -70,6 +70,10 @@ export function readDrafts() {
     .map(({ draft }) => draft);
 }
 
+/**
+ * 未保存差分を `localStorage` へ退避する。
+ * 容量上限に達した場合は再取得可能なブートストラップキャッシュを先に削除して再試行し、入力保全を優先する。
+ */
 export function keepDraft(
   changes: JournalPatch,
   mutationId: string,
@@ -107,6 +111,7 @@ export function keepDraft(
   return { key, text };
 }
 
+/** 内容が一致する場合のみ下書きを削除し、別タブが書き換えた新しい下書きを誤削除しない。 */
 export function clearDraft(draft: StoredDraft | undefined) {
   if (draft && localStorage.getItem(draft.key) === draft.text) {
     localStorage.removeItem(draft.key);
@@ -177,6 +182,12 @@ export function collectChangesScope(
   };
 }
 
+/**
+ * 下書き差分を現在のサーバー状態へ安全に復元する。
+ * - 先行送信（`sent`）がサーバーへ反映済みなら、それを一度戻してから最新差分を適用する。
+ * - 応答喪失だけで同一差分がサーバーへ既に保存済みなら二重適用せずそのまま完了扱いにする。
+ * - 他端末の変更と衝突して適用できない場合は `null` を返し、上書きを防ぐ。
+ */
 export function resumeDraft(text: string, currentSlice: AppState) {
   const parsed = parseDraft(text);
 

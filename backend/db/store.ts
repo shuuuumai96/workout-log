@@ -54,6 +54,10 @@ export type {
   HistoryQueryOptions,
 };
 
+/**
+ * SQLite（唯一の正本）への全読み書きを担うリポジトリ実装。
+ * コンストラクタで PRAGMA 設定・DDL 初期化・`link_metrics` 整合チェックまで完了させる。
+ */
 export class Store implements BackendStore {
   readonly schemaVersion = CURRENT_SCHEMA_VERSION;
 

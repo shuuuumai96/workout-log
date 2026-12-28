@@ -30,6 +30,7 @@ import {
   writeTimeUnit,
   writeWeightUnit,
 } from '../../lib/inputPreferences';
+import { triggerHaptic } from '../../lib/nativeBridge';
 import {
   applyTemplateToDate,
   dayContextsAtom,
@@ -219,6 +220,7 @@ export default function Record({
       return;
     }
 
+    triggerHaptic('selection');
     const restored = deletedSet.set;
 
     update((draft) => {

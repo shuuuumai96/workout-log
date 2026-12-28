@@ -10,6 +10,10 @@ export const EQUIPMENT = {
   CARDIO: 'cardio',
 } as const;
 
+/**
+ * 入力欄・完了判定・分析集計のすべてで共通利用する4分類。
+ * 自重・アシスト・有酸素を通常重量（`weighted`）の総負荷量へ誤加算しないための基準になる。
+ */
 export type ExerciseKind = 'weighted' | 'assisted' | 'bodyweight' | 'cardio';
 
 type ExerciseTraits = {
@@ -74,6 +78,10 @@ const EXERCISE_KINDS: readonly {
   },
 ];
 
+/**
+ * 種目属性から4分類を判定する。
+ * `tracking_type` と `uses_assistance` を優先し、既存種目の保存済み記録方式を尊重する。
+ */
 export function exerciseKind(exercise: ExerciseTraits): ExerciseKind {
   return (
     EXERCISE_KINDS.find(({ matches }) => matches(exercise))?.kind ?? 'weighted'
@@ -88,6 +96,11 @@ export function trackingForEquipment(equipment: string) {
   } satisfies Pick<ExerciseTraits, 'tracking_type' | 'uses_assistance'>;
 }
 
+/**
+ * セットが「実施済み」になるために不足している必須項目のメッセージを返す。
+ * すべて揃っていれば `undefined` を返し、画面・サーバー・分析で完了判定を一致させる。
+ * 重量・補助重量は `0` を有効値（自重相当・バーのみ等）として許可し、`null` のみ未入力とみなす。
+ */
 export function missingSetInput(set: SetInput, exercise: ExerciseTraits) {
   return SET_REQUIREMENTS[exerciseKind(exercise)].find(
     ({ field, valid }) => !valid(set[field]),

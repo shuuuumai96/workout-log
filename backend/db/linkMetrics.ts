@@ -149,10 +149,12 @@ const REBUILD_LINK_METRICS_SQL = `
   ON CONFLICT(key) DO UPDATE SET value = excluded.value;
 `;
 
+/** `link_metrics` 全体を削除し、正本テーブルから一括再構築する（マイグレーション・全件復元時に使用）。 */
 export function rebuildLinkMetrics(db: Database) {
   db.run(REBUILD_LINK_METRICS_SQL);
 }
 
+/** 変更のあった実施種目 ID だけ `link_metrics` を再集計する。必ず書込みトランザクション内から呼ぶ。 */
 export function syncLinkMetrics(db: Database, linkIds: Iterable<string>) {
   const uniqueIds = [...new Set(linkIds)];
 
@@ -185,6 +187,7 @@ export function deleteLinkMetrics(tx: DbExecutor, linkIds: readonly string[]) {
   });
 }
 
+/** 日付移動などで `workout_sessions.local_date` が変わった際、配下の `link_metrics.local_date` を追従させる。 */
 export function syncSessionDatesInMetrics(
   tx: DbExecutor,
   workouts: readonly { id: string; local_date: string }[],

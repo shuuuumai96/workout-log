@@ -50,6 +50,7 @@ const RECENT_RECORD_LIMIT = 4;
 
 type DaySummary = HomeDaySummaryData;
 
+/** 初期起動用のマスターデータ（種目・テンプレート・設定）と現在 revision を返す。 */
 export function readBootstrap(db: DbExecutor): BootstrapData {
   return {
     revision: readRevision(db),
@@ -128,6 +129,10 @@ function hydrateDaySummaries(
   return summaries;
 }
 
+/**
+ * ホーム画面の概況を組み立てる。
+ * `today` 以降の未来日や空フォームのみのセッションは集計対象から除外する。
+ */
 export function readHomeOverview(
   db: DbExecutor,
   today: string,
@@ -267,6 +272,10 @@ export function readHomeOverview(
   };
 }
 
+/**
+ * 指定日 `date` より前の直近実施日・前回セット・過去最高重量を種目ごとに取得する。
+ * `previousMaximum` は通常重量（`weighted`）種目のみ算出し、自重・アシスト・有酸素は `null` とする。
+ */
 export function readExercisesPreviousContext(
   db: DbExecutor,
   date: string,
@@ -381,6 +390,7 @@ export function readExercisesPreviousContext(
   });
 }
 
+/** 記録画面の1日分データに加え、前回値コンテキストと種目選択用の最終実施日をまとめて返す。 */
 export function readRecordDay(db: DbExecutor, date: string): RecordDayData {
   const workout =
     db
@@ -440,6 +450,10 @@ export function readRecordDay(db: DbExecutor, date: string): RecordDayData {
   };
 }
 
+/**
+ * 記録日変更カレンダー用に全記録日一覧と対象月のセッション要約を返す。
+ * `recordedDates` は月をまたいでも既存記録ドットを描画できるよう全期間の日付を含める。
+ */
 export function readWorkoutCalendar(
   db: DbExecutor,
   month: string,
@@ -528,6 +542,7 @@ export function readPeriodSlice(
   };
 }
 
+/** 競合発生時に、衝突した ID 群と対象日付の最新スナップショットだけをクライアントへ返す。 */
 export function inspectMutationScope(
   db: DbExecutor,
   scope: MutationInspectPayload,

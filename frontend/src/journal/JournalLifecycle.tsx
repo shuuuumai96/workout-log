@@ -49,6 +49,13 @@ const VISIBILITY_CHANGE_EVENT = 'visibilitychange';
 const HIDDEN_VISIBILITY_STATE = 'hidden';
 const ONLINE_RETRY_STATUSES = new Set<JournalStatus>(['offline', 'loadFailed']);
 
+/**
+ * アプリ全体の同期ライフサイクルを司るヘッドレスコンポーネント。
+ * - 入力停止から一定時間（既定 700ms）後に自動保存を発火する。
+ * - `beforeunload` / `pagehide` / `visibilitychange(hidden)` で遅延中の下書きを即時退避し、
+ *   バックグラウンド遷移時は保留中の保存も前倒し実行してモバイルでの取りこぼしを防ぐ。
+ * - `online` 復帰時にオフライン／初回読込失敗状態を自動再試行し、アイドル時に主要ビューを段階的に温める。
+ */
 export function JournalLifecycle() {
   const store = useStore();
 
