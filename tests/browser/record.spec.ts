@@ -110,8 +110,12 @@ test.describe('タッチ操作', () => {
       const row = page.getByRole('group', { name: '1セット目', exact: true });
       const details = row.getByRole('button', { name: 'セット1の詳細' });
       const content = page.locator('.set-swipe-content').first();
+      const action = page.locator('.set-swipe-action').first();
       const remove = page.getByRole('button', { name: 'セット1を削除' });
       const touch = await page.context().newCDPSession(page);
+
+      // 閉じている通常時は背面削除ボタンを非表示にし、端からの色滲みを防ぐ。
+      await expect(action).toHaveCSS('visibility', 'hidden');
 
       const fingerDown = (x: number, y: number) =>
         touch.send('Input.dispatchTouchEvent', {

@@ -174,8 +174,11 @@ export const SetRow = memo(function SetRow({
       <div className="relative overflow-x-clip">
         <div
           ref={swipe.actionRef}
-          className="absolute inset-y-0 right-0 z-0"
-          style={{ width: SET_SWIPE_ACTION_WIDTH }}
+          className="set-swipe-action absolute inset-y-0 right-0 z-0"
+          style={{
+            width: SET_SWIPE_ACTION_WIDTH,
+            visibility: swipeOpen ? 'visible' : 'hidden',
+          }}
           aria-hidden={!swipeOpen}
           inert={!swipeOpen}
         >

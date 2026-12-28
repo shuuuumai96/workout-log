@@ -1,15 +1,18 @@
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
   type MouseEvent,
   type PointerEvent,
 } from 'react';
+import { prefersReducedMotion } from '../../lib/useReducedMotion';
 
 export const SET_SWIPE_ACTION_WIDTH = 80;
 const SWIPE_START_PX = 8;
 const SWIPE_OPEN_THRESHOLD = SET_SWIPE_ACTION_WIDTH / 2;
 const SWIPE_RUBBERBAND_FACTOR = 0.2;
 const SWIPE_VELOCITY_THRESHOLD = 0.11;
+const SWIPE_CLOSE_DURATION_MS = 200;
 const TOUCH_POINTER_TYPE = 'touch';
 const FOCUSED_INPUT_SELECTOR = 'input:focus';
 const DRAGGING_TRUE = 'true';
@@ -27,7 +30,18 @@ export function useSetSwipe(open: boolean, setOpen: (open: boolean) => void) {
     horizontal: boolean;
   } | null>(null);
   const suppressClick = useRef(false);
+  const wasVisible = useRef(open);
+  const hideTimer = useRef<number | null>(null);
   const restingOffset = open ? SET_SWIPE_ACTION_WIDTH : 0;
+
+  function clearHideTimer() {
+    if (hideTimer.current !== null) {
+      window.clearTimeout(hideTimer.current);
+      hideTimer.current = null;
+    }
+  }
+
+  useEffect(() => () => clearHideTimer(), []);
 
   function applySwipeDom(
     offset: number,
@@ -51,6 +65,23 @@ export function useSetSwipe(open: boolean, setOpen: (open: boolean) => void) {
         'aria-hidden',
         hidden ? DRAGGING_TRUE : DRAGGING_FALSE,
       );
+      clearHideTimer();
+      if (offset > 0) {
+        action.style.visibility = 'visible';
+        wasVisible.current = true;
+      } else if (wasVisible.current && !dragging && !prefersReducedMotion()) {
+        hideTimer.current = window.setTimeout(() => {
+          if (actionRef.current) {
+            actionRef.current.style.visibility = 'hidden';
+          }
+
+          wasVisible.current = false;
+          hideTimer.current = null;
+        }, SWIPE_CLOSE_DURATION_MS);
+      } else {
+        action.style.visibility = 'hidden';
+        wasVisible.current = false;
+      }
     }
   }
 
