@@ -6,13 +6,13 @@ import {
   logClassifiedError,
 } from '../../lib/logger';
 import {
+  downloadWorkoutFile,
   exportWorkoutFile,
   type PreparedExport,
 } from '../../lib/platformExport';
 
 const ABORT_ERROR_NAME = 'AbortError';
 const EXPORT_ERROR_MESSAGE = 'ファイルを書き出せませんでした。';
-const SHARE_FILE_ERROR_MESSAGE = 'ファイルを共有できませんでした。';
 const SHARE_TEXT_ERROR_MESSAGE = '分析用JSONを共有できませんでした。';
 
 export function useWorkoutExport(kind: ExportKind) {
@@ -51,18 +51,24 @@ export function useWorkoutExport(kind: ExportKind) {
     try {
       await navigator.share(prepared.data);
     } catch (err) {
-      if (!(err instanceof DOMException && err.name === ABORT_ERROR_NAME)) {
-        logClassifiedError(
-          '書き出しファイルの共有に失敗しました',
-          err,
-          isExpectedRuntimeConstraintError,
-        );
-        setError(
-          prepared.data.files
-            ? SHARE_FILE_ERROR_MESSAGE
-            : SHARE_TEXT_ERROR_MESSAGE,
-        );
+      if (err instanceof DOMException && err.name === ABORT_ERROR_NAME) {
+        return;
       }
+
+      logClassifiedError(
+        '書き出しファイルの共有に失敗しました',
+        err,
+        isExpectedRuntimeConstraintError,
+      );
+
+      if (prepared.data.files) {
+        downloadWorkoutFile(prepared.file);
+        setPrepared(null);
+
+        return;
+      }
+
+      setError(SHARE_TEXT_ERROR_MESSAGE);
     }
   }
 

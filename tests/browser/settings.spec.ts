@@ -413,7 +413,10 @@ test('JSONファイル共有に対応しないPWAでは分析用JSONをテキス
     window.matchMedia = (query: string) => {
       const list = originalMatchMedia(query);
 
-      if (query === '(display-mode: standalone)') {
+      if (
+        query === '(display-mode: standalone)' ||
+        query === '(pointer: coarse)'
+      ) {
         Object.defineProperty(list, 'matches', { value: true });
       }
 
@@ -492,6 +495,104 @@ test('JSONファイル共有に対応しないPWAでは分析用JSONをテキス
   ]);
 
   expect(backupDownload.suggestedFilename()).toBe('workout-backup.json');
+});
+
+test('PCのPWAでは共有シートを経由せずJSONファイルを直接ダウンロードできる', async ({
+  page,
+  request,
+}) => {
+  await replace(request, fixture());
+  await page.addInitScript(() => {
+    const originalMatchMedia = window.matchMedia.bind(window);
+
+    window.matchMedia = (query: string) => {
+      const list = originalMatchMedia(query);
+
+      if (query === '(display-mode: standalone)') {
+        Object.defineProperty(list, 'matches', { value: true });
+      }
+
+      if (query === '(pointer: coarse)') {
+        Object.defineProperty(list, 'matches', { value: false });
+      }
+
+      return list;
+    };
+
+    Object.defineProperties(navigator, {
+      canShare: { value: () => true },
+      share: {
+        value: async () => {
+          throw new DOMException('共有に失敗しました', 'NotAllowedError');
+        },
+      },
+    });
+  });
+
+  await page.goto('/settings');
+  await page.getByRole('button', { name: /分析用JSONを書き出す/ }).click();
+  const dialog = page.getByRole('dialog');
+  const [analysisDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    dialog
+      .getByRole('button', { name: '分析用JSONを書き出す', exact: true })
+      .click(),
+  ]);
+
+  expect(analysisDownload.suggestedFilename()).toBe('workout-analysis.json');
+  await expect(
+    dialog.getByRole('button', { name: 'workout-analysis.jsonを共有・保存' }),
+  ).toHaveCount(0);
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+
+  await dialog.getByRole('button', { name: '閉じる', exact: true }).click();
+  const [backupDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    page
+      .getByRole('button', { name: 'バックアップを保存', exact: true })
+      .click(),
+  ]);
+
+  expect(backupDownload.suggestedFilename()).toBe('workout-backup.json');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('モバイルPWAでファイル共有に失敗した場合はダウンロードへフォールバックする', async ({
+  page,
+  request,
+}) => {
+  await replace(request, fixture());
+  await page.addInitScript(() => {
+    Object.defineProperties(navigator, {
+      standalone: { value: true },
+      canShare: { value: (data: ShareData) => Boolean(data.files?.length) },
+      share: {
+        value: async () => {
+          throw new DOMException('共有に失敗しました', 'NotAllowedError');
+        },
+      },
+    });
+  });
+
+  await page.goto('/settings');
+  await page.getByRole('button', { name: /分析用JSONを書き出す/ }).click();
+  const dialog = page.getByRole('dialog');
+
+  await dialog
+    .getByRole('button', { name: '分析用JSONを書き出す', exact: true })
+    .click();
+  const shareButton = dialog.getByRole('button', {
+    name: 'workout-analysis.jsonを共有・保存',
+    exact: true,
+  });
+  const [fallbackDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    shareButton.click(),
+  ]);
+
+  expect(fallbackDownload.suggestedFilename()).toBe('workout-analysis.json');
+  await expect(shareButton).toHaveCount(0);
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
 });
 
 test('表示テーマが端末の配色に追従し、手動設定が再読み込み後も残る', async ({
