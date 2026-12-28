@@ -1,30 +1,20 @@
 import {
-  BACKUP_SCHEMA_VERSION,
-  type AppState,
-  type Backup,
-  type BackupImport,
-  type ExportPeriod,
+  AnalysisExportPeriodError,
+  createAnalysisExport,
+} from '../../shared/analysisExport.js';
+import { createBackup } from '../../shared/exportFiles.js';
+import type {
+  Backup,
+  BackupImport,
+  ExportPeriod,
 } from '../../shared/schemas.js';
 import type { TransferRepository } from '../domain/repositories.js';
 import { validateState } from '../domain/validateState.js';
-import { conflictError } from '../errors.js';
+import { conflictError, validationError } from '../errors.js';
 import { APPLICATION_VERSION } from '../version.js';
-import { createAnalysisExport } from './analysisExport.js';
 
 export const IMPORT_REVISION_CONFLICT =
   '記録が更新されています。最新の記録を読み込んでから、もう一度ファイルを確認してください。';
-
-export function createBackup(
-  data: AppState,
-  applicationVersion: string,
-): typeof Backup.static {
-  return {
-    schema_version: BACKUP_SCHEMA_VERSION,
-    application_version: applicationVersion,
-    exported_at: new Date().toISOString(),
-    data,
-  };
-}
 
 /** バックアップ生成・復元と分析用JSON出力を扱うサービス。 */
 export class TransferService {
@@ -37,10 +27,18 @@ export class TransferService {
   exportAnalysis(
     period: typeof ExportPeriod.static,
   ): ReturnType<typeof createAnalysisExport> {
-    return createAnalysisExport(
-      this.repository.periodSlice(period.start, period.end),
-      period,
-    );
+    try {
+      return createAnalysisExport(
+        this.repository.periodSlice(period.start, period.end),
+        period,
+      );
+    } catch (error) {
+      if (error instanceof AnalysisExportPeriodError) {
+        throw validationError(error.message);
+      }
+
+      throw error;
+    }
   }
 
   restoreBackup(input: typeof BackupImport.static): {
@@ -48,11 +46,20 @@ export class TransferService {
     revision: number;
   } {
     const { data } = input.backup;
+    const revision = input.confirm
+      ? this.repository.replaceBackupState(
+          data,
+          input.revision,
+          IMPORT_REVISION_CONFLICT,
+        )
+      : (() => {
+          validateState(data);
+          if (this.repository.revision() !== input.revision) {
+            throw conflictError(IMPORT_REVISION_CONFLICT);
+          }
 
-    validateState(data);
-    if (this.repository.revision() !== input.revision) {
-      throw conflictError(IMPORT_REVISION_CONFLICT);
-    }
+          return input.revision;
+        })();
 
     return {
       counts: Object.fromEntries(
@@ -61,9 +68,7 @@ export class TransferService {
           Array.isArray(value) ? value.length : Object.keys(value).length,
         ]),
       ),
-      revision: input.confirm
-        ? this.repository.replaceBackupState(data, input.revision)
-        : input.revision,
+      revision,
     };
   }
 }

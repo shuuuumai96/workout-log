@@ -213,17 +213,12 @@ test('バックエンドの禁止依存（entry/routes→db、内部直参照、
     [
       'backend/services/transfer.ts',
       'backend/services/journal.ts',
-      'no-backend-transfer-to-other-services',
+      'no-backend-service-to-service',
     ],
     [
       'backend/services/pushTimer.ts',
       'backend/services/journal.ts',
       'no-backend-push-timer-to-other-services',
-    ],
-    [
-      'backend/services/analysisExport.ts',
-      'backend/db/store.ts',
-      'no-backend-pure-service-helpers-to-db-or-domain',
     ],
     [
       'backend/services/pushProtocol.ts',
@@ -293,7 +288,6 @@ test('バックエンドの正規のファサード経由エッジは許可さ�
     ['backend/routes/views.ts', 'backend/routes/httpCache.ts'],
     ['backend/routes/views.ts', 'backend/routes/responses.ts'],
     ['backend/services/index.ts', 'backend/db/store.ts'],
-    ['backend/services/transfer.ts', 'backend/services/analysisExport.ts'],
     ['backend/services/transfer.ts', 'backend/domain/validateState.ts'],
     ['backend/services/pushTimer.ts', 'backend/services/pushProtocol.ts'],
     ['backend/db/patchMutation.ts', 'backend/domain/validateState.ts'],

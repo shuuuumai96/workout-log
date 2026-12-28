@@ -18,6 +18,41 @@ import type { JournalService } from '../services/index.js';
 import type { SendCachedView } from './httpCache.js';
 import { conflictErrorResponses, errorResponses } from './responses.js';
 
+const HomeQuery = T.Object({
+  today: T.Optional(T.String({ format: 'date' })),
+  month: T.Optional(T.String({ pattern: '^\\d{4}-\\d{2}$' })),
+});
+
+const RecordDayQuery = T.Object({
+  date: T.String({ format: 'date' }),
+});
+
+const ExerciseContextQuery = T.Object({
+  date: T.String({ format: 'date' }),
+  exercise_id: Id,
+});
+
+const WorkoutCalendarQuery = T.Object({
+  month: T.String({ pattern: '^\\d{4}-\\d{2}$' }),
+});
+
+const HistoryQuery = T.Object({
+  start: T.Optional(T.String({ format: 'date' })),
+  end: T.Optional(T.String({ format: 'date' })),
+  exercise_id: T.Optional(Id),
+  muscle: T.Optional(T.String({ maxLength: 40 })),
+  completion: T.Optional(
+    T.Union([
+      T.Literal('all'),
+      T.Literal('completed'),
+      T.Literal('incomplete'),
+    ]),
+  ),
+  cursor: T.Optional(T.String({ format: 'date' })),
+  until_date: T.Optional(T.String({ format: 'date' })),
+  limit: T.Optional(T.String({ pattern: '^([1-9]\\d?|1\\d\\d|200)$' })),
+});
+
 export function registerViewRoutes(
   app: FastifyInstance,
   journal: JournalService,
@@ -35,20 +70,14 @@ export function registerViewRoutes(
         },
       },
     },
-    (req, reply) =>
-      sendCachedView(req, reply, 'bootstrap', () => journal.bootstrap()),
+    (req, reply) => sendCachedView(req, reply, () => journal.bootstrap()),
   );
 
-  app.get<{
-    Querystring: { today?: string; month?: string };
-  }>(
+  app.get<{ Querystring: typeof HomeQuery.static }>(
     apiPath(API_PATHS.home),
     {
       schema: {
-        querystring: T.Object({
-          today: T.Optional(T.String({ format: 'date' })),
-          month: T.Optional(T.String({ pattern: '^\\d{4}-\\d{2}$' })),
-        }),
+        querystring: HomeQuery,
         response: {
           [HTTP_STATUS.OK]: HomeOverviewResponse,
           [HTTP_STATUS.NOT_MODIFIED]: T.Null(),
@@ -62,21 +91,20 @@ export function registerViewRoutes(
         req.query.month,
       );
 
-      return sendCachedView(req, reply, `home:${today}:${month}`, () =>
-        journal.homeOverview(today, month),
+      return sendCachedView(
+        req,
+        reply,
+        () => journal.homeOverview(today, month),
+        { today, month },
       );
     },
   );
 
-  app.get<{
-    Querystring: { date: string };
-  }>(
+  app.get<{ Querystring: typeof RecordDayQuery.static }>(
     apiPath(API_PATHS.recordDay),
     {
       schema: {
-        querystring: T.Object({
-          date: T.String({ format: 'date' }),
-        }),
+        querystring: RecordDayQuery,
         response: {
           [HTTP_STATUS.OK]: RecordDayResponse,
           [HTTP_STATUS.NOT_MODIFIED]: T.Null(),
@@ -85,21 +113,14 @@ export function registerViewRoutes(
       },
     },
     (req, reply) =>
-      sendCachedView(req, reply, `record-day:${req.query.date}`, () =>
-        journal.recordDay(req.query.date),
-      ),
+      sendCachedView(req, reply, () => journal.recordDay(req.query.date)),
   );
 
-  app.get<{
-    Querystring: { date: string; exercise_id: string };
-  }>(
+  app.get<{ Querystring: typeof ExerciseContextQuery.static }>(
     apiPath(API_PATHS.exerciseContext),
     {
       schema: {
-        querystring: T.Object({
-          date: T.String({ format: 'date' }),
-          exercise_id: Id,
-        }),
+        querystring: ExerciseContextQuery,
         response: {
           [HTTP_STATUS.OK]: ExercisePreviousContext,
           [HTTP_STATUS.NOT_MODIFIED]: T.Null(),
@@ -108,23 +129,16 @@ export function registerViewRoutes(
       },
     },
     (req, reply) =>
-      sendCachedView(
-        req,
-        reply,
-        `exercise-context:${req.query.date}:${req.query.exercise_id}`,
-        () => journal.exerciseContext(req.query.date, req.query.exercise_id),
+      sendCachedView(req, reply, () =>
+        journal.exerciseContext(req.query.date, req.query.exercise_id),
       ),
   );
 
-  app.get<{
-    Querystring: { month: string };
-  }>(
+  app.get<{ Querystring: typeof WorkoutCalendarQuery.static }>(
     apiPath(API_PATHS.workoutCalendar),
     {
       schema: {
-        querystring: T.Object({
-          month: T.String({ pattern: '^\\d{4}-\\d{2}$' }),
-        }),
+        querystring: WorkoutCalendarQuery,
         response: {
           [HTTP_STATUS.OK]: WorkoutCalendarResponse,
           [HTTP_STATUS.NOT_MODIFIED]: T.Null(),
@@ -133,42 +147,16 @@ export function registerViewRoutes(
       },
     },
     (req, reply) =>
-      sendCachedView(req, reply, `workout-calendar:${req.query.month}`, () =>
+      sendCachedView(req, reply, () =>
         journal.workoutCalendar(req.query.month),
       ),
   );
 
-  app.get<{
-    Querystring: {
-      start?: string;
-      end?: string;
-      exercise_id?: string;
-      muscle?: string;
-      completion?: string;
-      cursor?: string;
-      until_date?: string;
-      limit?: string;
-    };
-  }>(
+  app.get<{ Querystring: typeof HistoryQuery.static }>(
     apiPath(API_PATHS.history),
     {
       schema: {
-        querystring: T.Object({
-          start: T.Optional(T.String({ format: 'date' })),
-          end: T.Optional(T.String({ format: 'date' })),
-          exercise_id: T.Optional(Id),
-          muscle: T.Optional(T.String({ maxLength: 40 })),
-          completion: T.Optional(
-            T.Union([
-              T.Literal('all'),
-              T.Literal('completed'),
-              T.Literal('incomplete'),
-            ]),
-          ),
-          cursor: T.Optional(T.String({ format: 'date' })),
-          until_date: T.Optional(T.String({ format: 'date' })),
-          limit: T.Optional(T.String({ pattern: '^([1-9]\\d?|1\\d\\d|200)$' })),
-        }),
+        querystring: HistoryQuery,
         response: {
           [HTTP_STATUS.OK]: HistoryPageResponse,
           [HTTP_STATUS.NOT_MODIFIED]: T.Null(),
@@ -178,9 +166,8 @@ export function registerViewRoutes(
     },
     (req, reply) => {
       const q = req.query;
-      const cacheKey = `history:${q.start ?? ''}:${q.end ?? ''}:${q.exercise_id ?? ''}:${q.muscle ?? ''}:${q.completion ?? ''}:${q.cursor ?? ''}:${q.until_date ?? ''}:${q.limit ?? ''}`;
 
-      return sendCachedView(req, reply, cacheKey, () =>
+      return sendCachedView(req, reply, () =>
         journal.historyPage({
           ...q,
           limit: q.limit ? Number(q.limit) : undefined,

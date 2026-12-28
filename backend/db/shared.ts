@@ -1,20 +1,12 @@
 import type { Database } from 'bun:sqlite';
-import { eq, gt, inArray, or, sql } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import type { SetData } from '../../shared/schemas.js';
 import { conflictError } from '../errors.js';
 import { fromStoredSet } from './codecs.js';
 import * as schema from './schema.js';
-import {
-  SET_HAS_INPUT_SQL,
-  cardioSets,
-  linkMetrics,
-  meta,
-  strengthSets,
-  workoutSessions,
-  type StoredSetRow,
-} from './schema.js';
+import { cardioSets, meta, strengthSets, type StoredSetRow } from './schema.js';
 
 export type OrmDatabase = BunSQLiteDatabase<typeof schema> & {
   $client: Database;
@@ -25,37 +17,6 @@ export type DbExecutor = BaseSQLiteDatabase<'sync', unknown, typeof schema>;
 const CHUNK_SIZE = 500;
 const STALE_REVISION_MESSAGE =
   '別の端末で更新されています。入力を退避して再読込してください。';
-
-export const SET_HAS_INPUT = sql.raw(SET_HAS_INPUT_SQL);
-
-export const SESSION_RECORDED = sql`(
-  (TRIM(${workoutSessions.notes}) != '') = 1
-  OR EXISTS (
-    SELECT 1 FROM link_metrics lm
-    WHERE lm.session_id = ${workoutSessions.id}
-      AND (lm.has_notes = 1 OR lm.input_sets > 0)
-  )
-)`;
-
-export function linkMetricsFilter(allSets: boolean, wantCompleted: number) {
-  if (allSets) {
-    return or(eq(linkMetrics.has_notes, 1), gt(linkMetrics.input_sets, 0))!;
-  }
-
-  return wantCompleted === 1
-    ? gt(linkMetrics.completed_sets, 0)
-    : gt(linkMetrics.incomplete_input_sets, 0);
-}
-
-export function linkMetricsSqlFilter(allSets: boolean, wantCompleted: number) {
-  if (allSets) {
-    return '(has_notes = 1 OR input_sets > 0)';
-  }
-
-  return wantCompleted === 1
-    ? 'completed_sets > 0'
-    : 'incomplete_input_sets > 0';
-}
 
 export function chunked<T, R>(
   items: readonly T[],
@@ -88,11 +49,15 @@ export function readRevision(db: DbExecutor): number {
   return Number(row?.value ?? 0);
 }
 
-export function bumpRevision(tx: DbExecutor, expected?: number): number {
+export function bumpRevision(
+  tx: DbExecutor,
+  expected?: number,
+  conflictMessage = STALE_REVISION_MESSAGE,
+): number {
   const current = readRevision(tx);
 
   if (expected !== undefined && expected !== current) {
-    throw conflictError(STALE_REVISION_MESSAGE);
+    throw conflictError(conflictMessage);
   }
 
   const next = current + 1;

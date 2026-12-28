@@ -1,5 +1,6 @@
-import { getTableColumns, sql } from 'drizzle-orm';
+import { and, asc, getTableColumns, gte, inArray, lte, sql } from 'drizzle-orm';
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
+import { OPEN_DATE_END } from '../../shared/domain.js';
 import { TRACKING_TYPES } from '../../shared/exerciseRules.js';
 import { groupBy } from '../../shared/recordIndex.js';
 import type { AppState } from '../../shared/schemas.js';
@@ -19,7 +20,13 @@ import {
   workoutSessions,
   workoutTemplates,
 } from './schema.js';
-import { bumpRevision, type DbExecutor, type OrmDatabase } from './shared.js';
+import {
+  bumpRevision,
+  chunked,
+  readSetsByLinkIds,
+  type DbExecutor,
+  type OrmDatabase,
+} from './shared.js';
 
 /** バックアップ出力用にのみ全テーブルを読み出す。通常画面や更新処理からは使用しない。 */
 export function readFullBackupState(db: DbExecutor): AppState {
@@ -65,10 +72,61 @@ function insertPrepared<T extends SQLiteTable>(
   }
 }
 
+/** 分析エクスポート向けに、指定期間内のセッションと関連種目・セットだけを抽出する。 */
+export function readPeriodSlice(
+  db: DbExecutor,
+  start = '',
+  end = OPEN_DATE_END,
+): AppState {
+  const workouts = db
+    .select()
+    .from(workoutSessions)
+    .where(
+      and(
+        gte(workoutSessions.local_date, start),
+        lte(workoutSessions.local_date, end),
+      ),
+    )
+    .orderBy(asc(workoutSessions.local_date))
+    .all();
+
+  if (workouts.length === 0) {
+    return emptyState();
+  }
+
+  const links = chunked(
+    workouts.map((row) => row.id),
+    (ids) =>
+      db
+        .select()
+        .from(workoutExercises)
+        .where(inArray(workoutExercises.session_id, ids))
+        .all(),
+  );
+  const sets = readSetsByLinkIds(
+    db,
+    links.map((row) => row.id),
+  );
+  const exerciseRows = chunked(
+    [...new Set(links.map((row) => row.exercise_id))],
+    (ids) =>
+      db.select().from(exercises).where(inArray(exercises.id, ids)).all(),
+  );
+
+  return {
+    ...emptyState(),
+    exercises: exerciseRows,
+    workouts,
+    workout_exercises: links,
+    sets,
+  };
+}
+
 export function replaceFullBackupState(
   orm: OrmDatabase,
   state: AppState,
   expectedRevision: number,
+  conflictMessage?: string,
 ): number {
   const normalized = normalizePatch({
     before: emptyState(),
@@ -94,7 +152,7 @@ export function replaceFullBackupState(
   const nextRevision = orm.transaction(
     (tx) => {
       tx.run(sql`PRAGMA defer_foreign_keys = ON`);
-      const revision = bumpRevision(tx, expectedRevision);
+      const revision = bumpRevision(tx, expectedRevision, conflictMessage);
 
       tx.delete(strengthSets).run();
       tx.delete(cardioSets).run();

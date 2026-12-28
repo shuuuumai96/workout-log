@@ -16,6 +16,7 @@ import {
   GRAMS_PER_KG,
   kgToGrams,
   METERS_PER_KM,
+  ONE_RM_DIVISOR,
   OPEN_DATE_END,
 } from './domain.js';
 import { SET_TYPES } from './setFields.js';
@@ -23,7 +24,6 @@ import { exerciseKind, type ExerciseKind } from './exerciseRules.js';
 import { hasSetInput } from './recordContent.js';
 import { groupBy } from './recordIndex.js';
 
-const ONE_RM_DIVISOR = 40;
 const ONE_RM_SCALE = GRAMS_PER_KG * ONE_RM_DIVISOR;
 
 type LinkMetricAccumulator = {

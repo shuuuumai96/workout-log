@@ -3,10 +3,16 @@ import { eq, inArray } from 'drizzle-orm';
 import {
   CURRENT_LINK_METRICS_VERSION,
   LINK_METRICS_VERSION_META_KEY,
-  SET_HAS_INPUT_SQL,
   linkMetrics,
 } from './schema.js';
 import { chunked, type DbExecutor } from './shared.js';
+import {
+  ONE_RM_DIVISOR,
+  SET_HAS_INPUT_SQL,
+  sqlIsCardioExercise,
+  sqlIsStrengthExercise,
+  sqlIsWeightedExercise,
+} from './sqlRules.js';
 
 const DELETE_ONE_LINK_METRIC_SQL =
   'DELETE FROM link_metrics WHERE workout_exercise_id = ?';
@@ -39,7 +45,7 @@ const STRENGTH_AGG_SELECT_SQL = `
   COALESCE(SUM(CASE WHEN is_completed = 1 AND set_type != 'warmup' THEN 1 ELSE 0 END), 0) AS nw_sets,
   COALESCE(SUM(CASE WHEN is_completed = 1 AND set_type != 'warmup' THEN COALESCE(weight_g, 0) * COALESCE(reps, 0) ELSE 0 END), 0) AS nw_volume_g,
   MAX(CASE WHEN is_completed = 1 AND set_type != 'warmup' THEN weight_g ELSE NULL END) AS nw_max_g,
-  COALESCE(MAX(CASE WHEN is_completed = 1 AND set_type != 'warmup' THEN COALESCE(weight_g, 0) * (40 + COALESCE(reps, 0)) ELSE 0 END), 0) AS nw_1rm_x40g,
+  COALESCE(MAX(CASE WHEN is_completed = 1 AND set_type != 'warmup' THEN COALESCE(weight_g, 0) * (${ONE_RM_DIVISOR} + COALESCE(reps, 0)) ELSE 0 END), 0) AS nw_1rm_x40g,
   COALESCE(SUM(CASE WHEN is_completed = 1 AND set_type != 'warmup' THEN COALESCE(reps, 0) ELSE 0 END), 0) AS nw_reps
 `;
 
@@ -97,38 +103,32 @@ function buildLinkMetricsInsertSql(mode: 'single' | 'all'): string {
       ${col('sa.incomplete_input_sets')} + ${col('ca.incomplete_input_sets')},
       ${col('sa.nw_sets')} + ${col('ca.nw_sets')},
       CASE
-        WHEN e.tracking_type != 'cardio'
-          AND e.equipment NOT IN ('bodyweight', 'assisted', 'cardio')
-          AND e.uses_assistance = 0
+        WHEN ${sqlIsWeightedExercise('e')}
         THEN ${col('sa.nw_volume_g')}
         ELSE 0
       END,
       CASE
-        WHEN e.tracking_type != 'cardio'
-          AND e.equipment NOT IN ('bodyweight', 'assisted', 'cardio')
-          AND e.uses_assistance = 0
+        WHEN ${sqlIsWeightedExercise('e')}
         THEN sa.nw_max_g
         ELSE NULL
       END,
       CASE
-        WHEN e.tracking_type != 'cardio'
-          AND e.equipment NOT IN ('bodyweight', 'assisted', 'cardio')
-          AND e.uses_assistance = 0
+        WHEN ${sqlIsWeightedExercise('e')}
         THEN ${col('sa.nw_1rm_x40g')}
         ELSE 0
       END,
       CASE
-        WHEN e.tracking_type != 'cardio' AND e.equipment != 'cardio'
+        WHEN ${sqlIsStrengthExercise('e')}
         THEN ${col('sa.nw_reps')}
         ELSE 0
       END,
       CASE
-        WHEN e.tracking_type = 'cardio' OR e.equipment = 'cardio'
+        WHEN ${sqlIsCardioExercise('e')}
         THEN ${col('ca.nw_distance_m')}
         ELSE 0
       END,
       CASE
-        WHEN e.tracking_type = 'cardio' OR e.equipment = 'cardio'
+        WHEN ${sqlIsCardioExercise('e')}
         THEN ${col('ca.nw_duration_s')}
         ELSE 0
       END

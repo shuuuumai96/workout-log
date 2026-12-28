@@ -325,3 +325,131 @@ test('期間バケット・種目別指標フィルタ・自己ベスト算出�
   assert.equal(pacePoints[0]?.formattedValue, '5分00秒');
   assert.equal(pacePoints[0]?.unit, '/km');
 });
+
+test('器具と記録方式が食い違う編集済み種目でも SQLite 集計と shared/analytics.ts が一致する', () => {
+  const state = emptyState();
+  const timestamp = '2026-11-01T00:00:00.000Z';
+  const meta = () => ({
+    id: crypto.randomUUID(),
+    created_at: timestamp,
+    updated_at: timestamp,
+  });
+
+  // exerciseKind() は tracking_type と uses_assistance を優先するため、どちらも weighted 扱い
+  const nonAssistedMachine = {
+    ...meta(),
+    name: '補助なしディップス',
+    muscle_group: '胸',
+    equipment: 'assisted' as const,
+    tracking_type: 'strength' as const,
+    uses_assistance: false,
+    is_favorite: false,
+    is_archived: false,
+  };
+  const strengthOnCardioEquip = {
+    ...meta(),
+    name: 'スレッドプッシュ',
+    muscle_group: '脚',
+    equipment: 'cardio' as const,
+    tracking_type: 'strength' as const,
+    uses_assistance: false,
+    is_favorite: false,
+    is_archived: false,
+  };
+  const day = { ...meta(), local_date: '2026-11-05', notes: '' };
+  const linkA = {
+    ...meta(),
+    session_id: day.id,
+    exercise_id: nonAssistedMachine.id,
+    order_index: 0,
+    rest_seconds: 180,
+    notes: '',
+  };
+  const linkB = {
+    ...meta(),
+    session_id: day.id,
+    exercise_id: strengthOnCardioEquip.id,
+    order_index: 1,
+    rest_seconds: 180,
+    notes: '',
+  };
+
+  state.exercises.push(nonAssistedMachine, strengthOnCardioEquip);
+  state.workouts.push(day);
+  state.workout_exercises.push(linkA, linkB);
+  state.sets.push(
+    {
+      ...meta(),
+      workout_exercise_id: linkA.id,
+      set_index: 1,
+      weight_kg: 20,
+      reps: 10,
+      assistance_kg: null,
+      rir: 2,
+      set_type: 'normal',
+      is_completed: true,
+      duration_seconds: null,
+      distance_km: null,
+      incline_value: null,
+      incline_unit: '%',
+      notes: '',
+    },
+    {
+      ...meta(),
+      workout_exercise_id: linkB.id,
+      set_index: 1,
+      weight_kg: 50,
+      reps: 8,
+      assistance_kg: null,
+      rir: 1,
+      set_type: 'normal',
+      is_completed: true,
+      duration_seconds: null,
+      distance_km: null,
+      incline_value: null,
+      incline_unit: '%',
+      notes: '',
+    },
+    {
+      ...meta(),
+      workout_exercise_id: linkB.id,
+      set_index: 2,
+      weight_kg: 60,
+      reps: 5,
+      assistance_kg: null,
+      rir: null,
+      set_type: 'normal',
+      is_completed: false,
+      duration_seconds: null,
+      distance_km: null,
+      incline_value: null,
+      incline_unit: '%',
+      notes: '',
+    },
+  );
+
+  const store = new Store(':memory:');
+  const analytics = new AnalyticsService(store);
+
+  try {
+    const revision = store.replaceBackupState(state, 0);
+
+    assert.deepEqual(
+      analytics.overview({}),
+      buildAnalyticsOverview(state, revision, {}),
+    );
+
+    const completedSummary = analytics.summary({ completion: 'completed' });
+    const allSummary = analytics.summary({ completion: 'all' });
+    const incompleteSummary = analytics.summary({ completion: 'incomplete' });
+
+    assert.equal(completedSummary[0]?.volume, 20 * 10 + 50 * 8);
+    assert.equal(completedSummary[0]?.max_weight, 50);
+    assert.equal(allSummary[0]?.volume, 20 * 10 + 50 * 8 + 60 * 5);
+    assert.equal(allSummary[0]?.max_weight, 60);
+    assert.equal(incompleteSummary[0]?.volume, 60 * 5);
+    assert.equal(incompleteSummary[0]?.reps, 5);
+  } finally {
+    store.close();
+  }
+});

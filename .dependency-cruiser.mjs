@@ -314,21 +314,13 @@ export default {
       name: 'no-backend-service-to-service',
       severity: 'error',
       comment:
-        '独立したサービスモジュール間の横方向依存を禁止する（集約はindex.ts、純粋補助はtransfer.ts→analysisExport.ts、pushTimer.ts→pushProtocol.tsのみ）',
+        '独立したサービスモジュール間の横方向依存を禁止する（集約はindex.ts、純粋補助はpushTimer.ts→pushProtocol.tsのみ）',
       from: {
-        path: '^backend/services/(?!(index|transfer|pushTimer)\\.ts$)[^/]+\\.ts$',
+        path: '^backend/services/(?!(index|pushTimer)\\.ts$)[^/]+\\.ts$',
       },
       to: {
         path: '^backend/services/',
       },
-    },
-    {
-      name: 'no-backend-transfer-to-other-services',
-      severity: 'error',
-      comment:
-        'transfer.tsからanalysisExport.ts以外のサービスモジュールへの横方向依存を禁止する',
-      from: { path: '^backend/services/transfer\\.ts$' },
-      to: { path: '^backend/services/(?!analysisExport\\.ts$)' },
     },
     {
       name: 'no-backend-push-timer-to-other-services',
@@ -342,8 +334,8 @@ export default {
       name: 'no-backend-pure-service-helpers-to-db-or-domain',
       severity: 'error',
       comment:
-        '純粋補助モジュール（analysisExport.ts/pushProtocol.ts）からdb/・domain/への依存を禁止する',
-      from: { path: '^backend/services/(analysisExport|pushProtocol)\\.ts$' },
+        '純粋補助モジュール（pushProtocol.ts）からdb/・domain/への依存を禁止する',
+      from: { path: '^backend/services/pushProtocol\\.ts$' },
       to: { path: '^backend/(db|domain)/' },
     },
 

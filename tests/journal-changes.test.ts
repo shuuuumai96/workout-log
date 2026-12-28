@@ -119,3 +119,36 @@ test('並べ替えが混ざっても、追加・更新・削除した行を旧�
     after: { ...emptyState(), sets: [added, updated] },
   });
 });
+
+test('個別CRUDの作成・更新は単一トランザクションで反映し、applied_mutations に使い捨て履歴を残さない', () => {
+  const store = new Store(':memory:');
+  const resources = new ResourceService(store);
+
+  try {
+    const base = fixture();
+    const created = resources.create('exercises', base.exercises[0]);
+
+    assert.equal(created.id, base.exercises[0].id);
+    assert.equal(store.revision(), 1);
+    assert.throws(() => resources.create('exercises', base.exercises[0]), {
+      code: 'VALIDATION_ERROR',
+    });
+
+    const updated = resources.update('exercises', created.id, {
+      name: 'ベンチプレス改',
+    });
+
+    assert.equal(updated.name, 'ベンチプレス改');
+    assert.equal(store.revision(), 2);
+
+    const mutationCount = store.db
+      .query<{ count: number }, []>(
+        'SELECT COUNT(*) AS count FROM applied_mutations',
+      )
+      .get()?.count;
+
+    assert.equal(mutationCount, 0);
+  } finally {
+    store.close();
+  }
+});

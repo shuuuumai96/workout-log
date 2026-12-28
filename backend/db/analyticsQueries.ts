@@ -20,15 +20,15 @@ import {
   workoutExercises,
   workoutSessions,
 } from './schema.js';
+import { readRevision, readSetsByLinkIds, type DbExecutor } from './shared.js';
 import {
-  SET_HAS_INPUT,
-  readRevision,
-  readSetsByLinkIds,
-  type DbExecutor,
-} from './shared.js';
-
-const ONE_RM_DIVISOR = 40;
-const ONE_RM_SCALE = GRAMS_PER_KG * ONE_RM_DIVISOR;
+  EXERCISE_IS_CARDIO_SQL,
+  EXERCISE_IS_STRENGTH_SQL,
+  EXERCISE_IS_WEIGHTED_SQL,
+  ONE_RM_DIVISOR,
+  ONE_RM_SCALE,
+  setHasInput,
+} from './sqlRules.js';
 
 type DailyAnalyticsTotals = {
   volume: number;
@@ -185,15 +185,14 @@ export function readAnalyticsSummary(
     : undefined;
 
   if (queryStrength) {
-    const isWeighted = sql`${exercises.tracking_type} != 'cardio' AND ${exercises.equipment} NOT IN ('bodyweight', 'assisted', 'cardio') AND ${exercises.uses_assistance} = 0`;
     const strengthRows = db
       .select({
         local_date: workoutSessions.local_date,
         sets: sql<number>`COUNT(*)`,
-        volume_g: sql<number>`COALESCE(SUM(CASE WHEN ${isWeighted} THEN COALESCE(${strengthSets.weight_g}, 0) * COALESCE(${strengthSets.reps}, 0) ELSE 0 END), 0)`,
-        max_weight_g: sql<number>`COALESCE(MAX(CASE WHEN ${isWeighted} THEN COALESCE(${strengthSets.weight_g}, 0) ELSE 0 END), 0)`,
-        max_1rm_x40g: sql<number>`COALESCE(MAX(CASE WHEN ${isWeighted} THEN COALESCE(${strengthSets.weight_g}, 0) * (${ONE_RM_DIVISOR} + COALESCE(${strengthSets.reps}, 0)) ELSE 0 END), 0)`,
-        reps: sql<number>`COALESCE(SUM(CASE WHEN ${exercises.tracking_type} != 'cardio' AND ${exercises.equipment} != 'cardio' THEN COALESCE(${strengthSets.reps}, 0) ELSE 0 END), 0)`,
+        volume_g: sql<number>`COALESCE(SUM(CASE WHEN ${EXERCISE_IS_WEIGHTED_SQL} THEN COALESCE(${strengthSets.weight_g}, 0) * COALESCE(${strengthSets.reps}, 0) ELSE 0 END), 0)`,
+        max_weight_g: sql<number>`COALESCE(MAX(CASE WHEN ${EXERCISE_IS_WEIGHTED_SQL} THEN COALESCE(${strengthSets.weight_g}, 0) ELSE 0 END), 0)`,
+        max_1rm_x40g: sql<number>`COALESCE(MAX(CASE WHEN ${EXERCISE_IS_WEIGHTED_SQL} THEN COALESCE(${strengthSets.weight_g}, 0) * (${ONE_RM_DIVISOR} + COALESCE(${strengthSets.reps}, 0)) ELSE 0 END), 0)`,
+        reps: sql<number>`COALESCE(SUM(CASE WHEN ${EXERCISE_IS_STRENGTH_SQL} THEN COALESCE(${strengthSets.reps}, 0) ELSE 0 END), 0)`,
       })
       .from(workoutSessions)
       .innerJoin(
@@ -214,7 +213,7 @@ export function readAnalyticsSummary(
           completionMode === 'incomplete'
             ? eq(strengthSets.is_completed, false)
             : undefined,
-          SET_HAS_INPUT,
+          setHasInput(strengthSets),
         ),
       )
       .groupBy(workoutSessions.local_date)
@@ -234,13 +233,12 @@ export function readAnalyticsSummary(
   }
 
   if (queryCardio) {
-    const isCardio = sql`${exercises.tracking_type} = 'cardio' OR ${exercises.equipment} = 'cardio'`;
     const cardioRows = db
       .select({
         local_date: workoutSessions.local_date,
         sets: sql<number>`COUNT(*)`,
-        distance_m: sql<number>`COALESCE(SUM(CASE WHEN ${isCardio} THEN COALESCE(${cardioSets.distance_m}, 0) ELSE 0 END), 0)`,
-        duration_seconds: sql<number>`COALESCE(SUM(CASE WHEN ${isCardio} THEN COALESCE(${cardioSets.duration_seconds}, 0) ELSE 0 END), 0)`,
+        distance_m: sql<number>`COALESCE(SUM(CASE WHEN ${EXERCISE_IS_CARDIO_SQL} THEN COALESCE(${cardioSets.distance_m}, 0) ELSE 0 END), 0)`,
+        duration_seconds: sql<number>`COALESCE(SUM(CASE WHEN ${EXERCISE_IS_CARDIO_SQL} THEN COALESCE(${cardioSets.duration_seconds}, 0) ELSE 0 END), 0)`,
       })
       .from(workoutSessions)
       .innerJoin(
@@ -261,7 +259,7 @@ export function readAnalyticsSummary(
           completionMode === 'incomplete'
             ? eq(cardioSets.is_completed, false)
             : undefined,
-          SET_HAS_INPUT,
+          setHasInput(cardioSets),
         ),
       )
       .groupBy(workoutSessions.local_date)
@@ -363,13 +361,12 @@ export function readAnalyticsOverview(
         b.sets - a.sets || compareCodeUnits(a.muscle_group, b.muscle_group),
     );
 
-  const isCardioSql = sql`(${exercises.tracking_type} = 'cardio' OR ${exercises.equipment} = 'cardio')`;
   const dailyRows = db
     .select({
       date: linkMetrics.local_date,
       sets: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_sets}), 0)`,
-      strength_sets: sql<number>`COALESCE(SUM(CASE WHEN NOT ${isCardioSql} THEN ${linkMetrics.non_warmup_completed_sets} ELSE 0 END), 0)`,
-      cardio_sets: sql<number>`COALESCE(SUM(CASE WHEN ${isCardioSql} THEN ${linkMetrics.non_warmup_completed_sets} ELSE 0 END), 0)`,
+      strength_sets: sql<number>`COALESCE(SUM(CASE WHEN ${EXERCISE_IS_STRENGTH_SQL} THEN ${linkMetrics.non_warmup_completed_sets} ELSE 0 END), 0)`,
+      cardio_sets: sql<number>`COALESCE(SUM(CASE WHEN ${EXERCISE_IS_CARDIO_SQL} THEN ${linkMetrics.non_warmup_completed_sets} ELSE 0 END), 0)`,
       volume_g: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_volume_g}), 0)`,
       reps: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_reps}), 0)`,
       distance_m: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_distance_m}), 0)`,
@@ -455,8 +452,7 @@ export function readAnalyticsOverview(
   };
 }
 
-/** 種目別詳細分析に必要な生データだけを取得する。セッション集計はサービス層へ委ねる。 */
-/** 種目別分析の詳細算出に必要な、対象種目の全実施日とウォームアップ除外済みセットを返す。 */
+/** 種目別分析の詳細算出に必要な、対象種目の全実施日とセットを返す。セッション集計はサービス層へ委ねる。 */
 export function readExerciseAnalyticsSource(
   db: DbExecutor,
   exerciseId: string,

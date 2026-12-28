@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { eq, inArray, lt, sql } from 'drizzle-orm';
+import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import type { TrackingType } from '../../shared/exerciseRules.js';
 import {
   applyJournalChanges,
@@ -43,12 +44,13 @@ import {
 import {
   bumpRevision,
   chunked,
+  readRevision,
   readSetsByIds,
+  readSetsByLinkIds,
   readStoredSetsByLinkIds,
   type DbExecutor,
   type OrmDatabase,
 } from './shared.js';
-import { inspectMutationScope } from './viewQueries.js';
 
 const APPLIED_MUTATION_RETENTION_MS = 7 * 24 * 3600 * 1000;
 
@@ -416,6 +418,137 @@ function validateReferencesAndGroupSets(
   };
 }
 
+function deleteRowsByIds(
+  tx: DbExecutor,
+  table: SQLiteTable,
+  idColumn: SQLiteColumn,
+  ids: Iterable<string>,
+) {
+  chunked([...ids], (batch) => {
+    tx.delete(table).where(inArray(idColumn, batch)).run();
+
+    return [];
+  });
+}
+
+function upsertChangedRows<T extends SQLiteTable>(
+  tx: DbExecutor,
+  table: T,
+  idColumn: SQLiteColumn,
+  beforeRows: readonly (T['$inferInsert'] & { id: string })[],
+  nextRows: readonly (T['$inferInsert'] & { id: string })[],
+) {
+  const beforeById = new Map(beforeRows.map((row) => [row.id, row]));
+
+  for (const row of nextRows) {
+    if (!sameRecord(beforeById.get(row.id), row)) {
+      tx.insert(table)
+        .values(row)
+        .onConflictDoUpdate({ target: idColumn, set: row })
+        .run();
+    }
+  }
+}
+
+/** 競合発生時に、衝突した ID 群と対象日付の最新スナップショットだけをクライアントへ返す。 */
+export function inspectMutationScope(
+  db: DbExecutor,
+  scope: MutationInspectPayload,
+): { revision: number; current: AppState } {
+  const workoutsById = chunked(scope.workouts, (ids) =>
+    db
+      .select()
+      .from(workoutSessions)
+      .where(inArray(workoutSessions.id, ids))
+      .all(),
+  );
+  const workoutsByDate = chunked(scope.dates, (dates) =>
+    db
+      .select()
+      .from(workoutSessions)
+      .where(inArray(workoutSessions.local_date, dates))
+      .all(),
+  );
+  const workouts = [
+    ...new Map(
+      [...workoutsById, ...workoutsByDate].map((row) => [row.id, row]),
+    ).values(),
+  ];
+
+  const linksById = chunked(scope.workout_exercises, (ids) =>
+    db
+      .select()
+      .from(workoutExercises)
+      .where(inArray(workoutExercises.id, ids))
+      .all(),
+  );
+  const linksBySession = chunked(
+    workouts.map((row) => row.id),
+    (ids) =>
+      db
+        .select()
+        .from(workoutExercises)
+        .where(inArray(workoutExercises.session_id, ids))
+        .all(),
+  );
+  const links = [
+    ...new Map(
+      [...linksById, ...linksBySession].map((row) => [row.id, row]),
+    ).values(),
+  ];
+
+  const setsById = readSetsByIds(db, scope.sets).all;
+  const setsByLink = readSetsByLinkIds(
+    db,
+    links.map((row) => row.id),
+  );
+  const sets = [
+    ...new Map(
+      [...setsById, ...setsByLink].map((row) => [row.id, row]),
+    ).values(),
+  ];
+
+  const neededExerciseIds = uniqueStrings([
+    ...scope.exercises,
+    ...links.map((row) => row.exercise_id),
+  ]);
+  const exerciseRows = chunked(neededExerciseIds, (ids) =>
+    db.select().from(exercises).where(inArray(exercises.id, ids)).all(),
+  );
+  const templateRows = chunked(scope.workout_templates, (ids) =>
+    db
+      .select()
+      .from(workoutTemplates)
+      .where(inArray(workoutTemplates.id, ids))
+      .all(),
+  );
+  const templateExerciseRows = chunked(scope.template_exercises, (ids) =>
+    db
+      .select()
+      .from(templateExercises)
+      .where(inArray(templateExercises.id, ids))
+      .all(),
+  );
+  const settingRows = chunked(scope.settings, (keys) =>
+    db.select().from(settings).where(inArray(settings.key, keys)).all(),
+  );
+
+  return {
+    revision: readRevision(db),
+    current: {
+      exercises: exerciseRows,
+      workouts,
+      workout_exercises: links,
+      sets,
+      workout_templates: templateRows,
+      template_exercises: templateExerciseRows,
+      settings: Object.fromEntries(
+        settingRows.map(({ key, value }) => [key, value]),
+      ),
+    },
+  };
+}
+
 function writePatchChanges(
   tx: DbExecutor,
   beforeSlice: AppState,
@@ -436,43 +569,18 @@ function writePatchChanges(
   );
 
   // 外部キー制約違反を避けるため子テーブルから順に削除する
-  chunked(removeFromStrength, (ids) => {
-    tx.delete(strengthSets).where(inArray(strengthSets.id, ids)).run();
-
-    return [];
-  });
-  chunked(removeFromCardio, (ids) => {
-    tx.delete(cardioSets).where(inArray(cardioSets.id, ids)).run();
-
-    return [];
-  });
-  chunked([...deleted.links], (ids) => {
-    tx.delete(workoutExercises).where(inArray(workoutExercises.id, ids)).run();
-
-    return [];
-  });
-  chunked([...deleted.templateExercises], (ids) => {
-    tx.delete(templateExercises)
-      .where(inArray(templateExercises.id, ids))
-      .run();
-
-    return [];
-  });
-  chunked([...deleted.workouts], (ids) => {
-    tx.delete(workoutSessions).where(inArray(workoutSessions.id, ids)).run();
-
-    return [];
-  });
-  chunked([...deleted.templates], (ids) => {
-    tx.delete(workoutTemplates).where(inArray(workoutTemplates.id, ids)).run();
-
-    return [];
-  });
-  chunked([...deleted.exercises], (ids) => {
-    tx.delete(exercises).where(inArray(exercises.id, ids)).run();
-
-    return [];
-  });
+  deleteRowsByIds(tx, strengthSets, strengthSets.id, removeFromStrength);
+  deleteRowsByIds(tx, cardioSets, cardioSets.id, removeFromCardio);
+  deleteRowsByIds(tx, workoutExercises, workoutExercises.id, deleted.links);
+  deleteRowsByIds(
+    tx,
+    templateExercises,
+    templateExercises.id,
+    deleted.templateExercises,
+  );
+  deleteRowsByIds(tx, workoutSessions, workoutSessions.id, deleted.workouts);
+  deleteRowsByIds(tx, workoutTemplates, workoutTemplates.id, deleted.templates);
+  deleteRowsByIds(tx, exercises, exercises.id, deleted.exercises);
 
   // 日付入れ替え時の一意制約衝突を避けるため、変更された既存セッションを一旦消してから再挿入する
   const oldWorkoutsById = new Map(
@@ -485,25 +593,21 @@ function writePatchChanges(
     .filter((row) => oldWorkoutsById.has(row.id))
     .map((row) => row.id);
 
-  chunked(existingChangedWorkoutIds, (ids) => {
-    tx.delete(workoutSessions).where(inArray(workoutSessions.id, ids)).run();
-
-    return [];
-  });
-
-  // 外部キー制約を満たすため親テーブルから順にUpsertする
-  const oldExercisesById = new Map(
-    beforeSlice.exercises.map((row) => [row.id, row]),
+  deleteRowsByIds(
+    tx,
+    workoutSessions,
+    workoutSessions.id,
+    existingChangedWorkoutIds,
   );
 
-  for (const row of nextSlice.exercises) {
-    if (!sameRecord(oldExercisesById.get(row.id), row)) {
-      tx.insert(exercises)
-        .values(row)
-        .onConflictDoUpdate({ target: exercises.id, set: row })
-        .run();
-    }
-  }
+  // 外部キー制約を満たすため親テーブルから順にUpsertする
+  upsertChangedRows(
+    tx,
+    exercises,
+    exercises.id,
+    beforeSlice.exercises,
+    nextSlice.exercises,
+  );
 
   for (const row of changedWorkouts) {
     tx.insert(workoutSessions)
@@ -512,44 +616,27 @@ function writePatchChanges(
       .run();
   }
 
-  const oldLinksById = new Map(
-    beforeSlice.workout_exercises.map((row) => [row.id, row]),
+  upsertChangedRows(
+    tx,
+    workoutExercises,
+    workoutExercises.id,
+    beforeSlice.workout_exercises,
+    nextSlice.workout_exercises,
   );
-
-  for (const row of nextSlice.workout_exercises) {
-    if (!sameRecord(oldLinksById.get(row.id), row)) {
-      tx.insert(workoutExercises)
-        .values(row)
-        .onConflictDoUpdate({ target: workoutExercises.id, set: row })
-        .run();
-    }
-  }
-
-  const oldTemplatesById = new Map(
-    beforeSlice.workout_templates.map((row) => [row.id, row]),
+  upsertChangedRows(
+    tx,
+    workoutTemplates,
+    workoutTemplates.id,
+    beforeSlice.workout_templates,
+    nextSlice.workout_templates,
   );
-
-  for (const row of nextSlice.workout_templates) {
-    if (!sameRecord(oldTemplatesById.get(row.id), row)) {
-      tx.insert(workoutTemplates)
-        .values(row)
-        .onConflictDoUpdate({ target: workoutTemplates.id, set: row })
-        .run();
-    }
-  }
-
-  const oldTemplateExById = new Map(
-    beforeSlice.template_exercises.map((row) => [row.id, row]),
+  upsertChangedRows(
+    tx,
+    templateExercises,
+    templateExercises.id,
+    beforeSlice.template_exercises,
+    nextSlice.template_exercises,
   );
-
-  for (const row of nextSlice.template_exercises) {
-    if (!sameRecord(oldTemplateExById.get(row.id), row)) {
-      tx.insert(templateExercises)
-        .values(row)
-        .onConflictDoUpdate({ target: templateExercises.id, set: row })
-        .run();
-    }
-  }
 
   const oldSetsById = new Map(beforeSlice.sets.map((row) => [row.id, row]));
 
@@ -625,6 +712,133 @@ function syncDirtyLinkMetrics(
 }
 
 /**
+ * 書込みトランザクション内で差分パッチを照合・検証・反映し、`link_metrics` と `revision` を更新する。
+ * `applied_mutations` による冪等性管理を行わない個別 CRUD からも共通利用する。
+ */
+export function applyPatchInTransaction(
+  orm: OrmDatabase,
+  tx: DbExecutor,
+  rawPatch: JournalPatch,
+  conflictMessage: string,
+): number {
+  const patch = normalizePatch(rawPatch);
+
+  validateRecordIds(patch.before);
+  validateRecordIds(patch.after);
+
+  // 同トランザクション内の日付入れ替えや親子同時更新で途中の順序制約エラーを避け、コミット時に検証する。
+  tx.run(sql`PRAGMA defer_foreign_keys = ON`);
+
+  const scope = collectPatchScope(patch);
+  const {
+    state: beforeSlice,
+    strengthIds,
+    cardioIds,
+  } = readTouchedRows(tx, scope);
+
+  const nextSlice: AppState = {
+    exercises: [...beforeSlice.exercises],
+    workouts: [...beforeSlice.workouts],
+    workout_exercises: [...beforeSlice.workout_exercises],
+    sets: [...beforeSlice.sets],
+    workout_templates: [...beforeSlice.workout_templates],
+    template_exercises: [...beforeSlice.template_exercises],
+    settings: { ...beforeSlice.settings },
+  };
+
+  const applied =
+    applyJournalChanges(nextSlice, patch) && hasUniqueDates(nextSlice);
+
+  if (!applied) {
+    throw conflictError(conflictMessage, inspectMutationScope(tx, scope));
+  }
+
+  if (!nextSlice.workouts.every((row) => isValidLocalDate(row.local_date))) {
+    throw new DomainError('日付が不正です');
+  }
+
+  // パッチに含まれない既存セッションと移動先日付が衝突した場合、UNIQUE違反で500にせず409競合として返す。
+  const touchedWorkoutIds = new Set(scope.workouts);
+  const nextDates = nextSlice.workouts.map((row) => row.local_date);
+  const dateCollisions = chunked(nextDates, (dates) =>
+    tx
+      .select({ id: workoutSessions.id })
+      .from(workoutSessions)
+      .where(inArray(workoutSessions.local_date, dates))
+      .all(),
+  );
+
+  if (dateCollisions.some((row) => !touchedWorkoutIds.has(row.id))) {
+    throw conflictError(conflictMessage, inspectMutationScope(tx, scope));
+  }
+
+  const deleted: DeletedIdSets = {
+    exercises: deletedIdsOf(
+      beforeSlice.exercises,
+      new Set(nextSlice.exercises.map((r) => r.id)),
+    ),
+    workouts: deletedIdsOf(
+      beforeSlice.workouts,
+      new Set(nextSlice.workouts.map((r) => r.id)),
+    ),
+    links: deletedIdsOf(
+      beforeSlice.workout_exercises,
+      new Set(nextSlice.workout_exercises.map((r) => r.id)),
+    ),
+    templates: deletedIdsOf(
+      beforeSlice.workout_templates,
+      new Set(nextSlice.workout_templates.map((r) => r.id)),
+    ),
+    templateExercises: deletedIdsOf(
+      beforeSlice.template_exercises,
+      new Set(nextSlice.template_exercises.map((r) => r.id)),
+    ),
+  };
+
+  const { extraSets, traitAffectedLinkIds } = collectTraitAffectedSets(
+    tx,
+    beforeSlice,
+    nextSlice,
+    scope,
+    deleted.links,
+    strengthIds,
+    cardioIds,
+  );
+  const allFinalSets = [...nextSlice.sets, ...extraSets];
+
+  const { nextStrength, nextCardio } = validateReferencesAndGroupSets(
+    tx,
+    nextSlice,
+    allFinalSets,
+    deleted,
+  );
+
+  const changedWorkouts = writePatchChanges(
+    tx,
+    beforeSlice,
+    nextSlice,
+    deleted,
+    nextStrength,
+    nextCardio,
+    strengthIds,
+    cardioIds,
+  );
+
+  syncDirtyLinkMetrics(
+    orm.$client,
+    tx,
+    beforeSlice,
+    nextSlice,
+    allFinalSets,
+    deleted.links,
+    changedWorkouts,
+    traitAffectedLinkIds,
+  );
+
+  return bumpRevision(tx);
+}
+
+/**
  * 変更対象レコードのみを主キーで照合・検証・更新するO(変更行数)トランザクション。
  * mutation_idにより通信断後の再送を冪等に処理し、競合時は対象スコープの最新値を同梱する。
  */
@@ -640,9 +854,6 @@ export function applyMutationBatch(
 
   return orm.transaction(
     (tx) => {
-      // 同トランザクション内の日付入れ替えや親子同時更新で途中の順序制約エラーを避け、コミット時に検証する。
-      tx.run(sql`PRAGMA defer_foreign_keys = ON`);
-
       const existingMutation = tx
         .select({ revision: appliedMutations.revision })
         .from(appliedMutations)
@@ -653,115 +864,12 @@ export function applyMutationBatch(
         return existingMutation.revision;
       }
 
-      const scope = collectPatchScope(patch);
-      const {
-        state: beforeSlice,
-        strengthIds,
-        cardioIds,
-      } = readTouchedRows(tx, scope);
-
-      const nextSlice: AppState = {
-        exercises: [...beforeSlice.exercises],
-        workouts: [...beforeSlice.workouts],
-        workout_exercises: [...beforeSlice.workout_exercises],
-        sets: [...beforeSlice.sets],
-        workout_templates: [...beforeSlice.workout_templates],
-        template_exercises: [...beforeSlice.template_exercises],
-        settings: { ...beforeSlice.settings },
-      };
-
-      const applied =
-        applyJournalChanges(nextSlice, patch) && hasUniqueDates(nextSlice);
-
-      if (!applied) {
-        throw conflictError(conflictMessage, inspectMutationScope(tx, scope));
-      }
-
-      if (
-        !nextSlice.workouts.every((row) => isValidLocalDate(row.local_date))
-      ) {
-        throw new DomainError('日付が不正です');
-      }
-
-      // パッチに含まれない既存セッションと移動先日付が衝突した場合、UNIQUE違反で500にせず409競合として返す。
-      const touchedWorkoutIds = new Set(scope.workouts);
-      const nextDates = nextSlice.workouts.map((row) => row.local_date);
-      const dateCollisions = chunked(nextDates, (dates) =>
-        tx
-          .select({ id: workoutSessions.id })
-          .from(workoutSessions)
-          .where(inArray(workoutSessions.local_date, dates))
-          .all(),
-      );
-
-      if (dateCollisions.some((row) => !touchedWorkoutIds.has(row.id))) {
-        throw conflictError(conflictMessage, inspectMutationScope(tx, scope));
-      }
-
-      const deleted: DeletedIdSets = {
-        exercises: deletedIdsOf(
-          beforeSlice.exercises,
-          new Set(nextSlice.exercises.map((r) => r.id)),
-        ),
-        workouts: deletedIdsOf(
-          beforeSlice.workouts,
-          new Set(nextSlice.workouts.map((r) => r.id)),
-        ),
-        links: deletedIdsOf(
-          beforeSlice.workout_exercises,
-          new Set(nextSlice.workout_exercises.map((r) => r.id)),
-        ),
-        templates: deletedIdsOf(
-          beforeSlice.workout_templates,
-          new Set(nextSlice.workout_templates.map((r) => r.id)),
-        ),
-        templateExercises: deletedIdsOf(
-          beforeSlice.template_exercises,
-          new Set(nextSlice.template_exercises.map((r) => r.id)),
-        ),
-      };
-
-      const { extraSets, traitAffectedLinkIds } = collectTraitAffectedSets(
+      const nextRevision = applyPatchInTransaction(
+        orm,
         tx,
-        beforeSlice,
-        nextSlice,
-        scope,
-        deleted.links,
-        strengthIds,
-        cardioIds,
+        patch,
+        conflictMessage,
       );
-      const allFinalSets = [...nextSlice.sets, ...extraSets];
-
-      const { nextStrength, nextCardio } = validateReferencesAndGroupSets(
-        tx,
-        nextSlice,
-        allFinalSets,
-        deleted,
-      );
-
-      const changedWorkouts = writePatchChanges(
-        tx,
-        beforeSlice,
-        nextSlice,
-        deleted,
-        nextStrength,
-        nextCardio,
-        strengthIds,
-        cardioIds,
-      );
-
-      syncDirtyLinkMetrics(
-        orm.$client,
-        tx,
-        beforeSlice,
-        nextSlice,
-        allFinalSets,
-        deleted.links,
-        changedWorkouts,
-        traitAffectedLinkIds,
-      );
-
-      const nextRevision = bumpRevision(tx);
       const nowMs = Date.now();
 
       tx.insert(appliedMutations)

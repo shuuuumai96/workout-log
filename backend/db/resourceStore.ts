@@ -4,9 +4,11 @@ import type {
   RecordCollection,
   SetData,
 } from '../../shared/schemas.js';
-import { notFoundError } from '../errors.js';
+import { emptyState } from '../../shared/state.js';
+import { notFoundError, validationError } from '../errors.js';
 import { fromStoredSet } from './codecs.js';
 import { deleteLinkMetrics, syncLinkMetrics } from './linkMetrics.js';
+import { applyPatchInTransaction } from './patchMutation.js';
 import {
   cardioSets,
   exercises,
@@ -22,6 +24,16 @@ import {
   type DbExecutor,
   type OrmDatabase,
 } from './shared.js';
+
+function singletonState<K extends RecordCollection>(
+  key: K,
+  item: AppState[K][number],
+): AppState {
+  return {
+    ...emptyState(),
+    [key]: [item],
+  };
+}
 
 export function readResourceCollection<K extends RecordCollection>(
   db: DbExecutor,
@@ -94,6 +106,69 @@ export function readResourceById<K extends RecordCollection>(
   };
 
   return readers[key]();
+}
+
+/** 単一トランザクション内でID重複検査・整合性検証・保存・再読込を完結させる。 */
+export function createResourceRow<K extends RecordCollection>(
+  orm: OrmDatabase,
+  key: K,
+  item: AppState[K][number],
+  messages: { duplicateId: string; conflict: string },
+): AppState[K][number] {
+  return orm.transaction(
+    (tx) => {
+      if (readResourceById(tx, key, item.id)) {
+        throw validationError(messages.duplicateId);
+      }
+
+      applyPatchInTransaction(
+        orm,
+        tx,
+        {
+          before: emptyState(),
+          after: singletonState(key, item),
+        },
+        messages.conflict,
+      );
+
+      return readResourceById(tx, key, item.id) ?? item;
+    },
+    { behavior: 'immediate' },
+  );
+}
+
+/** 単一トランザクション内で存在確認・更新・整合性検証・再読込を完結させる。 */
+export function updateResourceRow<K extends RecordCollection>(
+  orm: OrmDatabase,
+  key: K,
+  id: string,
+  buildNext: (current: AppState[K][number]) => AppState[K][number],
+  messages: { notFound: string; conflict: string },
+): AppState[K][number] {
+  return orm.transaction(
+    (tx) => {
+      const current = readResourceById(tx, key, id);
+
+      if (!current) {
+        throw notFoundError(messages.notFound);
+      }
+
+      const next = buildNext(current);
+
+      applyPatchInTransaction(
+        orm,
+        tx,
+        {
+          before: singletonState(key, current),
+          after: singletonState(key, next),
+        },
+        messages.conflict,
+      );
+
+      return readResourceById(tx, key, id) ?? next;
+    },
+    { behavior: 'immediate' },
+  );
 }
 
 /** 過去履歴を保護するため種目は物理削除せずアーカイブし、親レコード削除時は子のみ連鎖削除する。 */

@@ -2,25 +2,20 @@ import { sql } from 'drizzle-orm';
 import {
   index,
   integer,
+  primaryKey,
   real,
   sqliteTable,
   text,
+  uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 import type { TrackingType } from '../../shared/exerciseRules.js';
 import type { ExerciseRecord, SetData } from '../../shared/schemas.js';
 
 export const CURRENT_SCHEMA_VERSION = 2;
 
-export const CURRENT_LINK_METRICS_VERSION = 1;
+export const CURRENT_LINK_METRICS_VERSION = 2;
 
 export const LINK_METRICS_VERSION_META_KEY = 'link_metrics_version';
-
-/**
- * SQLite 側で「何かしらの入力があるセット」を判定する式。
- * `shared/recordContent.ts` の `hasSetInput` と定義を揃え、空のプレビュー行を履歴・集計から除外する。
- */
-export const SET_HAS_INPUT_SQL =
-  "(weight_g IS NOT NULL OR reps IS NOT NULL OR assistance_g IS NOT NULL OR rir IS NOT NULL OR duration_seconds IS NOT NULL OR distance_m IS NOT NULL OR incline_value IS NOT NULL OR TRIM(notes) != '')";
 
 export const HAS_NOTES_SQL = "(TRIM(notes) != '')";
 
@@ -175,11 +170,11 @@ export const cardioSets = sqliteTable('cardio_sets', setColumns(), (table) => [
 export const linkMetrics = sqliteTable(
   'link_metrics',
   {
-    workout_exercise_id: text('workout_exercise_id').primaryKey(),
-    session_id: text('session_id').notNull(),
     local_date: text('local_date').notNull(),
-    exercise_id: text('exercise_id').notNull(),
     order_index: integer('order_index').notNull(),
+    workout_exercise_id: text('workout_exercise_id').notNull(),
+    session_id: text('session_id').notNull(),
+    exercise_id: text('exercise_id').notNull(),
     has_notes: integer('has_notes').notNull(),
     total_sets: integer('total_sets').notNull(),
     input_sets: integer('input_sets').notNull(),
@@ -202,6 +197,10 @@ export const linkMetrics = sqliteTable(
     ).notNull(),
   },
   (table) => [
+    primaryKey({
+      columns: [table.local_date, table.order_index, table.workout_exercise_id],
+    }),
+    uniqueIndex('link_metrics_id').on(table.workout_exercise_id),
     index('link_metrics_session').on(
       table.session_id,
       table.has_notes,

@@ -1,10 +1,9 @@
 import type { AppState } from '../../shared/schemas.js';
-import { emptyState } from '../../shared/state.js';
 import type {
   ResourceKey,
   ResourceRepository,
 } from '../domain/repositories.js';
-import { notFoundError, validationError } from '../errors.js';
+import { notFoundError } from '../errors.js';
 
 const RESOURCE_NOT_FOUND = '記録がありません';
 const DUPLICATE_ID = 'IDが重複しています';
@@ -22,16 +21,6 @@ const UPDATE_TIMESTAMP = {
   template_exercises: unstamped,
   sets: stamped,
 } satisfies Record<ResourceKey, () => object>;
-
-function singletonState<K extends ResourceKey>(
-  key: K,
-  item: AppState[K][number],
-): AppState {
-  return {
-    ...emptyState(),
-    [key]: [item],
-  };
-}
 
 /** 種目・記録・テンプレート・セットの個別CRUDを扱うサービス。 */
 export class ResourceService {
@@ -59,20 +48,10 @@ export class ResourceService {
     key: K,
     body: AppState[K][number],
   ): AppState[K][number] {
-    if (this.repository.readById(key, body.id)) {
-      throw validationError(DUPLICATE_ID);
-    }
-
-    this.repository.applyMutations(
-      {
-        mutation_id: crypto.randomUUID(),
-        before: emptyState(),
-        after: singletonState(key, body),
-      },
-      CONFLICT_MESSAGE,
-    );
-
-    return this.repository.readById(key, body.id) ?? body;
+    return this.repository.createResource(key, body, {
+      duplicateId: DUPLICATE_ID,
+      conflict: CONFLICT_MESSAGE,
+    });
   }
 
   update<K extends ResourceKey>(
@@ -80,23 +59,19 @@ export class ResourceService {
     id: string,
     body: Partial<AppState[K][number]>,
   ): AppState[K][number] {
-    const current = this.find(key, id);
-    const updated: AppState[K][number] = {
-      ...current,
-      ...body,
-      ...UPDATE_TIMESTAMP[key](),
-    };
-
-    this.repository.applyMutations(
+    return this.repository.updateResource(
+      key,
+      id,
+      (current) => ({
+        ...current,
+        ...body,
+        ...UPDATE_TIMESTAMP[key](),
+      }),
       {
-        mutation_id: crypto.randomUUID(),
-        before: singletonState(key, current),
-        after: singletonState(key, updated),
+        notFound: RESOURCE_NOT_FOUND,
+        conflict: CONFLICT_MESSAGE,
       },
-      CONFLICT_MESSAGE,
     );
-
-    return this.repository.readById(key, id) ?? updated;
   }
 
   delete(key: ResourceKey, id: string): { ok: boolean } {

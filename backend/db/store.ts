@@ -19,10 +19,14 @@ import {
   readAnalyticsSummary,
   readExerciseAnalyticsSource,
 } from './analyticsQueries.js';
-import { readFullBackupState, replaceFullBackupState } from './backupStore.js';
+import {
+  readFullBackupState,
+  readPeriodSlice,
+  replaceFullBackupState,
+} from './backupStore.js';
 import { readHistoryPage } from './historyQueries.js';
 import { CURRENT_SCHEMA_VERSION, initializeDatabase } from './migrations.js';
-import { applyMutationBatch } from './patchMutation.js';
+import { applyMutationBatch, inspectMutationScope } from './patchMutation.js';
 import {
   deletePushTimer,
   deletePushTimers,
@@ -32,18 +36,18 @@ import {
   upsertPushTimer,
 } from './pushTimers.js';
 import {
+  createResourceRow,
   deleteResourceById,
   readResourceById,
   readResourceCollection,
+  updateResourceRow,
 } from './resourceStore.js';
 import * as schema from './schema.js';
 import { readRevision, readSetsByLinkIds, type OrmDatabase } from './shared.js';
 import {
-  inspectMutationScope,
   readBootstrap,
   readExercisesPreviousContext,
   readHomeOverview,
-  readPeriodSlice,
   readRecordDay,
   readWorkoutCalendar,
 } from './viewQueries.js';
@@ -141,6 +145,23 @@ export class Store implements BackendStore {
     return readSetsByLinkIds(this.orm, [workoutExerciseId]);
   }
 
+  createResource<K extends RecordCollection>(
+    key: K,
+    item: AppState[K][number],
+    messages: { duplicateId: string; conflict: string },
+  ) {
+    return createResourceRow(this.orm, key, item, messages);
+  }
+
+  updateResource<K extends RecordCollection>(
+    key: K,
+    id: string,
+    buildNext: (current: AppState[K][number]) => AppState[K][number],
+    messages: { notFound: string; conflict: string },
+  ) {
+    return updateResourceRow(this.orm, key, id, buildNext, messages);
+  }
+
   deleteResource(key: RecordCollection, id: string) {
     return deleteResourceById(this.orm, key, id);
   }
@@ -149,8 +170,17 @@ export class Store implements BackendStore {
     return readFullBackupState(this.orm);
   }
 
-  replaceBackupState(state: AppState, expectedRevision: number) {
-    return replaceFullBackupState(this.orm, state, expectedRevision);
+  replaceBackupState(
+    state: AppState,
+    expectedRevision: number,
+    conflictMessage?: string,
+  ) {
+    return replaceFullBackupState(
+      this.orm,
+      state,
+      expectedRevision,
+      conflictMessage,
+    );
   }
 
   readMeta(key: string) {

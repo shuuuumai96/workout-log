@@ -11,7 +11,7 @@ import {
   or,
   sql,
 } from 'drizzle-orm';
-import { GRAMS_PER_KG, OPEN_DATE_END, shiftDate } from '../../shared/domain.js';
+import { GRAMS_PER_KG, shiftDate } from '../../shared/domain.js';
 import { exerciseKind } from '../../shared/exerciseRules.js';
 import { groupBy } from '../../shared/recordIndex.js';
 import type {
@@ -21,11 +21,9 @@ import type {
   ExerciseRecord,
   HomeDaySummaryData,
   HomeOverviewData,
-  MutationInspectPayload,
   RecordDayData,
   WorkoutCalendarData,
 } from '../../shared/schemas.js';
-import { emptyState } from '../../shared/state.js';
 import {
   exercises,
   linkMetrics,
@@ -36,13 +34,12 @@ import {
   workoutTemplates,
 } from './schema.js';
 import {
-  SESSION_RECORDED,
   chunked,
   readRevision,
-  readSetsByIds,
   readSetsByLinkIds,
   type DbExecutor,
 } from './shared.js';
+import { SESSION_RECORDED } from './sqlRules.js';
 
 const OVERVIEW_DAYS = 7;
 const MAX_RECENT_DAYS = 28;
@@ -490,150 +487,5 @@ export function readWorkoutCalendar(
     month,
     recordedDates: allDates,
     days,
-  };
-}
-
-export function readPeriodSlice(
-  db: DbExecutor,
-  start = '',
-  end = OPEN_DATE_END,
-): AppState {
-  const workouts = db
-    .select()
-    .from(workoutSessions)
-    .where(
-      and(
-        gte(workoutSessions.local_date, start),
-        lte(workoutSessions.local_date, end),
-      ),
-    )
-    .orderBy(asc(workoutSessions.local_date))
-    .all();
-
-  if (workouts.length === 0) {
-    return emptyState();
-  }
-
-  const links = chunked(
-    workouts.map((row) => row.id),
-    (ids) =>
-      db
-        .select()
-        .from(workoutExercises)
-        .where(inArray(workoutExercises.session_id, ids))
-        .all(),
-  );
-  const sets = readSetsByLinkIds(
-    db,
-    links.map((row) => row.id),
-  );
-  const exerciseRows = chunked(
-    [...new Set(links.map((row) => row.exercise_id))],
-    (ids) =>
-      db.select().from(exercises).where(inArray(exercises.id, ids)).all(),
-  );
-
-  return {
-    ...emptyState(),
-    exercises: exerciseRows,
-    workouts,
-    workout_exercises: links,
-    sets,
-  };
-}
-
-/** 競合発生時に、衝突した ID 群と対象日付の最新スナップショットだけをクライアントへ返す。 */
-export function inspectMutationScope(
-  db: DbExecutor,
-  scope: MutationInspectPayload,
-): { revision: number; current: AppState } {
-  const workoutsById = chunked(scope.workouts, (ids) =>
-    db
-      .select()
-      .from(workoutSessions)
-      .where(inArray(workoutSessions.id, ids))
-      .all(),
-  );
-  const workoutsByDate = chunked(scope.dates, (dates) =>
-    db
-      .select()
-      .from(workoutSessions)
-      .where(inArray(workoutSessions.local_date, dates))
-      .all(),
-  );
-  const workoutMap = new Map(
-    [...workoutsById, ...workoutsByDate].map((row) => [row.id, row]),
-  );
-  const workouts = [...workoutMap.values()];
-
-  const linksById = chunked(scope.workout_exercises, (ids) =>
-    db
-      .select()
-      .from(workoutExercises)
-      .where(inArray(workoutExercises.id, ids))
-      .all(),
-  );
-  const linksBySession = chunked(
-    workouts.map((row) => row.id),
-    (ids) =>
-      db
-        .select()
-        .from(workoutExercises)
-        .where(inArray(workoutExercises.session_id, ids))
-        .all(),
-  );
-  const linkMap = new Map(
-    [...linksById, ...linksBySession].map((row) => [row.id, row]),
-  );
-  const links = [...linkMap.values()];
-
-  const setsById = readSetsByIds(db, scope.sets).all;
-  const setsByLink = readSetsByLinkIds(
-    db,
-    links.map((row) => row.id),
-  );
-  const setMap = new Map(
-    [...setsById, ...setsByLink].map((row) => [row.id, row]),
-  );
-  const sets = [...setMap.values()];
-
-  const neededExerciseIds = [
-    ...new Set([...scope.exercises, ...links.map((row) => row.exercise_id)]),
-  ];
-  const exerciseRows = chunked(neededExerciseIds, (ids) =>
-    db.select().from(exercises).where(inArray(exercises.id, ids)).all(),
-  );
-
-  const templateRows = chunked(scope.workout_templates, (ids) =>
-    db
-      .select()
-      .from(workoutTemplates)
-      .where(inArray(workoutTemplates.id, ids))
-      .all(),
-  );
-  const templateExerciseRows = chunked(scope.template_exercises, (ids) =>
-    db
-      .select()
-      .from(templateExercises)
-      .where(inArray(templateExercises.id, ids))
-      .all(),
-  );
-  const settingRows = chunked(scope.settings, (keys) =>
-    db.select().from(settings).where(inArray(settings.key, keys)).all(),
-  );
-
-  return {
-    revision: readRevision(db),
-    current: {
-      exercises: exerciseRows,
-      workouts,
-      workout_exercises: links,
-      sets,
-      workout_templates: templateRows,
-      template_exercises: templateExerciseRows,
-      settings: Object.fromEntries(
-        settingRows.map(({ key, value }) => [key, value]),
-      ),
-    },
   };
 }

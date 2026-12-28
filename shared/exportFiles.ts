@@ -1,3 +1,9 @@
+import {
+  BACKUP_SCHEMA_VERSION,
+  type AppState,
+  type Backup,
+} from './schemas.js';
+
 export type ExportKind = 'analysis' | 'backup';
 
 export const BACKUP_IMPORT_BODY_LIMIT = 32 * 1024 * 1024;
@@ -20,3 +26,16 @@ export const EXPORT_FILES = {
   ExportKind,
   { path: string; filename: string; period: boolean }
 >;
+
+/** 全データとメタデータをまとめたバックアップJSONペイロードを生成する。 */
+export function createBackup(
+  data: AppState,
+  applicationVersion: string,
+): typeof Backup.static {
+  return {
+    schema_version: BACKUP_SCHEMA_VERSION,
+    application_version: applicationVersion,
+    exported_at: new Date().toISOString(),
+    data,
+  };
+}

@@ -98,7 +98,17 @@ export interface ResourceRepository {
     id: string,
   ): AppState[K][number] | undefined;
   readSetsByLink(workoutExerciseId: string): SetData[];
-  applyMutations(batch: MutationPayload, conflictMessage: string): number;
+  createResource<K extends ResourceKey>(
+    key: K,
+    item: AppState[K][number],
+    messages: { duplicateId: string; conflict: string },
+  ): AppState[K][number];
+  updateResource<K extends ResourceKey>(
+    key: K,
+    id: string,
+    buildNext: (current: AppState[K][number]) => AppState[K][number],
+    messages: { notFound: string; conflict: string },
+  ): AppState[K][number];
   deleteResource(key: ResourceKey, id: string): { ok: boolean };
 }
 
@@ -107,7 +117,11 @@ export interface TransferRepository {
   revision(): number;
   readBackupState(): AppState;
   periodSlice(start?: string, end?: string): AppState;
-  replaceBackupState(state: AppState, expectedRevision: number): number;
+  replaceBackupState(
+    state: AppState,
+    expectedRevision: number,
+    conflictMessage?: string,
+  ): number;
 }
 
 /** Web Push 鍵と予約タイマーの永続化リポジトリ契約。 */

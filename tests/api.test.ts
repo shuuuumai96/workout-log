@@ -4,7 +4,7 @@ import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { fixture } from './helpers/fixture.js';
 import { createApp } from '../backend/app.js';
 import { HTTP_STATUS } from '../shared/httpStatus.js';
-import { createBackup } from '../backend/services/transfer.js';
+import { createBackup } from '../shared/exportFiles.js';
 import { APPLICATION_VERSION } from '../backend/version.js';
 import { State } from '../shared/schemas.js';
 import { emptyState } from '../shared/state.js';

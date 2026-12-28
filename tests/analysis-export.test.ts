@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createApp } from '../backend/app.js';
 import { HTTP_STATUS } from '../shared/httpStatus.js';
-import { createAnalysisExport } from '../backend/services/analysisExport.js';
-import { createBackup } from '../backend/services/transfer.js';
+import { createAnalysisExport } from '../shared/analysisExport.js';
+import { createBackup } from '../shared/exportFiles.js';
 import { APPLICATION_VERSION } from '../backend/version.js';
+import { serializeSnapshotExport } from '../frontend/src/lib/inMemoryApiEngine.js';
 import { decodeAnalysisSet } from './helpers/analysisExport.js';
 import { fixture } from './helpers/fixture.js';
 
@@ -269,6 +270,10 @@ test('分析用APIは期間を絞り込み、復元APIは分析用JSONを拒否�
     assert.equal(body.schema_version, 2);
     assert.equal(Object.hasOwn(body, 'period'), false);
     assert.deepEqual(body, createAnalysisExport(state, {}));
+    assert.deepEqual(
+      JSON.parse(serializeSnapshotExport(state, 'analysis', {})),
+      body,
+    );
     const empty = await app.inject(
       '/api/v1/export/analysis.json?end=2026-10-31',
     );

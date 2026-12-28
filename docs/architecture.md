@@ -47,7 +47,7 @@ tests/
 - アプリのJotai `Provider` に、記録データ、保存状態、入力プレビュー、表示テーマを保持する。ヘッダーは保存状態を、各画面は細粒度セレクタ（`exercisesAtom` 等）で必要なデータだけを購読する。入力途中の文字列やフォーカスは各コンポーネントで管理する。
 - `useSetEditor` はセット編集の操作を扱う。`recordPreviewAtoms.ts` は空フォームと保存対象の入力を区別する。`journal/` 内は `journalCoreAtoms.ts`（基底/派生Atom）・`snapshotSlices.ts`（スライス合成）・`draftWriteQueue.ts`（下書き遅延保存）・`recordDayAtoms.ts`（日別取得とLRU管理）・`journalAtoms.ts`（保存と競合解決）・`viewResource.ts` / `viewCache.ts` / `useCachedResource.ts`（読み取りビューキャッシュと共通取得フック）・`journalPersistence.ts`（API読み書き）・`JournalLifecycle.tsx`（自動保存予約と離脱監視）へ責務別に分離し、`journal/index.ts` のみを公開する。
 - 種目別の完了条件は `shared/exerciseRules.ts`、セットの数値制約は `shared/setFields.ts` に置く。API・記録フォームは共通の定義を参照し、画面の列名と表示形式は各機能が持つ。
-- SQLiteの正規化テーブル定義は `backend/db/schema.ts`（Drizzle ORM）、マテリアライズド集計は `backend/db/linkMetrics.ts`、読み取りは `viewQueries.ts` / `historyQueries.ts` / `analyticsQueries.ts`、書き込みは `patchMutation.ts` / `backupStore.ts` / `resourceStore.ts` へ責務別に分離し、外部には `backend/db/store.ts` のみを公開する。
+- SQLiteの正規化テーブル定義は `backend/db/schema.ts`（Drizzle ORM）、SQL側のドメイン判定式は `backend/db/sqlRules.ts`、マテリアライズド集計は `backend/db/linkMetrics.ts`、読み取りは `viewQueries.ts` / `historyQueries.ts` / `analyticsQueries.ts`、書き込みは `patchMutation.ts` / `backupStore.ts` / `resourceStore.ts` へ責務別に分離し、外部には `backend/db/store.ts` のみを公開する。設計上の重要な判断（単一SQLite実装でもリポジトリ契約と層分離を維持する理由など）は `docs/adr/` へ記録する。
 - `RecordControls` が日付と表示単位の操作を、`RestTimer` がタイマーの表示を担当する。`App` が `Record` へ `RestTimer` を注入して組み立て、計時と通知は `RestTimer` 内の `useRestTimer` で管理する。記録画面は初めて開いたときにマウントし、その後は画面を切り替えてもタイマーが続くように隠して保持する。
 - 設定画面は記録の取得中も表示し、テーマ変更と書き出しを操作できる。復元は現在のリビジョンが必要なため、記録の読み込み後に有効にする。
 

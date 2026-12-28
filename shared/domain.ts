@@ -13,7 +13,8 @@ export const DEFAULT_REST_SECONDS = 180;
 /** 範囲の上限を省略した場合に使う、日付比較用の番兵値。 */
 export const OPEN_DATE_END = '9999';
 
-const ONE_RM_DIVISOR = 40;
+/** O'Conner式（`weight * (1 + reps / 40)`）の分母定数。SQL/TS双方の1RM計算で共有する。 */
+export const ONE_RM_DIVISOR = 40;
 
 /** 浮動小数点誤差を避けるため、重量は内部で整数グラムへ丸めて扱う。 */
 export const kgToGrams = (kg: number) => Math.round(kg * GRAMS_PER_KG);

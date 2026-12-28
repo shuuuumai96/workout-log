@@ -13,6 +13,30 @@ import type { AnalyticsService } from '../services/index.js';
 import type { SendCachedView } from './httpCache.js';
 import { errorResponses } from './responses.js';
 
+const AnalyticsSummaryQuery = T.Object({
+  exercise_id: T.Optional(Id),
+  start: T.Optional(T.String({ format: 'date' })),
+  end: T.Optional(T.String({ format: 'date' })),
+  muscle: T.Optional(T.String({ maxLength: 40 })),
+  completion: T.Optional(
+    T.Union([
+      T.Literal('all'),
+      T.Literal('completed'),
+      T.Literal('incomplete'),
+    ]),
+  ),
+});
+
+const AnalyticsOverviewQuery = T.Object({
+  start: T.Optional(T.String({ format: 'date' })),
+  end: T.Optional(T.String({ format: 'date' })),
+  muscle: T.Optional(T.String({ maxLength: 40 })),
+});
+
+const AnalyticsExerciseDetailQuery = T.Object({
+  exercise_id: Id,
+});
+
 export function registerAnalyticsRoutes(
   app: FastifyInstance,
   analytics: AnalyticsService,
@@ -34,39 +58,18 @@ export function registerAnalyticsRoutes(
     ...errorResponses,
   };
 
-  app.get<{
-    Querystring: {
-      exercise_id?: string;
-      start?: string;
-      end?: string;
-      muscle?: string;
-      completion?: string;
-    };
-  }>(
+  app.get<{ Querystring: typeof AnalyticsSummaryQuery.static }>(
     apiPath(API_PATHS.analyticsSummary),
     {
       schema: {
-        querystring: T.Object({
-          exercise_id: T.Optional(Id),
-          start: T.Optional(T.String({ format: 'date' })),
-          end: T.Optional(T.String({ format: 'date' })),
-          muscle: T.Optional(T.String({ maxLength: 40 })),
-          completion: T.Optional(
-            T.Union([
-              T.Literal('all'),
-              T.Literal('completed'),
-              T.Literal('incomplete'),
-            ]),
-          ),
-        }),
+        querystring: AnalyticsSummaryQuery,
         response: analyticsResponses,
       },
     },
     (req, reply) => {
       const q = req.query;
-      const cacheKey = `analytics:${q.exercise_id ?? ''}:${q.start ?? ''}:${q.end ?? ''}:${q.muscle ?? ''}:${q.completion ?? ''}`;
 
-      return sendCachedView(req, reply, cacheKey, () =>
+      return sendCachedView(req, reply, () =>
         analytics.summary({
           exercise_id: q.exercise_id,
           start: q.start,
@@ -78,29 +81,18 @@ export function registerAnalyticsRoutes(
     },
   );
 
-  app.get<{
-    Querystring: {
-      start?: string;
-      end?: string;
-      muscle?: string;
-    };
-  }>(
+  app.get<{ Querystring: typeof AnalyticsOverviewQuery.static }>(
     apiPath(API_PATHS.analyticsOverview),
     {
       schema: {
-        querystring: T.Object({
-          start: T.Optional(T.String({ format: 'date' })),
-          end: T.Optional(T.String({ format: 'date' })),
-          muscle: T.Optional(T.String({ maxLength: 40 })),
-        }),
+        querystring: AnalyticsOverviewQuery,
         response: overviewResponses,
       },
     },
     (req, reply) => {
       const q = req.query;
-      const cacheKey = `analytics:overview:${q.start ?? ''}:${q.end ?? ''}:${q.muscle ?? ''}`;
 
-      return sendCachedView(req, reply, cacheKey, () =>
+      return sendCachedView(req, reply, () =>
         analytics.overview({
           start: q.start,
           end: q.end,
@@ -110,34 +102,25 @@ export function registerAnalyticsRoutes(
     },
   );
 
-  app.get<{
-    Querystring: {
-      exercise_id: string;
-    };
-  }>(
+  app.get<{ Querystring: typeof AnalyticsExerciseDetailQuery.static }>(
     apiPath(API_PATHS.analyticsExerciseDetail),
     {
       schema: {
-        querystring: T.Object({
-          exercise_id: Id,
-        }),
+        querystring: AnalyticsExerciseDetailQuery,
         response: detailResponses,
       },
     },
     (req, reply) =>
-      sendCachedView(
-        req,
-        reply,
-        `analytics:detail:${req.query.exercise_id}`,
-        () => analytics.exerciseDetail(req.query.exercise_id),
+      sendCachedView(req, reply, () =>
+        analytics.exerciseDetail(req.query.exercise_id),
       ),
   );
 
-  app.get<{ Params: { id: string } }>(
+  app.get<{ Params: typeof Params.static }>(
     apiPath('analytics/exercises/:id'),
     { schema: { params: Params, response: analyticsResponses } },
     (req, reply) =>
-      sendCachedView(req, reply, `analytics:ex:${req.params.id}`, () =>
+      sendCachedView(req, reply, () =>
         analytics.exerciseSummary(req.params.id),
       ),
   );

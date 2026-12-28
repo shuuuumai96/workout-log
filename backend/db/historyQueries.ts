@@ -17,15 +17,17 @@ import {
   workoutSessions,
 } from './schema.js';
 import {
-  SESSION_RECORDED,
-  SET_HAS_INPUT,
   chunked,
-  linkMetricsFilter,
-  linkMetricsSqlFilter,
   readRevision,
   type DbExecutor,
   type OrmDatabase,
 } from './shared.js';
+import {
+  SESSION_RECORDED,
+  linkMetricsFilter,
+  linkMetricsSqlFilter,
+  setHasInput,
+} from './sqlRules.js';
 
 const DEFAULT_HISTORY_LIMIT = 40;
 const MAX_HISTORY_LIMIT = 200;
@@ -185,7 +187,10 @@ function loadVisiblePageRecords(
         .select()
         .from(strengthSets)
         .where(
-          and(inArray(strengthSets.workout_exercise_id, ids), SET_HAS_INPUT),
+          and(
+            inArray(strengthSets.workout_exercise_id, ids),
+            setHasInput(strengthSets),
+          ),
         )
         .all()
         .map(fromStoredSet),
@@ -194,7 +199,12 @@ function loadVisiblePageRecords(
       db
         .select()
         .from(cardioSets)
-        .where(and(inArray(cardioSets.workout_exercise_id, ids), SET_HAS_INPUT))
+        .where(
+          and(
+            inArray(cardioSets.workout_exercise_id, ids),
+            setHasInput(cardioSets),
+          ),
+        )
         .all()
         .map(fromStoredSet),
     ),

@@ -116,16 +116,36 @@ export async function sendMaybeCompressed(
   }
 }
 
+function buildViewCacheKey(
+  req: FastifyRequest,
+  resolvedParams?: Record<string, string | undefined>,
+): string {
+  const route = req.routeOptions.url ?? req.url;
+  const source: Record<string, unknown> = resolvedParams ?? {
+    ...(typeof req.params === 'object' && req.params !== null
+      ? (req.params as Record<string, unknown>)
+      : {}),
+    ...(typeof req.query === 'object' && req.query !== null
+      ? (req.query as Record<string, unknown>)
+      : {}),
+  };
+  const entries = Object.entries(source)
+    .filter(([, value]) => value !== undefined)
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+
+  return JSON.stringify([route, entries]);
+}
+
 export type SendCachedView = (
   req: FastifyRequest,
   reply: FastifyReply,
-  cacheKey: string,
   compute: () => unknown,
+  resolvedParams?: Record<string, string | undefined>,
 ) => Promise<FastifyReply>;
 
 /**
  * DB のグローバル revision を ETag として使うビュー応答キャッシュを生成する。
- * 同一 revision 内では JSON 化と圧縮結果を LRU 保持して CPU 負荷を抑え、
+ * キャッシュキーはルートと正規化パラメータから自動生成し、同一 revision 内では JSON 化と圧縮結果を LRU 保持する。
  * revision が進んだ瞬間に全エントリを破棄することで古いデータの返却を防ぐ。
  */
 export function createRevisionViewCache(
@@ -169,8 +189,8 @@ export function createRevisionViewCache(
   return async function sendCachedView(
     req: FastifyRequest,
     reply: FastifyReply,
-    cacheKey: string,
     compute: () => unknown,
+    resolvedParams?: Record<string, string | undefined>,
   ) {
     const revision = readRevision();
     const etag = `${ETAG_QUOTE}${revision}${ETAG_QUOTE}`;
@@ -180,6 +200,7 @@ export function createRevisionViewCache(
       return reply.code(HTTP_STATUS.NOT_MODIFIED).send();
     }
 
+    const cacheKey = buildViewCacheKey(req, resolvedParams);
     const cached = getOrCompute(cacheKey, revision, compute);
 
     reply.header(VARY_HEADER, ACCEPT_ENCODING_HEADER);
