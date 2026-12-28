@@ -169,7 +169,7 @@ export default {
         'HTTP/ローカル/デモトランスポート内部への直接参照を禁止し、lib/api.ts経由に統一する',
       from: { path: '^frontend/src/(?!lib/)' },
       to: {
-        path: '^frontend/src/lib/(apiErrors|platformTransport|demoTransport|demoQueries|demoStore|localTransport|localStore|inMemoryApiEngine|connectionTransfer)\\.ts$',
+        path: '^frontend/src/lib/(apiErrors|platformTransport|demoTransport|localQueries|demoStore|localTransport|localStore|inMemoryApiEngine|snapshotIntegrity|connectionTransfer|earlyFetchBoot)\\.ts$',
       },
     },
 
@@ -393,6 +393,7 @@ export default {
           '\\.d\\.ts$',
           '^backend/(server|openapi|backup)\\.ts$',
           '^frontend/src/main\\.tsx$',
+          '^frontend/src/lib/earlyFetchBoot\\.ts$',
           '^frontend/src/styles/',
         ],
       },

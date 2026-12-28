@@ -12,23 +12,16 @@ import type {
 } from '../../../shared/schemas';
 import { INCLINE_UNITS, SET_TYPES } from '../../../shared/setFields';
 import { emptyState } from '../../../shared/state';
+import { CACHE_STORAGE_KEYS, DRAFT_STORAGE_PREFIX } from './earlyFetch';
 import { identity } from './identity';
+import { isValidLocalSnapshot, type LocalSnapshot } from './snapshotIntegrity';
 
 const DEMO_STORAGE_KEY = 'workout-log-demo-state-v2';
-const CACHE_KEY_PREFIX = 'workout-log-';
-const PRESERVED_STORAGE_KEYS = new Set([
-  DEMO_STORAGE_KEY,
-  'workout-log-theme',
-  'workout-log-rest-duration-seconds',
-]);
 const INITIAL_REVISION = 1;
 const CARDIO_DURATION_LONG_SEC = 1200;
 const CARDIO_DURATION_SHORT_SEC = 900;
 
-export type DemoSnapshot = {
-  revision: number;
-  state: AppState;
-};
+export type DemoSnapshot = LocalSnapshot;
 
 type SeedDaySpec = {
   daysAgo: number;
@@ -294,40 +287,6 @@ export function createDemoSeedState(today = localDate()): AppState {
   return state;
 }
 
-function isValidSnapshot(value: unknown): value is DemoSnapshot {
-  if (typeof value !== 'object' || value === null) {
-    return false;
-  }
-
-  const candidate = value as Partial<DemoSnapshot>;
-
-  if (
-    typeof candidate.revision !== 'number' ||
-    typeof candidate.state !== 'object' ||
-    candidate.state === null ||
-    !Array.isArray(candidate.state.exercises) ||
-    !Array.isArray(candidate.state.workouts) ||
-    !Array.isArray(candidate.state.workout_exercises) ||
-    !Array.isArray(candidate.state.sets)
-  ) {
-    return false;
-  }
-
-  const exerciseIds = new Set(candidate.state.exercises.map((item) => item.id));
-  const workoutIds = new Set(candidate.state.workouts.map((item) => item.id));
-  const linkIds = new Set(
-    candidate.state.workout_exercises.map((item) => item.id),
-  );
-
-  return (
-    candidate.state.workout_exercises.every(
-      (link) =>
-        exerciseIds.has(link.exercise_id) && workoutIds.has(link.session_id),
-    ) &&
-    candidate.state.sets.every((set) => linkIds.has(set.workout_exercise_id))
-  );
-}
-
 let cachedSnapshot: DemoSnapshot | null = null;
 
 function clearDemoRelatedCaches() {
@@ -338,21 +297,21 @@ function clearDemoRelatedCaches() {
   }
 
   try {
-    const keysToRemove: string[] = [];
+    for (const cacheKey of Object.values(CACHE_STORAGE_KEYS)) {
+      storage.removeItem(cacheKey);
+    }
+
+    const draftKeys: string[] = [];
 
     for (let index = 0; index < storage.length; index += 1) {
       const key = storage.key(index);
 
-      if (
-        key &&
-        key.startsWith(CACHE_KEY_PREFIX) &&
-        !PRESERVED_STORAGE_KEYS.has(key)
-      ) {
-        keysToRemove.push(key);
+      if (key?.startsWith(DRAFT_STORAGE_PREFIX)) {
+        draftKeys.push(key);
       }
     }
 
-    for (const key of keysToRemove) {
+    for (const key of draftKeys) {
       storage.removeItem(key);
     }
   } catch {
@@ -382,7 +341,7 @@ export function loadDemoSnapshot(): DemoSnapshot {
     if (raw) {
       const parsed: unknown = JSON.parse(raw);
 
-      if (isValidSnapshot(parsed)) {
+      if (isValidLocalSnapshot(parsed)) {
         cachedSnapshot = parsed;
 
         return parsed;

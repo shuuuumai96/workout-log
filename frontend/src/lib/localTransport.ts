@@ -1,4 +1,5 @@
 import type { ExportKind } from '../../../shared/exportFiles';
+import type { ExportPeriodInput } from './apiErrors';
 import { createLocalApiEngine } from './inMemoryApiEngine';
 import {
   loadLocalSnapshot,
@@ -17,7 +18,7 @@ export const localTransport = engine.transport;
 
 export function exportLocalJson(
   kind: ExportKind,
-  period: { start?: string; end?: string },
+  period: ExportPeriodInput,
 ): Promise<string> {
   return engine.exportJson(kind, period);
 }

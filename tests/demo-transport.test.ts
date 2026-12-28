@@ -32,9 +32,16 @@ describe('demoTransport', () => {
     expect(bootstrap.revision).toBe(1);
     expect(bootstrap.exercises.length).toBeGreaterThanOrEqual(4);
 
-    const latest = await demoTransport.getIfModified<BootstrapData>(
+    const notModified = await demoTransport.getIfModified<BootstrapData>(
       API_PATHS.bootstrap,
       `"${bootstrap.revision}"`,
+    );
+
+    expect(notModified).toBeUndefined();
+
+    const latest = await demoTransport.getIfModified<BootstrapData>(
+      API_PATHS.bootstrap,
+      '"0"',
     );
 
     expect(latest?.revision).toBe(bootstrap.revision);
@@ -107,7 +114,7 @@ describe('demoTransport', () => {
 
     expect(retry.revision).toBe(2);
 
-    const backupJson = exportDemoJson('backup', {});
+    const backupJson = await exportDemoJson('backup', {});
     const backup = JSON.parse(backupJson) as unknown;
     const preview = await demoTransport.request<BackupImportResult>(
       API_PATHS.importBackup,
@@ -123,7 +130,7 @@ describe('demoTransport', () => {
 
     expect(restored.revision).toBe(3);
 
-    const analysisJson = exportDemoJson('analysis', {});
+    const analysisJson = await exportDemoJson('analysis', {});
     const analysis = JSON.parse(analysisJson) as unknown;
 
     await expect(

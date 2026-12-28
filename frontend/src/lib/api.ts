@@ -1,4 +1,5 @@
-import type { ApiTransport } from './apiErrors';
+import type { ExportKind } from '../../../shared/exportFiles';
+import type { ApiTransport, ExportPeriodInput } from './apiErrors';
 import { isLocalStorageMode } from './connectionConfig';
 import {
   commitConnectionTransfer,
@@ -85,6 +86,15 @@ export async function apiIfModified<T>(path: string, etag?: string) {
   const transport = await resolveTransport();
 
   return transport.getIfModified<T>(path, etag);
+}
+
+export async function apiExportText(
+  kind: ExportKind,
+  period: ExportPeriodInput,
+) {
+  const transport = await resolveTransport();
+
+  return transport.exportJson(kind, period);
 }
 
 export async function resetDemoData() {

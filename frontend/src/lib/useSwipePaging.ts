@@ -1,4 +1,5 @@
 import { useRef, type MouseEvent, type PointerEvent } from 'react';
+import { prefersReducedMotion } from './useReducedMotion';
 
 const TOUCH_POINTER_TYPE = 'touch';
 const SWIPE_START_PX = 10;
@@ -14,7 +15,6 @@ const SNAP_BACK_DURATION_MS = 220;
 const SNAP_BACK_EASING = 'cubic-bezier(0.23, 1, 0.32, 1)';
 const DEFAULT_IGNORE_SELECTOR =
   'input, textarea, select, dialog, [data-swipe-ignore]';
-const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
 type DragState = {
   id: number;
@@ -89,10 +89,7 @@ export function useSwipePaging({
     }
 
     surface.style.transform = '';
-    if (
-      Math.abs(fromOffset) < 1 ||
-      window.matchMedia(REDUCED_MOTION_QUERY).matches
-    ) {
+    if (Math.abs(fromOffset) < 1 || prefersReducedMotion()) {
       return;
     }
 

@@ -1,4 +1,8 @@
-import type { AppState, JournalChanges } from './schemas.js';
+import type {
+  AppState,
+  JournalChanges,
+  MutationInspectPayload,
+} from './schemas.js';
 import { emptyState, RECORD_KEYS } from './state.js';
 
 export type JournalPatch = typeof JournalChanges.static;
@@ -179,4 +183,41 @@ export function applyJournalChanges(
   Object.assign(state, next);
 
   return true;
+}
+
+function uniqueIds(rows: ReadonlyArray<{ id: string }>): string[] {
+  return [...new Set(rows.map((row) => row.id))];
+}
+
+/** 変更パッチから競合照会・差分統合の対象IDと日付スコープを重複なしで抽出する。 */
+export function collectChangesScope({
+  before,
+  after,
+}: JournalPatch): MutationInspectPayload {
+  const workouts = [...before.workouts, ...after.workouts];
+
+  return {
+    exercises: uniqueIds([...before.exercises, ...after.exercises]),
+    workouts: uniqueIds(workouts),
+    workout_exercises: uniqueIds([
+      ...before.workout_exercises,
+      ...after.workout_exercises,
+    ]),
+    sets: uniqueIds([...before.sets, ...after.sets]),
+    workout_templates: uniqueIds([
+      ...before.workout_templates,
+      ...after.workout_templates,
+    ]),
+    template_exercises: uniqueIds([
+      ...before.template_exercises,
+      ...after.template_exercises,
+    ]),
+    settings: [
+      ...new Set([
+        ...Object.keys(before.settings),
+        ...Object.keys(after.settings),
+      ]),
+    ],
+    dates: [...new Set(workouts.map((workout) => workout.local_date))],
+  };
 }

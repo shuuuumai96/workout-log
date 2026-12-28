@@ -1,8 +1,5 @@
-import {
-  BACKUP_SCHEMA_VERSION,
-  type AppState,
-  type Backup,
-} from './schemas.js';
+import { BACKUP_SCHEMA_VERSION } from './domain.js';
+import type { AppState, Backup } from './schemas.js';
 
 export type ExportKind = 'analysis' | 'backup';
 

@@ -1,11 +1,13 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
-import { API_PATHS, apiPath } from '../../../shared/apiPaths';
+import { API_PATHS, apiPath, exportPath } from '../../../shared/apiPaths';
+import { EXPORT_FILES, type ExportKind } from '../../../shared/exportFiles';
 import { HTTP_STATUS } from '../../../shared/httpStatus';
 import {
   ApiError,
   NetworkError,
   type ApiTransport,
   type ConflictPayload,
+  type ExportPeriodInput,
 } from './apiErrors';
 import { getConfiguredServerUrl, normalizeServerUrl } from './connectionConfig';
 import { consumeEarlyFetch } from './earlyFetch';
@@ -293,5 +295,15 @@ export const platformTransport: ApiTransport = {
   },
   getIfModified<T>(path: string, etag?: string): Promise<T | undefined> {
     return sendJsonRequest<T>(path, { method: GET_METHOD, etag });
+  },
+  exportJson(kind: ExportKind, { start, end }: ExportPeriodInput) {
+    const { period } = EXPORT_FILES[kind];
+    const query = new URLSearchParams([
+      ...(period && start ? [['start', start]] : []),
+      ...(period && end ? [['end', end]] : []),
+    ]);
+    const path = `${exportPath(kind)}${query.size ? `?${query}` : ''}`;
+
+    return fetchServerExportText(buildUrl(path, getConfiguredServerUrl()));
   },
 };

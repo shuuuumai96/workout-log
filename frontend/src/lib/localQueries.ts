@@ -20,11 +20,12 @@ import type {
   WorkoutRecord,
 } from '../../../shared/schemas';
 import { SET_TYPES } from '../../../shared/setFields';
-import type { DemoSnapshot } from './demoStore';
+import { DEFAULT_HISTORY_LIMIT } from './earlyFetch';
+import type { LocalSnapshot } from './snapshotIntegrity';
 
 const OVERVIEW_DAYS = 7;
 const RECENT_RECORD_LIMIT = 4;
-const DEFAULT_HISTORY_LIMIT = 40;
+const DEFAULT_HISTORY_PAGE_LIMIT = Number(DEFAULT_HISTORY_LIMIT);
 
 function summarizeDay(
   workout: WorkoutRecord,
@@ -118,7 +119,7 @@ function dayMetric(
   };
 }
 
-export function buildBootstrap(snapshot: DemoSnapshot): BootstrapData {
+export function buildBootstrap(snapshot: LocalSnapshot): BootstrapData {
   return {
     revision: snapshot.revision,
     exercises: snapshot.state.exercises,
@@ -129,7 +130,7 @@ export function buildBootstrap(snapshot: DemoSnapshot): BootstrapData {
 }
 
 export function buildHomeOverview(
-  snapshot: DemoSnapshot,
+  snapshot: LocalSnapshot,
   today: string,
   month: string,
 ): HomeOverviewData {
@@ -208,33 +209,38 @@ export function buildHomeOverview(
   };
 }
 
-export function buildExerciseContext(
-  state: AppState,
+function buildExerciseContextIndexed(
+  links: readonly WorkoutExerciseRecord[],
+  workoutsById: ReadonlyMap<string, WorkoutRecord>,
+  setsByLink: ReadonlyMap<string, SetData[]>,
   date: string,
   exerciseId: string,
 ): ExercisePreviousData {
-  const workoutsById = new Map(state.workouts.map((item) => [item.id, item]));
-  const setsByLink = groupBy(state.sets, (item) => item.workout_exercise_id);
+  const priorLinks: Array<{
+    link: WorkoutExerciseRecord;
+    workout: WorkoutRecord;
+    sets: SetData[];
+  }> = [];
 
-  const priorLinks = state.workout_exercises
-    .map((link) => ({
-      link,
-      workout: workoutsById.get(link.session_id),
-      sets: (setsByLink.get(link.id) ?? []).filter(hasSetInput),
-    }))
-    .filter(
-      (
-        entry,
-      ): entry is {
-        link: WorkoutExerciseRecord;
-        workout: WorkoutRecord;
-        sets: SetData[];
-      } =>
-        Boolean(entry.workout) &&
-        entry.link.exercise_id === exerciseId &&
-        entry.workout!.local_date < date &&
-        (entry.sets.length > 0 || entry.link.notes.trim().length > 0),
-    );
+  for (const link of links) {
+    if (link.exercise_id !== exerciseId) {
+      continue;
+    }
+
+    const workout = workoutsById.get(link.session_id);
+
+    if (!workout || workout.local_date >= date) {
+      continue;
+    }
+
+    const sets = (setsByLink.get(link.id) ?? []).filter(hasSetInput);
+
+    if (sets.length === 0 && link.notes.trim().length === 0) {
+      continue;
+    }
+
+    priorLinks.push({ link, workout, sets });
+  }
 
   let previousMaximum: number | null = null;
 
@@ -283,11 +289,30 @@ export function buildExerciseContext(
   };
 }
 
+export function buildExerciseContext(
+  state: AppState,
+  date: string,
+  exerciseId: string,
+): ExercisePreviousData {
+  const workoutsById = new Map(state.workouts.map((item) => [item.id, item]));
+  const setsByLink = groupBy(state.sets, (item) => item.workout_exercise_id);
+
+  return buildExerciseContextIndexed(
+    state.workout_exercises,
+    workoutsById,
+    setsByLink,
+    date,
+    exerciseId,
+  );
+}
+
 export function buildRecordDay(
-  snapshot: DemoSnapshot,
+  snapshot: LocalSnapshot,
   date: string,
 ): RecordDayData {
   const { state, revision } = snapshot;
+  const workoutsById = new Map(state.workouts.map((item) => [item.id, item]));
+  const setsByLink = groupBy(state.sets, (item) => item.workout_exercise_id);
   const workout =
     state.workouts.find((item) => item.local_date === date) ?? null;
   const links = workout
@@ -295,17 +320,21 @@ export function buildRecordDay(
         .filter((item) => item.session_id === workout.id)
         .sort((a, b) => a.order_index - b.order_index)
     : [];
-  const linkIds = new Set(links.map((item) => item.id));
-  const sets = state.sets
-    .filter((item) => linkIds.has(item.workout_exercise_id))
+  const sets = links
+    .flatMap((link) => setsByLink.get(link.id) ?? [])
     .sort((a, b) => a.set_index - b.set_index);
 
   const exerciseIds = [...new Set(links.map((item) => item.exercise_id))];
   const previous = exerciseIds.map((exerciseId) =>
-    buildExerciseContext(state, date, exerciseId),
+    buildExerciseContextIndexed(
+      state.workout_exercises,
+      workoutsById,
+      setsByLink,
+      date,
+      exerciseId,
+    ),
   );
 
-  const workoutsById = new Map(state.workouts.map((item) => [item.id, item]));
   const lastUsed: Record<string, string> = {};
 
   for (const link of state.workout_exercises) {
@@ -399,7 +428,7 @@ function matchesCompletion(
 }
 
 export function buildHistoryPage(
-  snapshot: DemoSnapshot,
+  snapshot: LocalSnapshot,
   query: URLSearchParams,
 ): HistoryPageData {
   const { state, revision } = snapshot;
@@ -410,7 +439,7 @@ export function buildHistoryPage(
   const completion = query.get('completion') || 'all';
   const cursor = query.get('cursor') || '';
   const untilDate = query.get('until_date') || '';
-  const limit = Number(query.get('limit')) || DEFAULT_HISTORY_LIMIT;
+  const limit = Number(query.get('limit')) || DEFAULT_HISTORY_PAGE_LIMIT;
 
   const exercisesById = new Map(state.exercises.map((item) => [item.id, item]));
   const linksByWorkout = groupBy(

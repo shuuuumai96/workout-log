@@ -372,7 +372,12 @@ test('フロントエンドの禁止依存（main飛び越し、feature/journal/
     ],
     [
       'frontend/src/features/settings/Settings.tsx',
-      'frontend/src/lib/demoQueries.ts',
+      'frontend/src/lib/localQueries.ts',
+      'no-frontend-external-to-api-internals',
+    ],
+    [
+      'frontend/src/features/settings/Settings.tsx',
+      'frontend/src/lib/snapshotIntegrity.ts',
       'no-frontend-external-to-api-internals',
     ],
     [

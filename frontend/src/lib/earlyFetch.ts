@@ -9,6 +9,8 @@ export const CACHE_STORAGE_KEYS = {
   analyticsOverview: 'workout-log-analytics-overview:v2',
 } as const;
 
+export const DRAFT_STORAGE_PREFIX = 'workout-log-draft:';
+
 export const DEFAULT_HISTORY_LIMIT = '40';
 
 export const DEFAULT_ANALYSIS_PERIOD_DAYS = 90;
@@ -262,16 +264,4 @@ export function consumeEarlyFetch(
 /** テスト用に先行fetchレジストリを初期化する。 */
 export function resetEarlyFetches() {
   pendingEarlyFetches.clear();
-}
-
-const isDemoMode = typeof __DEMO_MODE__ !== 'undefined' && __DEMO_MODE__;
-const isAndroidApp = typeof __ANDROID_APP__ !== 'undefined' && __ANDROID_APP__;
-
-if (
-  !isDemoMode &&
-  !isAndroidApp &&
-  typeof window !== 'undefined' &&
-  typeof fetch === 'function'
-) {
-  startEarlyFetches(window.location.pathname, window.location.search);
 }

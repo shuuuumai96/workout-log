@@ -1,20 +1,15 @@
-import { apiPath, exportPath } from '../../../shared/apiPaths';
 import { EXPORT_FILES, type ExportKind } from '../../../shared/exportFiles';
-import { DEMO_MODE } from './api';
-import { getConfiguredServerUrl, isLocalStorageMode } from './connectionConfig';
+import { apiExportText } from './api';
+import type { ExportPeriodInput } from './apiErrors';
 import { isNativeApp, shareNativeTextFile } from './nativeBridge';
-import { fetchServerExportText } from './platformTransport';
 
 const DOWNLOAD_URL_LIFETIME_MS = 60_000;
 /** Android共有シートのIPC上限を避け、分析用JSONをテキスト共有する上限サイズ。 */
 const MAX_TEXT_SHARE_BYTES = 256 * 1024;
 const STANDALONE_MEDIA_QUERY = '(display-mode: standalone)';
-const START_QUERY_KEY = 'start';
-const END_QUERY_KEY = 'end';
-const EXPORT_FETCH_ERROR_MESSAGE = 'ファイルを取得できませんでした。';
 const ANALYSIS_EXPORT_KIND: ExportKind = 'analysis';
 const ANALYSIS_SHARE_LABEL = '分析用JSONを共有';
-const CONTENT_TYPE_SEPARATOR = ';';
+const JSON_MIME_TYPE = 'application/json';
 const LINK_TAG_NAME = 'a';
 const LINK_TARGET_BLANK = '_blank';
 const LINK_REL_NOOPENER = 'noopener';
@@ -25,10 +20,7 @@ export type PreparedExport = {
   data: ShareData;
 };
 
-export type ExportPeriodInput = {
-  start?: string;
-  end?: string;
-};
+export type { ExportPeriodInput } from './apiErrors';
 
 async function prepareShare(
   kind: ExportKind,
@@ -59,70 +51,14 @@ async function prepareShare(
   };
 }
 
-function buildExportUrl(
-  kind: ExportKind,
-  { start, end }: ExportPeriodInput,
-): string {
-  const { period } = EXPORT_FILES[kind];
-  const query = new URLSearchParams([
-    ...(period && start ? [[START_QUERY_KEY, start]] : []),
-    ...(period && end ? [[END_QUERY_KEY, end]] : []),
-  ]);
-  const baseUrl = getConfiguredServerUrl();
-  const path = `${apiPath(exportPath(kind))}${query.size ? `?${query}` : ''}`;
-
-  return baseUrl ? `${baseUrl}${path}` : path;
-}
-
-async function loadExportText(
-  kind: ExportKind,
-  periodInput: ExportPeriodInput,
-): Promise<string> {
-  const { period } = EXPORT_FILES[kind];
-
-  if (DEMO_MODE) {
-    const { exportDemoJson } = await import('./demoTransport');
-
-    return exportDemoJson(kind, period ? periodInput : {});
-  }
-
-  if (isLocalStorageMode()) {
-    const { exportLocalJson } = await import('./localTransport');
-
-    return exportLocalJson(kind, period ? periodInput : {});
-  }
-
-  return fetchServerExportText(buildExportUrl(kind, periodInput));
-}
-
-async function loadExportBlob(
-  kind: ExportKind,
-  periodInput: ExportPeriodInput,
-): Promise<Blob> {
-  if (DEMO_MODE || isLocalStorageMode() || isNativeApp()) {
-    const json = await loadExportText(kind, periodInput);
-
-    return new Blob([json], { type: 'application/json' });
-  }
-
-  const response = await fetch(buildExportUrl(kind, periodInput));
-
-  if (!response.ok) {
-    throw new Error(EXPORT_FETCH_ERROR_MESSAGE);
-  }
-
-  return response.blob();
-}
-
 export async function exportWorkoutFile(
   kind: ExportKind,
   periodInput: ExportPeriodInput,
 ): Promise<PreparedExport | null> {
-  const { filename } = EXPORT_FILES[kind];
+  const { filename, period } = EXPORT_FILES[kind];
+  const text = await apiExportText(kind, period ? periodInput : {});
 
   if (isNativeApp()) {
-    const text = await loadExportText(kind, periodInput);
-
     await shareNativeTextFile(
       filename,
       text,
@@ -132,11 +68,7 @@ export async function exportWorkoutFile(
     return null;
   }
 
-  const blob = await loadExportBlob(kind, periodInput);
-
-  const file = new File([blob], filename, {
-    type: blob.type.split(CONTENT_TYPE_SEPARATOR)[0],
-  });
+  const file = new File([text], filename, { type: JSON_MIME_TYPE });
   const standalone =
     window.matchMedia(STANDALONE_MEDIA_QUERY).matches ||
     ('standalone' in navigator && navigator.standalone === true);

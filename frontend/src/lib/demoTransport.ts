@@ -1,13 +1,11 @@
 import type { ExportKind } from '../../../shared/exportFiles';
+import type { ExportPeriodInput } from './apiErrors';
 import {
   loadDemoSnapshot,
   resetDemoSnapshot,
   saveDemoSnapshot,
 } from './demoStore';
-import {
-  createLocalApiEngine,
-  serializeSnapshotExport,
-} from './inMemoryApiEngine';
+import { createLocalApiEngine } from './inMemoryApiEngine';
 
 const engine = createLocalApiEngine({
   load: loadDemoSnapshot,
@@ -19,9 +17,9 @@ export const demoTransport = engine.transport;
 
 export function exportDemoJson(
   kind: ExportKind,
-  period: { start?: string; end?: string },
-): string {
-  return serializeSnapshotExport(loadDemoSnapshot().state, kind, period);
+  period: ExportPeriodInput,
+): Promise<string> {
+  return engine.exportJson(kind, period);
 }
 
 export function resetDemoData() {

@@ -91,7 +91,7 @@ export default defineConfig({
           groups: [
             {
               name: 'early-fetch',
-              test: /[\\/]frontend[\\/]src[\\/]lib[\\/]earlyFetch\.ts$/,
+              test: /[\\/]frontend[\\/]src[\\/]lib[\\/]earlyFetch(?:Boot)?\.ts$/,
             },
             {
               name: 'vendor-react',

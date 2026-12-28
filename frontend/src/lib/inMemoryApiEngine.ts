@@ -1,7 +1,4 @@
-import {
-  ANALYSIS_FORMAT,
-  createAnalysisExport,
-} from '../../../shared/analysisExport';
+import { createAnalysisExport } from '../../../shared/analysisExport';
 import {
   buildAnalyticsOverview,
   buildExerciseAnalyticsDetail,
@@ -10,17 +7,24 @@ import { API_PATHS } from '../../../shared/apiPaths';
 import { localDate } from '../../../shared/domain';
 import { createBackup, type ExportKind } from '../../../shared/exportFiles';
 import { HTTP_STATUS } from '../../../shared/httpStatus';
-import { applyJournalChanges } from '../../../shared/journalChanges';
 import {
-  BACKUP_SCHEMA_VERSION,
-  type AppState,
-  type BackupImportResult,
-  type MutationInspectPayload,
-  type MutationPayload,
+  applyJournalChanges,
+  collectChangesScope,
+} from '../../../shared/journalChanges';
+import type {
+  AppState,
+  BackupImportResult,
+  MutationInspectPayload,
+  MutationPayload,
 } from '../../../shared/schemas';
 import { emptyState } from '../../../shared/state';
 import { normalizePatch } from '../../../shared/storagePrecision';
-import { ApiError, type ApiTransport, type ConflictPayload } from './apiErrors';
+import {
+  ApiError,
+  type ApiTransport,
+  type ConflictPayload,
+  type ExportPeriodInput,
+} from './apiErrors';
 import {
   buildAnalyticsSummary,
   buildBootstrap,
@@ -29,14 +33,17 @@ import {
   buildHomeOverview,
   buildRecordDay,
   buildWorkoutCalendar,
-} from './demoQueries';
+} from './localQueries';
+import {
+  assertAppStateIntegrity,
+  parseBackupImportState,
+  type LocalSnapshot,
+} from './snapshotIntegrity';
 
 const MAX_APPLIED_MUTATIONS = 200;
+const ETAG_QUOTE = '"';
 
-export type LocalSnapshot = {
-  revision: number;
-  state: AppState;
-};
+export type { LocalSnapshot } from './snapshotIntegrity';
 
 export type LocalSnapshotBackend = {
   load(): Promise<LocalSnapshot> | LocalSnapshot;
@@ -55,6 +62,10 @@ function parsePath(rawPath: string) {
     pathname,
     query: new URLSearchParams(queryString),
   };
+}
+
+function revisionEtag(revision: number): string {
+  return `${ETAG_QUOTE}${revision}${ETAG_QUOTE}`;
 }
 
 function buildConflictSnapshot(
@@ -114,7 +125,7 @@ function buildConflictSnapshot(
 export function serializeSnapshotExport(
   state: AppState,
   kind: ExportKind,
-  period: { start?: string; end?: string },
+  period: ExportPeriodInput,
 ): string {
   if (kind === 'backup') {
     const version =
@@ -136,167 +147,109 @@ type RouteHandler = (context: RouteContext) => Promise<unknown> | unknown;
 
 /**
  * サーバーなしで全APIをインプロセス実行するエンジンを生成する。
- * デモ版（localStorage）と Android オフライン完結版（IndexedDB）で共有する。
+ * デモ版（localStorage）と Android オフライン完結版（IndexedDB）で共有し、
+ * 書込の直列化・参照整合性検証・ETag 304 を一貫して保証する。
  */
 export function createLocalApiEngine(backend: LocalSnapshotBackend) {
   const appliedMutations = new Map<string, number>();
+  let writeTail: Promise<unknown> = Promise.resolve();
 
-  async function applyMutation(
-    payload: MutationPayload,
-  ): Promise<{ revision: number }> {
-    const existing = appliedMutations.get(payload.mutation_id);
+  function serializeWrite<T>(task: () => Promise<T>): Promise<T> {
+    const run = writeTail.catch(() => undefined).then(task);
 
-    if (existing !== undefined) {
-      return { revision: existing };
-    }
+    writeTail = run.then(
+      () => undefined,
+      () => undefined,
+    );
 
-    const snapshot = await backend.load();
-    const nextState = cloneState(snapshot.state);
-    const normalized = normalizePatch({
-      before: payload.before,
-      after: payload.after,
-    });
-    const applied = applyJournalChanges(nextState, normalized);
-
-    if (!applied) {
-      const scope: MutationInspectPayload = {
-        exercises: [
-          ...payload.before.exercises,
-          ...payload.after.exercises,
-        ].map((item) => item.id),
-        workouts: [...payload.before.workouts, ...payload.after.workouts].map(
-          (item) => item.id,
-        ),
-        dates: [...payload.before.workouts, ...payload.after.workouts].map(
-          (item) => item.local_date,
-        ),
-        workout_exercises: [
-          ...payload.before.workout_exercises,
-          ...payload.after.workout_exercises,
-        ].map((item) => item.id),
-        sets: [...payload.before.sets, ...payload.after.sets].map(
-          (item) => item.id,
-        ),
-        workout_templates: [
-          ...payload.before.workout_templates,
-          ...payload.after.workout_templates,
-        ].map((item) => item.id),
-        template_exercises: [
-          ...payload.before.template_exercises,
-          ...payload.after.template_exercises,
-        ].map((item) => item.id),
-        settings: [
-          ...Object.keys(payload.before.settings),
-          ...Object.keys(payload.after.settings),
-        ],
-      };
-
-      throw new ApiError(
-        '別の変更と競合しました。',
-        HTTP_STATUS.CONFLICT,
-        buildConflictSnapshot(snapshot, scope),
-      );
-    }
-
-    const nextRevision = snapshot.revision + 1;
-
-    await backend.save({ revision: nextRevision, state: nextState });
-
-    if (appliedMutations.size >= MAX_APPLIED_MUTATIONS) {
-      const oldestKey = appliedMutations.keys().next().value;
-
-      if (oldestKey) {
-        appliedMutations.delete(oldestKey);
-      }
-    }
-
-    appliedMutations.set(payload.mutation_id, nextRevision);
-
-    return { revision: nextRevision };
+    return run;
   }
 
-  async function importBackup(payload: {
+  function applyMutation(
+    payload: MutationPayload,
+  ): Promise<{ revision: number }> {
+    return serializeWrite(async () => {
+      const existing = appliedMutations.get(payload.mutation_id);
+
+      if (existing !== undefined) {
+        return { revision: existing };
+      }
+
+      const snapshot = await backend.load();
+      const nextState = cloneState(snapshot.state);
+      const normalized = normalizePatch({
+        before: payload.before,
+        after: payload.after,
+      });
+      const applied = applyJournalChanges(nextState, normalized);
+
+      if (!applied) {
+        const scope = collectChangesScope({
+          before: payload.before,
+          after: payload.after,
+        });
+
+        throw new ApiError(
+          '別の変更と競合しました。',
+          HTTP_STATUS.CONFLICT,
+          buildConflictSnapshot(snapshot, scope),
+        );
+      }
+
+      const validatedState = assertAppStateIntegrity(nextState);
+      const nextRevision = snapshot.revision + 1;
+
+      await backend.save({ revision: nextRevision, state: validatedState });
+
+      if (appliedMutations.size >= MAX_APPLIED_MUTATIONS) {
+        const oldestKey = appliedMutations.keys().next().value;
+
+        if (oldestKey) {
+          appliedMutations.delete(oldestKey);
+        }
+      }
+
+      appliedMutations.set(payload.mutation_id, nextRevision);
+
+      return { revision: nextRevision };
+    });
+  }
+
+  function importBackup(payload: {
     backup: unknown;
     confirm: boolean;
     revision: number;
   }): Promise<BackupImportResult> {
-    const snapshot = await backend.load();
+    return serializeWrite(async () => {
+      const snapshot = await backend.load();
+      const data = parseBackupImportState(payload.backup);
+      const counts = {
+        exercises: data.exercises.length,
+        workouts: data.workouts.length,
+        workout_exercises: data.workout_exercises.length,
+        sets: data.sets.length,
+        workout_templates: data.workout_templates.length,
+        template_exercises: data.template_exercises.length,
+        settings: Object.keys(data.settings).length,
+      };
 
-    if (
-      typeof payload.backup !== 'object' ||
-      payload.backup === null ||
-      !('schema_version' in payload.backup)
-    ) {
-      throw new ApiError(
-        'バックアップJSONの形式が正しくありません。',
-        HTTP_STATUS.BAD_REQUEST,
-      );
-    }
+      if (!payload.confirm) {
+        return { counts, revision: snapshot.revision };
+      }
 
-    const candidate = payload.backup as {
-      format?: unknown;
-      schema_version?: unknown;
-      data?: Partial<AppState>;
-    };
+      if (payload.revision !== snapshot.revision) {
+        throw new ApiError(
+          'プレビュー後に記録が更新されました。再度ファイルを選び直してください。',
+          HTTP_STATUS.CONFLICT,
+        );
+      }
 
-    if (candidate.format === ANALYSIS_FORMAT) {
-      throw new ApiError(
-        '分析用JSONは復元できません。全期間バックアップJSONを選択してください。',
-        HTTP_STATUS.BAD_REQUEST,
-      );
-    }
+      const nextRevision = snapshot.revision + 1;
 
-    if (
-      candidate.schema_version !== BACKUP_SCHEMA_VERSION ||
-      typeof candidate.data !== 'object' ||
-      candidate.data === null ||
-      !Array.isArray(candidate.data.exercises) ||
-      !Array.isArray(candidate.data.workouts) ||
-      !Array.isArray(candidate.data.workout_exercises) ||
-      !Array.isArray(candidate.data.sets)
-    ) {
-      throw new ApiError(
-        '対応していないバックアップ形式です。',
-        HTTP_STATUS.BAD_REQUEST,
-      );
-    }
+      await backend.save({ revision: nextRevision, state: cloneState(data) });
 
-    const data: AppState = {
-      exercises: candidate.data.exercises,
-      workouts: candidate.data.workouts,
-      workout_exercises: candidate.data.workout_exercises,
-      sets: candidate.data.sets,
-      workout_templates: candidate.data.workout_templates ?? [],
-      template_exercises: candidate.data.template_exercises ?? [],
-      settings: candidate.data.settings ?? {},
-    };
-
-    const counts = {
-      exercises: data.exercises.length,
-      workouts: data.workouts.length,
-      workout_exercises: data.workout_exercises.length,
-      sets: data.sets.length,
-      workout_templates: data.workout_templates.length,
-      template_exercises: data.template_exercises.length,
-      settings: Object.keys(data.settings).length,
-    };
-
-    if (!payload.confirm) {
-      return { counts, revision: snapshot.revision };
-    }
-
-    if (payload.revision !== snapshot.revision) {
-      throw new ApiError(
-        'プレビュー後に記録が更新されました。再度ファイルを選び直してください。',
-        HTTP_STATUS.CONFLICT,
-      );
-    }
-
-    const nextRevision = snapshot.revision + 1;
-
-    await backend.save({ revision: nextRevision, state: cloneState(data) });
-
-    return { counts, revision: nextRevision };
+      return { counts, revision: nextRevision };
+    });
   }
 
   function rejectUnsupportedPush(): never {
@@ -352,7 +305,11 @@ export function createLocalApiEngine(backend: LocalSnapshotBackend) {
     [API_PATHS.pushTimerCancel]: rejectUnsupportedPush,
   };
 
-  async function dispatch(rawPath: string, body?: unknown): Promise<unknown> {
+  async function dispatch(
+    rawPath: string,
+    body?: unknown,
+    etag?: string,
+  ): Promise<unknown> {
     const { pathname, query } = parsePath(rawPath);
     const handler = Object.hasOwn(handlers, pathname)
       ? handlers[pathname]
@@ -367,26 +324,34 @@ export function createLocalApiEngine(backend: LocalSnapshotBackend) {
 
     const snapshot = await backend.load();
 
+    if (etag !== undefined && etag === revisionEtag(snapshot.revision)) {
+      return undefined;
+    }
+
     return handler({ snapshot, query, body });
+  }
+
+  async function exportJson(
+    kind: ExportKind,
+    period: ExportPeriodInput,
+  ): Promise<string> {
+    const { state } = await backend.load();
+
+    return serializeSnapshotExport(state, kind, period);
   }
 
   const transport: ApiTransport = {
     async request<T>(path: string, body?: unknown): Promise<T> {
       return (await dispatch(path, body)) as T;
     },
-    async getIfModified<T>(path: string): Promise<T | undefined> {
-      return (await dispatch(path)) as T;
+    async getIfModified<T>(
+      path: string,
+      etag?: string,
+    ): Promise<T | undefined> {
+      return (await dispatch(path, undefined, etag)) as T | undefined;
     },
+    exportJson,
   };
-
-  async function exportJson(
-    kind: ExportKind,
-    period: { start?: string; end?: string },
-  ): Promise<string> {
-    const { state } = await backend.load();
-
-    return serializeSnapshotExport(state, kind, period);
-  }
 
   function clearAppliedMutations() {
     appliedMutations.clear();

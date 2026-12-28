@@ -1,4 +1,5 @@
 import { Type as T, type Static } from '@sinclair/typebox';
+import { BACKUP_SCHEMA_VERSION } from './domain.js';
 import { EQUIPMENT, TRACKING_TYPES } from './exerciseRules.js';
 import {
   INCLINE_UNITS,
@@ -335,7 +336,7 @@ export const HistoryPageResponse = T.Object(
   { additionalProperties: false },
 );
 
-export const BACKUP_SCHEMA_VERSION = 1;
+export { BACKUP_SCHEMA_VERSION };
 
 export const Backup = T.Object(
   {

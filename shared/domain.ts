@@ -10,6 +10,8 @@ export const SECONDS_PER_HOUR = 3600;
 
 export const DEFAULT_REST_SECONDS = 180;
 
+export const BACKUP_SCHEMA_VERSION = 1;
+
 /** 範囲の上限を省略した場合に使う、日付比較用の番兵値。 */
 export const OPEN_DATE_END = '9999';
 
