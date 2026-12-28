@@ -132,7 +132,7 @@ test('バックエンドの禁止依存（entry/routes→db、内部直参照、
     ],
     [
       'backend/app.ts',
-      'backend/domain/validateState.ts',
+      'backend/domain/collections/ValidatedAppState.ts',
       'no-backend-non-services-to-domain',
     ],
     [
@@ -157,7 +157,7 @@ test('バックエンドの禁止依存（entry/routes→db、内部直参照、
     ],
     [
       'backend/routes/views.ts',
-      'backend/domain/validateState.ts',
+      'backend/domain/collections/ValidatedAppState.ts',
       'no-backend-non-services-to-domain',
     ],
     [
@@ -241,13 +241,17 @@ test('バックエンドの禁止依存（entry/routes→db、内部直参照、
       'no-backend-db-to-http-or-typebox',
     ],
     [
-      'backend/domain/validateState.ts',
+      'backend/domain/collections/ValidatedAppState.ts',
       'backend/db/store.ts',
       'no-backend-domain-to-infra',
     ],
-    ['backend/domain/validateState.ts', 'fs', 'no-backend-domain-to-infra'],
     [
-      'backend/domain/validateState.ts',
+      'backend/domain/collections/ValidatedAppState.ts',
+      'fs',
+      'no-backend-domain-to-infra',
+    ],
+    [
+      'backend/domain/collections/ValidatedAppState.ts',
       'shared/httpStatus.ts',
       'no-backend-domain-to-infra',
     ],
@@ -288,11 +292,17 @@ test('バックエンドの正規のファサード経由エッジは許可さ�
     ['backend/routes/views.ts', 'backend/routes/httpCache.ts'],
     ['backend/routes/views.ts', 'backend/routes/responses.ts'],
     ['backend/services/index.ts', 'backend/db/store.ts'],
-    ['backend/services/transfer.ts', 'backend/domain/validateState.ts'],
+    [
+      'backend/services/transfer.ts',
+      'backend/domain/collections/ValidatedAppState.ts',
+    ],
     ['backend/services/pushTimer.ts', 'backend/services/pushProtocol.ts'],
-    ['backend/db/patchMutation.ts', 'backend/domain/validateState.ts'],
+    [
+      'backend/db/patchMutation.ts',
+      'backend/domain/collections/NormalizedJournalPatch.ts',
+    ],
     ['backend/db/patchMutation.ts', 'backend/errors.ts'],
-    ['backend/domain/validateState.ts', 'backend/errors.ts'],
+    ['backend/domain/values/LocalDate.ts', 'backend/errors.ts'],
     ['backend/errors.ts', 'shared/schemas.ts'],
   ];
 

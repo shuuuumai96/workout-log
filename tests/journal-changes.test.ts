@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Store } from '../backend/db/store.js';
+import { ValidatedAppState } from '../backend/domain/collections/ValidatedAppState.js';
+import { Revision } from '../backend/domain/values/Revision.js';
 import { ResourceService } from '../backend/services/resources.js';
 import {
   applyJournalChanges,
@@ -15,7 +17,10 @@ test('個別更新と差分保存は対象外の行を維持し、古い全体�
 
   try {
     const original = fixture();
-    const revision = store.replaceBackupState(original, 0);
+    const revision = store.replaceBackupState(
+      ValidatedAppState.fromRaw(original),
+      Revision.INITIAL,
+    );
     const draft = structuredClone(original);
 
     draft.sets[0].reps = 20;
@@ -32,16 +37,18 @@ test('個別更新と差分保存は対象外の行を維持し、古い全体�
       store.applyMutations(
         { mutation_id: crypto.randomUUID(), ...edit },
         '保存競合',
-      ),
-      revision + 2,
+      ).value,
+      revision.value + 2,
     );
     const saved = store.readBackupState();
 
     assert.equal(saved.exercises[0].name, '変更後');
     assert.equal(saved.sets[0].reps, 20);
-    assert.throws(() => store.replaceBackupState(original, revision), {
-      code: 'CONFLICT',
-    });
+    assert.throws(
+      () =>
+        store.replaceBackupState(ValidatedAppState.fromRaw(original), revision),
+      { code: 'CONFLICT' },
+    );
     assert.throws(
       () =>
         store.applyMutations(
@@ -50,7 +57,7 @@ test('個別更新と差分保存は対象外の行を維持し、古い全体�
         ),
       { code: 'CONFLICT' },
     );
-    assert.equal(store.revision(), revision + 2);
+    assert.equal(store.revision().value, revision.value + 2);
   } finally {
     store.close();
   }
@@ -62,7 +69,10 @@ test('親の削除に失敗すると、先に削除した子と更新番号も�
 
   try {
     const original = fixture();
-    const revision = store.replaceBackupState(original, 0);
+    const revision = store.replaceBackupState(
+      ValidatedAppState.fromRaw(original),
+      Revision.INITIAL,
+    );
 
     store.db.run(`
       CREATE TRIGGER reject_parent BEFORE DELETE ON workout_sessions
@@ -73,7 +83,7 @@ test('親の削除に失敗すると、先に削除した子と更新番号も�
       /parent delete failed/,
     );
     assert.deepEqual(store.readBackupState(), original);
-    assert.equal(store.revision(), revision);
+    assert.equal(store.revision().value, revision.value);
   } finally {
     store.close();
   }
@@ -129,7 +139,7 @@ test('個別CRUDの作成・更新は単一トランザクションで反映し�
     const created = resources.create('exercises', base.exercises[0]);
 
     assert.equal(created.id, base.exercises[0].id);
-    assert.equal(store.revision(), 1);
+    assert.equal(store.revision().value, 1);
     assert.throws(() => resources.create('exercises', base.exercises[0]), {
       code: 'VALIDATION_ERROR',
     });
@@ -139,7 +149,7 @@ test('個別CRUDの作成・更新は単一トランザクションで反映し�
     });
 
     assert.equal(updated.name, 'ベンチプレス改');
-    assert.equal(store.revision(), 2);
+    assert.equal(store.revision().value, 2);
 
     const mutationCount = store.db
       .query<{ count: number }, []>(

@@ -11,7 +11,7 @@ import {
   or,
   sql,
 } from 'drizzle-orm';
-import { GRAMS_PER_KG, shiftDate } from '../../shared/domain.js';
+import { GRAMS_PER_KG } from '../../shared/domain.js';
 import { exerciseKind } from '../../shared/exerciseRules.js';
 import { groupBy } from '../../shared/recordIndex.js';
 import type {
@@ -24,6 +24,8 @@ import type {
   RecordDayData,
   WorkoutCalendarData,
 } from '../../shared/schemas.js';
+import type { LocalDate } from '../domain/values/LocalDate.js';
+import type { YearMonth } from '../domain/values/YearMonth.js';
 import {
   exercises,
   linkMetrics,
@@ -33,12 +35,9 @@ import {
   workoutSessions,
   workoutTemplates,
 } from './schema.js';
-import {
-  chunked,
-  readRevision,
-  readSetsByLinkIds,
-  type DbExecutor,
-} from './shared.js';
+import { RevisionLedger } from './RevisionLedger.js';
+import { SetTableGateway } from './SetTableGateway.js';
+import { queryInSqliteChunks, type DbExecutor } from './sqliteBatches.js';
 import { SESSION_RECORDED } from './sqlRules.js';
 
 const OVERVIEW_DAYS = 7;
@@ -50,7 +49,7 @@ type DaySummary = HomeDaySummaryData;
 /** 初期起動用のマスターデータ（種目・テンプレート・設定）と現在 revision を返す。 */
 export function readBootstrap(db: DbExecutor): BootstrapData {
   return {
-    revision: readRevision(db),
+    revision: new RevisionLedger(db).read().value,
     exercises: db.select().from(exercises).all(),
     workout_templates: db.select().from(workoutTemplates).all(),
     template_exercises: db.select().from(templateExercises).all(),
@@ -73,7 +72,7 @@ function hydrateDaySummaries(
   }
 
   const sessionIds = sessions.map(({ id }) => id);
-  const activeLinks = chunked(sessionIds, (ids) =>
+  const activeLinks = queryInSqliteChunks(sessionIds, (ids) =>
     db
       .select({
         session_id: linkMetrics.session_id,
@@ -132,15 +131,16 @@ function hydrateDaySummaries(
  */
 export function readHomeOverview(
   db: DbExecutor,
-  today: string,
-  month: string,
+  today: LocalDate,
+  month: YearMonth,
 ): HomeOverviewData {
-  const currentMonth = today.slice(0, 7);
-  const monthStart = `${month}-01`;
-  const monthEnd = `${month}-31`;
-  const currentMonthStart = `${currentMonth}-01`;
-  const currentMonthEnd = `${currentMonth}-31`;
-  const recentWindowStart = shiftDate(today, -(MAX_RECENT_DAYS - 1));
+  const currentMonth = today.toYearMonth();
+  const monthStart = month.startDateValue();
+  const monthEnd = month.endDateValue();
+  const currentMonthStart = currentMonth.startDateValue();
+  const currentMonthEnd = currentMonth.endDateValue();
+  const recentWindowStart = today.shiftDays(-(MAX_RECENT_DAYS - 1)).value;
+  const todayValue = today.value;
 
   const distinctCompletedDates = db
     .selectDistinct({ local_date: linkMetrics.local_date })
@@ -177,14 +177,15 @@ export function readHomeOverview(
     .limit(RECENT_RECORD_LIMIT)
     .all();
 
-  const todaySession =
-    month === currentMonth
-      ? monthSessions.find((row) => row.local_date === today)
-      : db
-          .select()
-          .from(workoutSessions)
-          .where(and(eq(workoutSessions.local_date, today), SESSION_RECORDED))
-          .get();
+  const todaySession = month.equals(currentMonth)
+    ? monthSessions.find((row) => row.local_date === todayValue)
+    : db
+        .select()
+        .from(workoutSessions)
+        .where(
+          and(eq(workoutSessions.local_date, todayValue), SESSION_RECORDED),
+        )
+        .get();
 
   const uniqueSessions = new Map<string, AppState['workouts'][number]>();
 
@@ -204,7 +205,7 @@ export function readHomeOverview(
     .where(
       and(
         gte(workoutSessions.local_date, recentWindowStart),
-        lte(workoutSessions.local_date, today),
+        lte(workoutSessions.local_date, todayValue),
         SESSION_RECORDED,
       ),
     )
@@ -221,7 +222,7 @@ export function readHomeOverview(
     .where(
       and(
         gte(linkMetrics.local_date, recentWindowStart),
-        lte(linkMetrics.local_date, today),
+        lte(linkMetrics.local_date, todayValue),
       ),
     )
     .groupBy(linkMetrics.local_date)
@@ -240,7 +241,7 @@ export function readHomeOverview(
 
   const totalsByDate = new Map(metricRows.map((row) => [row.date, row]));
   const week = Array.from({ length: OVERVIEW_DAYS }, (_, index) => {
-    const date = shiftDate(today, index - OVERVIEW_DAYS + 1);
+    const date = today.shiftDays(index - OVERVIEW_DAYS + 1).value;
     const metric = totalsByDate.get(date);
 
     return {
@@ -251,7 +252,7 @@ export function readHomeOverview(
   });
 
   return {
-    revision: readRevision(db),
+    revision: new RevisionLedger(db).read().value,
     completedDaysCount: completedCounts?.completedDaysCount ?? 0,
     currentMonthDaysCount: completedCounts?.currentMonthDaysCount ?? 0,
     displayedMonthDaysCount: completedCounts?.displayedMonthDaysCount ?? 0,
@@ -261,9 +262,9 @@ export function readHomeOverview(
     recent: recentSessions
       .map((row) => summariesByDate.get(row.local_date))
       .filter((row): row is DaySummary => row !== undefined),
-    today: summariesByDate.get(today) ?? null,
-    volume: totalsByDate.get(today)?.volume ?? 0,
-    cardioSeconds: totalsByDate.get(today)?.duration_seconds ?? 0,
+    today: summariesByDate.get(todayValue) ?? null,
+    volume: totalsByDate.get(todayValue)?.volume ?? 0,
+    cardioSeconds: totalsByDate.get(todayValue)?.duration_seconds ?? 0,
     week,
     totals: metricRows,
   };
@@ -275,21 +276,21 @@ export function readHomeOverview(
  */
 export function readExercisesPreviousContext(
   db: DbExecutor,
-  date: string,
+  date: LocalDate,
   exerciseIds: readonly string[],
 ): ExercisePreviousData[] {
   if (exerciseIds.length === 0) {
     return [];
   }
 
-  const catalogRows = chunked(exerciseIds, (ids) =>
+  const catalogRows = queryInSqliteChunks(exerciseIds, (ids) =>
     db.select().from(exercises).where(inArray(exercises.id, ids)).all(),
   );
   const exercisesById = new Map<string, ExerciseRecord>(
     catalogRows.map((row) => [row.id, row]),
   );
 
-  const prevSummaryRows = chunked(exerciseIds, (ids) =>
+  const prevSummaryRows = queryInSqliteChunks(exerciseIds, (ids) =>
     db
       .select({
         exercise_id: linkMetrics.exercise_id,
@@ -302,7 +303,7 @@ export function readExercisesPreviousContext(
       .where(
         and(
           inArray(linkMetrics.exercise_id, ids),
-          lt(linkMetrics.local_date, date),
+          lt(linkMetrics.local_date, date.value),
         ),
       )
       .groupBy(linkMetrics.exercise_id)
@@ -325,7 +326,7 @@ export function readExercisesPreviousContext(
   }
 
   const prevDates = [...new Set(previousDateByExercise.values())];
-  const prevSessions = chunked(prevDates, (dates) =>
+  const prevSessions = queryInSqliteChunks(prevDates, (dates) =>
     db
       .select({
         id: workoutSessions.id,
@@ -339,7 +340,7 @@ export function readExercisesPreviousContext(
     prevSessions.map((row) => [row.id, row.local_date]),
   );
   const prevSessionIds = prevSessions.map((row) => row.id);
-  const candidateLinks = chunked(prevSessionIds, (sessionIds) =>
+  const candidateLinks = queryInSqliteChunks(prevSessionIds, (sessionIds) =>
     db
       .select()
       .from(workoutExercises)
@@ -368,7 +369,7 @@ export function readExercisesPreviousContext(
     }
   }
 
-  const allSets = readSetsByLinkIds(db, matchedLinkIds);
+  const allSets = new SetTableGateway(db).findByLinkIds(matchedLinkIds);
   const setsByLink = groupBy(allSets, (set) => set.workout_exercise_id);
 
   return exerciseIds.map((exerciseId) => {
@@ -388,12 +389,13 @@ export function readExercisesPreviousContext(
 }
 
 /** 記録画面の1日分データに加え、前回値コンテキストと種目選択用の最終実施日をまとめて返す。 */
-export function readRecordDay(db: DbExecutor, date: string): RecordDayData {
+export function readRecordDay(db: DbExecutor, date: LocalDate): RecordDayData {
+  const dateValue = date.value;
   const workout =
     db
       .select()
       .from(workoutSessions)
-      .where(eq(workoutSessions.local_date, date))
+      .where(eq(workoutSessions.local_date, dateValue))
       .get() ?? null;
 
   const links = workout
@@ -405,10 +407,9 @@ export function readRecordDay(db: DbExecutor, date: string): RecordDayData {
         .all()
     : [];
 
-  const sets = readSetsByLinkIds(
-    db,
-    links.map(({ id }) => id),
-  ).sort((a, b) => a.set_index - b.set_index);
+  const sets = new SetTableGateway(db)
+    .findByLinkIds(links.map(({ id }) => id))
+    .sort((a, b) => a.set_index - b.set_index);
 
   const distinctExerciseIds = [
     ...new Set(links.map((link) => link.exercise_id)),
@@ -425,7 +426,7 @@ export function readRecordDay(db: DbExecutor, date: string): RecordDayData {
     .where(
       and(
         sql`${linkMetrics.completed_sets} > 0`,
-        lte(linkMetrics.local_date, date),
+        lte(linkMetrics.local_date, dateValue),
       ),
     )
     .groupBy(linkMetrics.exercise_id)
@@ -437,8 +438,8 @@ export function readRecordDay(db: DbExecutor, date: string): RecordDayData {
   }
 
   return {
-    revision: readRevision(db),
-    date,
+    revision: new RevisionLedger(db).read().value,
+    date: dateValue,
     workout,
     workout_exercises: links,
     sets,
@@ -453,10 +454,10 @@ export function readRecordDay(db: DbExecutor, date: string): RecordDayData {
  */
 export function readWorkoutCalendar(
   db: DbExecutor,
-  month: string,
+  month: YearMonth,
 ): WorkoutCalendarData {
-  const monthStart = `${month}-01`;
-  const monthEnd = `${month}-31`;
+  const monthStart = month.startDateValue();
+  const monthEnd = month.endDateValue();
   const allDates = db
     .select({ local_date: workoutSessions.local_date })
     .from(workoutSessions)
@@ -484,7 +485,7 @@ export function readWorkoutCalendar(
     .all();
 
   return {
-    month,
+    month: month.value,
     recordedDates: allDates,
     days,
   };

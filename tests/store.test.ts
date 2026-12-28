@@ -10,6 +10,10 @@ import {
   rebuildLinkMetrics,
 } from '../backend/db/migrations.js';
 import { Store } from '../backend/db/store.js';
+import { ValidatedAppState } from '../backend/domain/collections/ValidatedAppState.js';
+import { LocalDate } from '../backend/domain/values/LocalDate.js';
+import { Revision } from '../backend/domain/values/Revision.js';
+import { YearMonth } from '../backend/domain/values/YearMonth.js';
 import { DomainError } from '../backend/errors.js';
 import { POUNDS_PER_KG } from '../shared/domain.js';
 import type { SetData } from '../shared/schemas.js';
@@ -22,7 +26,13 @@ test('SQLite永続化、整数保存、参照制約、ロールバック', () =>
   let store = new Store(path);
 
   try {
-    assert.equal(store.replaceBackupState(state, 0), 1);
+    assert.equal(
+      store.replaceBackupState(
+        ValidatedAppState.fromRaw(state),
+        Revision.INITIAL,
+      ).value,
+      1,
+    );
     const storedWeight = store.db
       .query<{ weight_g: number }, []>('SELECT weight_g FROM strength_sets')
       .get();
@@ -31,11 +41,18 @@ test('SQLite永続化、整数保存、参照制約、ロールバック', () =>
     store.close();
     store = new Store(path);
     assert.deepEqual(store.readBackupState(), state);
-    assert.throws(() => store.replaceBackupState(state, 0), /別の端末/);
+    assert.throws(
+      () =>
+        store.replaceBackupState(
+          ValidatedAppState.fromRaw(state),
+          Revision.INITIAL,
+        ),
+      /別の端末/,
+    );
     const bad = structuredClone(state);
 
     bad.sets[0].workout_exercise_id = crypto.randomUUID();
-    assert.throws(() => store.replaceBackupState(bad, 1), /参照/);
+    assert.throws(() => ValidatedAppState.fromRaw(bad), /参照/);
     assert.deepEqual(store.readBackupState(), state);
     assert.throws(
       () =>
@@ -57,7 +74,7 @@ test('SQLite永続化、整数保存、参照制約、ロールバック', () =>
           ),
       /FOREIGN KEY/,
     );
-    assert.equal(store.revision(), 1);
+    assert.equal(store.revision().value, 1);
   } finally {
     store.close();
     rmSync(folder, { recursive: true });
@@ -69,7 +86,10 @@ test('全件置換の途中でSQLiteが書き込みを拒否しても、元の�
 
   try {
     const original = fixture();
-    const revision = store.replaceBackupState(original, 0);
+    const revision = store.replaceBackupState(
+      ValidatedAppState.fromRaw(original),
+      Revision.INITIAL,
+    );
     const replacement = fixture();
 
     store.db.run(`
@@ -80,14 +100,22 @@ test('全件置換の途中でSQLiteが書き込みを拒否しても、元の�
     `);
 
     assert.throws(
-      () => store.replaceBackupState(replacement, revision),
+      () =>
+        store.replaceBackupState(
+          ValidatedAppState.fromRaw(replacement),
+          revision,
+        ),
       /test write failure/,
     );
     assert.deepEqual(store.readBackupState(), original);
-    assert.equal(store.revision(), revision);
+    assert.equal(store.revision().value, revision.value);
 
     store.db.run('DROP TRIGGER reject_strength_insert');
-    assert.equal(store.replaceBackupState(replacement, revision), revision + 1);
+    assert.equal(
+      store.replaceBackupState(ValidatedAppState.fromRaw(replacement), revision)
+        .value,
+      revision.value + 1,
+    );
     assert.deepEqual(store.readBackupState(), replacement);
   } finally {
     store.close();
@@ -101,7 +129,10 @@ test('種目の記録方式を変えると既存セットを移し、整数保�
     const original = fixture();
     const id = original.sets[0].id;
 
-    store.replaceBackupState(original, 0);
+    store.replaceBackupState(
+      ValidatedAppState.fromRaw(original),
+      Revision.INITIAL,
+    );
     const cardioExercise = {
       ...original.exercises[0],
       tracking_type: 'cardio' as const,
@@ -167,7 +198,7 @@ test('種目の記録方式を変えると既存セットを移し、整数保�
       42500,
     );
     assert.equal(store.readBackupState().sets[0].id, id);
-    assert.equal(store.revision(), 3);
+    assert.equal(store.revision().value, 3);
   } finally {
     store.close();
   }
@@ -190,7 +221,10 @@ test('セットだけの差分は実施条件と旧値を照合し、同一mutat
   Object.assign(cardio, { tracking_type: 'cardio', equipment: 'cardio' });
   state.exercises.push(cardio);
   state.workout_exercises.push(link);
-  const revision = store.replaceBackupState(state, 0);
+  const revision = store.replaceBackupState(
+    ValidatedAppState.fromRaw(state),
+    Revision.INITIAL,
+  ).value;
   const apply = (
     before: SetData[],
     after: SetData[],
@@ -203,7 +237,7 @@ test('セットだけの差分は実施条件と旧値を照合し、同一mutat
         after: { ...emptyState(), sets: after },
       },
       '保存競合',
-    );
+    ).value;
   const moved = {
     ...initial,
     workout_exercise_id: link.id,
@@ -230,7 +264,7 @@ test('セットだけの差分は実施条件と旧値を照合し、同一mutat
     END;
   `);
   assert.throws(() => apply([initial], [moved]), /test write failure/);
-  assert.equal(store.revision(), revision);
+  assert.equal(store.revision().value, revision);
   assert.deepEqual(store.readBackupState(), state);
 
   store.db.run('DROP TRIGGER reject_cardio_insert');
@@ -257,7 +291,7 @@ test('セットだけの差分は実施条件と旧値を照合し、同一mutat
       error.conflict.current.sets[0]?.id === initial.id,
   );
   assert.deepEqual(store.readBackupState().sets, [moved]);
-  assert.equal(store.revision(), revision + 1);
+  assert.equal(store.revision().value, revision + 1);
   assert.equal(apply([moved], []), revision + 2);
   assert.equal(apply([], [initial]), revision + 3);
   assert.deepEqual(store.readBackupState().sets, [initial]);
@@ -295,7 +329,7 @@ test('lbs換算の端数、複数日の日付入れ替え、同日の同時作�
         after: { ...emptyState(), sets: [editedSet] },
       },
       '保存競合',
-    ),
+    ).value,
     2,
   );
 
@@ -329,7 +363,7 @@ test('lbs換算の端数、複数日の日付入れ替え、同日の同時作�
         },
       },
       '保存競合',
-    ),
+    ).value,
     4,
   );
 
@@ -440,15 +474,21 @@ test('link_metricsが日付移動・種目属性変更・削除・既存DB再構
       sets: [set1, set2, setCardio],
     };
 
-    store.replaceBackupState(initial, 0);
+    store.replaceBackupState(
+      ValidatedAppState.fromRaw(initial),
+      Revision.INITIAL,
+    );
 
-    const home1 = store.homeOverview('2026-11-05', '2026-11');
+    const home1 = store.homeOverview(
+      new LocalDate('2026-11-05'),
+      new YearMonth('2026-11'),
+    );
 
     assert.equal(home1.completedDaysCount, 2);
     assert.equal(home1.volume, 480);
     assert.equal(home1.cardioSeconds, 1200);
 
-    const record2 = store.recordDay('2026-11-05');
+    const record2 = store.recordDay(new LocalDate('2026-11-05'));
 
     assert.equal(record2.lastUsed[strengthEx.id], '2026-11-05');
     assert.equal(record2.lastUsed[cardioEx.id], '2026-11-05');
@@ -484,7 +524,7 @@ test('link_metricsが日付移動・種目属性変更・削除・既存DB再構
       '2026-11-01',
     ]);
     assert.equal(
-      store.recordDay('2026-11-10').lastUsed[cardioEx.id],
+      store.recordDay(new LocalDate('2026-11-10')).lastUsed[cardioEx.id],
       '2026-11-10',
     );
 
@@ -508,13 +548,18 @@ test('link_metricsが日付移動・種目属性変更・削除・既存DB再構
     assert.equal(analyticsAfterTrait[1].reps, 8);
 
     store.deleteResource('sets', setCardio.id);
-    assert.equal(store.homeOverview('2026-11-10', '2026-11').cardioSeconds, 0);
+    assert.equal(
+      store.homeOverview(new LocalDate('2026-11-10'), new YearMonth('2026-11'))
+        .cardioSeconds,
+      0,
+    );
 
     store.db.run('DELETE FROM link_metrics');
     store.close();
     store = new Store(path);
     assert.equal(
-      store.homeOverview('2026-11-10', '2026-11').completedDaysCount,
+      store.homeOverview(new LocalDate('2026-11-10'), new YearMonth('2026-11'))
+        .completedDaysCount,
       2,
     );
     assert.equal(
@@ -604,14 +649,14 @@ test('セット追加・更新・移動・削除・日付移動・種目属性�
   };
 
   store.replaceBackupState(
-    {
+    ValidatedAppState.fromRaw({
       ...emptyState(),
       exercises: [strengthEx, cardioEx],
       workouts: [workout1, workout2],
       workout_exercises: [link1, link2],
       sets: [set1],
-    },
-    0,
+    }),
+    Revision.INITIAL,
   );
   assertLinkMetricsMatchesRebuild(store);
 
@@ -736,9 +781,12 @@ test('readRecordDayのlastUsedは未使用種目混在時も部分カバリン�
     };
 
     state.exercises.push(unusedExercise);
-    store.replaceBackupState(state, 0);
+    store.replaceBackupState(
+      ValidatedAppState.fromRaw(state),
+      Revision.INITIAL,
+    );
 
-    const day = store.recordDay('2026-11-10');
+    const day = store.recordDay(new LocalDate('2026-11-10'));
 
     assert.equal(day.lastUsed[state.exercises[0].id], '2026-11-01');
     assert.equal(day.lastUsed[unusedExercise.id], undefined);

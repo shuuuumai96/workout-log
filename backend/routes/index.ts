@@ -14,8 +14,8 @@ export function registerRoutes(
   app: FastifyInstance,
   services: BackendServices,
 ) {
-  const sendCachedView = createRevisionViewCache(() =>
-    services.journal.revision(),
+  const sendCachedView = createRevisionViewCache(
+    () => services.journal.revision().value,
   );
 
   registerViewRoutes(app, services.journal, sendCachedView);

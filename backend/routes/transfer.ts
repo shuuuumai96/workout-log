@@ -13,7 +13,7 @@ import {
   BackupImportResponse,
   ExportPeriod,
 } from '../../shared/schemas.js';
-import type { TransferService } from '../services/index.js';
+import { DateRange, type TransferService } from '../services/index.js';
 import { sendMaybeCompressed } from './httpCache.js';
 import { ApiErrorResponse, errorResponses } from './responses.js';
 
@@ -48,7 +48,7 @@ export function registerTransferRoutes(
         `attachment; filename="${EXPORT_FILES.analysis.filename}"`,
       );
       const body = Buffer.from(
-        JSON.stringify(transfer.exportAnalysis(req.query)),
+        JSON.stringify(transfer.exportAnalysis(DateRange.fromRaw(req.query))),
         'utf8',
       );
 

@@ -1,16 +1,10 @@
-import {
-  AnalysisExportPeriodError,
-  createAnalysisExport,
-} from '../../shared/analysisExport.js';
+import { createAnalysisExport } from '../../shared/analysisExport.js';
 import { createBackup } from '../../shared/exportFiles.js';
-import type {
-  Backup,
-  BackupImport,
-  ExportPeriod,
-} from '../../shared/schemas.js';
+import type { Backup, BackupImport } from '../../shared/schemas.js';
+import { ValidatedAppState } from '../domain/collections/ValidatedAppState.js';
 import type { TransferRepository } from '../domain/repositories.js';
-import { validateState } from '../domain/validateState.js';
-import { conflictError, validationError } from '../errors.js';
+import type { DateRange } from '../domain/values/DateRange.js';
+import { Revision } from '../domain/values/Revision.js';
 import { APPLICATION_VERSION } from '../version.js';
 
 export const IMPORT_REVISION_CONFLICT =
@@ -24,51 +18,36 @@ export class TransferService {
     return createBackup(this.repository.readBackupState(), APPLICATION_VERSION);
   }
 
-  exportAnalysis(
-    period: typeof ExportPeriod.static,
-  ): ReturnType<typeof createAnalysisExport> {
-    try {
-      return createAnalysisExport(
-        this.repository.periodSlice(period.start, period.end),
-        period,
-      );
-    } catch (error) {
-      if (error instanceof AnalysisExportPeriodError) {
-        throw validationError(error.message);
-      }
-
-      throw error;
-    }
+  exportAnalysis(range: DateRange): ReturnType<typeof createAnalysisExport> {
+    return createAnalysisExport(
+      this.repository.periodSlice(range),
+      range.toPlain(),
+    );
   }
 
   restoreBackup(input: typeof BackupImport.static): {
     counts: Record<string, number>;
     revision: number;
   } {
-    const { data } = input.backup;
+    const validated = ValidatedAppState.fromRaw(input.backup.data);
+    const expectedRevision = new Revision(input.revision);
     const revision = input.confirm
       ? this.repository.replaceBackupState(
-          data,
-          input.revision,
+          validated,
+          expectedRevision,
           IMPORT_REVISION_CONFLICT,
         )
       : (() => {
-          validateState(data);
-          if (this.repository.revision() !== input.revision) {
-            throw conflictError(IMPORT_REVISION_CONFLICT);
-          }
+          this.repository
+            .revision()
+            .assertMatches(expectedRevision, IMPORT_REVISION_CONFLICT);
 
-          return input.revision;
+          return expectedRevision;
         })();
 
     return {
-      counts: Object.fromEntries(
-        Object.entries(data).map(([key, value]) => [
-          key,
-          Array.isArray(value) ? value.length : Object.keys(value).length,
-        ]),
-      ),
-      revision,
+      counts: validated.counts(),
+      revision: revision.value,
     };
   }
 }

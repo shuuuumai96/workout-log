@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { Store } from '../backend/db/store.js';
+import { ValidatedAppState } from '../backend/domain/collections/ValidatedAppState.js';
+import { Revision } from '../backend/domain/values/Revision.js';
 import { AnalyticsService } from '../backend/services/analytics.js';
 import {
   buildAnalyticsOverview,
@@ -225,8 +227,11 @@ test('SQLiteと共有集計ロジックで全体概況・部位バランス・�
     const { state, bench, pullup, assistedDip, run } =
       createMixedTrainingState();
 
-    store.replaceBackupState(state, store.revision());
-    const revision = store.revision();
+    store.replaceBackupState(
+      ValidatedAppState.fromRaw(state),
+      store.revision(),
+    );
+    const revision = store.revision().value;
 
     const storeOverview = store.analyticsOverview({});
     const pureOverview = buildAnalyticsOverview(state, revision, {});
@@ -432,7 +437,10 @@ test('器具と記録方式が食い違う編集済み種目でも SQLite 集計
   const analytics = new AnalyticsService(store);
 
   try {
-    const revision = store.replaceBackupState(state, 0);
+    const revision = store.replaceBackupState(
+      ValidatedAppState.fromRaw(state),
+      Revision.INITIAL,
+    ).value;
 
     assert.deepEqual(
       analytics.overview({}),

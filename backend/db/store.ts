@@ -8,12 +8,17 @@ import type {
   MutationPayload,
   RecordCollection,
 } from '../../shared/schemas.js';
+import type { ValidatedAppState } from '../domain/collections/ValidatedAppState.js';
 import type {
   AnalyticsOverviewQueryOptions,
   AnalyticsQueryOptions,
   BackendStore,
   HistoryQueryOptions,
 } from '../domain/repositories.js';
+import type { DateRange } from '../domain/values/DateRange.js';
+import type { LocalDate } from '../domain/values/LocalDate.js';
+import type { Revision } from '../domain/values/Revision.js';
+import type { YearMonth } from '../domain/values/YearMonth.js';
 import {
   readAnalyticsOverview,
   readAnalyticsSummary,
@@ -42,8 +47,10 @@ import {
   readResourceCollection,
   updateResourceRow,
 } from './resourceStore.js';
+import { RevisionLedger } from './RevisionLedger.js';
 import * as schema from './schema.js';
-import { readRevision, readSetsByLinkIds, type OrmDatabase } from './shared.js';
+import { SetTableGateway } from './SetTableGateway.js';
+import type { OrmDatabase } from './sqliteBatches.js';
 import {
   readBootstrap,
   readExercisesPreviousContext,
@@ -80,28 +87,28 @@ export class Store implements BackendStore {
   }
 
   revision() {
-    return readRevision(this.orm);
+    return new RevisionLedger(this.orm).read();
   }
 
   bootstrap() {
     return readBootstrap(this.orm);
   }
 
-  homeOverview(today: string, month: string) {
+  homeOverview(today: LocalDate, month: YearMonth) {
     return readHomeOverview(this.orm, today, month);
   }
 
-  recordDay(date: string) {
+  recordDay(date: LocalDate) {
     return readRecordDay(this.orm, date);
   }
 
-  exerciseContext(date: string, exerciseId: string) {
+  exerciseContext(date: LocalDate, exerciseId: string) {
     return (
       readExercisesPreviousContext(this.orm, date, [exerciseId])[0] ?? null
     );
   }
 
-  workoutCalendar(month: string) {
+  workoutCalendar(month: YearMonth) {
     return readWorkoutCalendar(this.orm, month);
   }
 
@@ -121,8 +128,8 @@ export class Store implements BackendStore {
     return readExerciseAnalyticsSource(this.orm, exerciseId);
   }
 
-  periodSlice(start?: string, end?: string) {
-    return readPeriodSlice(this.orm, start, end);
+  periodSlice(range: DateRange) {
+    return readPeriodSlice(this.orm, range);
   }
 
   inspectScope(scope: MutationInspectPayload) {
@@ -142,7 +149,7 @@ export class Store implements BackendStore {
   }
 
   readSetsByLink(workoutExerciseId: string) {
-    return readSetsByLinkIds(this.orm, [workoutExerciseId]);
+    return new SetTableGateway(this.orm).findByLinkIds([workoutExerciseId]);
   }
 
   createResource<K extends RecordCollection>(
@@ -171,8 +178,8 @@ export class Store implements BackendStore {
   }
 
   replaceBackupState(
-    state: AppState,
-    expectedRevision: number,
+    state: ValidatedAppState,
+    expectedRevision: Revision,
     conflictMessage?: string,
   ) {
     return replaceFullBackupState(

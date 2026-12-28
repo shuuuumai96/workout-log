@@ -1,9 +1,5 @@
 import { and, asc, eq, gt, gte, inArray, lte, ne, sql } from 'drizzle-orm';
-import {
-  GRAMS_PER_KG,
-  METERS_PER_KM,
-  OPEN_DATE_END,
-} from '../../shared/domain.js';
+import { GRAMS_PER_KG, METERS_PER_KM } from '../../shared/domain.js';
 import { groupBy } from '../../shared/recordIndex.js';
 import type { AnalyticsOverviewData } from '../../shared/schemas.js';
 import { SET_TYPES } from '../../shared/setFields.js';
@@ -12,6 +8,7 @@ import type {
   AnalyticsQueryOptions,
   ExerciseAnalyticsSource,
 } from '../domain/repositories.js';
+import { DateRange } from '../domain/values/DateRange.js';
 import {
   cardioSets,
   exercises,
@@ -20,7 +17,9 @@ import {
   workoutExercises,
   workoutSessions,
 } from './schema.js';
-import { readRevision, readSetsByLinkIds, type DbExecutor } from './shared.js';
+import { RevisionLedger } from './RevisionLedger.js';
+import { SetTableGateway } from './SetTableGateway.js';
+import type { DbExecutor } from './sqliteBatches.js';
 import {
   EXERCISE_IS_CARDIO_SQL,
   EXERCISE_IS_STRENGTH_SQL,
@@ -63,8 +62,9 @@ export function readAnalyticsSummary(
   db: DbExecutor,
   options: AnalyticsQueryOptions = {},
 ) {
-  const start = options.start || '';
-  const end = options.end || OPEN_DATE_END;
+  const range = options.range ?? new DateRange();
+  const start = range.sqlStart();
+  const end = range.sqlEnd();
   const exerciseId = options.exercise_id || '';
   const muscle = options.muscle || '';
   const completionMode = options.completion || 'completed';
@@ -303,10 +303,11 @@ export function readAnalyticsOverview(
   db: DbExecutor,
   options: AnalyticsOverviewQueryOptions = {},
 ): AnalyticsOverviewData {
-  const start = options.start || '';
-  const end = options.end || OPEN_DATE_END;
+  const range = options.range ?? new DateRange();
+  const start = range.sqlStart();
+  const end = range.sqlEnd();
   const muscle = options.muscle || '';
-  const revision = readRevision(db);
+  const revision = new RevisionLedger(db).read().value;
 
   const activeRows = db
     .select({
@@ -457,7 +458,7 @@ export function readExerciseAnalyticsSource(
   db: DbExecutor,
   exerciseId: string,
 ): ExerciseAnalyticsSource {
-  const revision = readRevision(db);
+  const revision = new RevisionLedger(db).read().value;
   const exercise =
     db.select().from(exercises).where(eq(exercises.id, exerciseId)).get() ??
     null;
@@ -484,8 +485,7 @@ export function readExerciseAnalyticsSource(
     return { revision, exercise, links: [] };
   }
 
-  const sets = readSetsByLinkIds(
-    db,
+  const sets = new SetTableGateway(db).findByLinkIds(
     linkRows.map((row) => row.id),
   );
   const setsByLink = groupBy(sets, (set) => set.workout_exercise_id);

@@ -2,7 +2,11 @@ import { Type as T } from '@sinclair/typebox';
 import type { FastifyInstance } from 'fastify';
 import { API_PATHS, apiPath } from '../../shared/apiPaths.js';
 import { HTTP_STATUS } from '../../shared/httpStatus.js';
-import type { PushTimerService } from '../services/index.js';
+import {
+  PushEndpoint,
+  ScheduledFireTime,
+  type PushTimerService,
+} from '../services/index.js';
 import { errorResponses } from './responses.js';
 
 const SchedulePushTimerBody = T.Object(
@@ -48,7 +52,10 @@ export function registerPushRoutes(
       },
     },
     async (req) => {
-      pushTimers.schedule(req.body.endpoint, req.body.fireAtMs);
+      pushTimers.schedule(
+        new PushEndpoint(req.body.endpoint),
+        ScheduledFireTime.forSchedule(req.body.fireAtMs),
+      );
 
       return { scheduled: true };
     },
@@ -66,7 +73,7 @@ export function registerPushRoutes(
       },
     },
     async (req) => {
-      pushTimers.cancel(req.body.endpoint);
+      pushTimers.cancel(new PushEndpoint(req.body.endpoint));
 
       return { scheduled: false };
     },

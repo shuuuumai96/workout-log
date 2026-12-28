@@ -14,7 +14,12 @@ import {
   ScopedSnapshotResponse,
   WorkoutCalendarResponse,
 } from '../../shared/schemas.js';
-import type { JournalService } from '../services/index.js';
+import {
+  DateRange,
+  LocalDate,
+  YearMonth,
+  type JournalService,
+} from '../services/index.js';
 import type { SendCachedView } from './httpCache.js';
 import { conflictErrorResponses, errorResponses } from './responses.js';
 
@@ -95,7 +100,7 @@ export function registerViewRoutes(
         req,
         reply,
         () => journal.homeOverview(today, month),
-        { today, month },
+        { today: today.value, month: month.value },
       );
     },
   );
@@ -113,7 +118,9 @@ export function registerViewRoutes(
       },
     },
     (req, reply) =>
-      sendCachedView(req, reply, () => journal.recordDay(req.query.date)),
+      sendCachedView(req, reply, () =>
+        journal.recordDay(new LocalDate(req.query.date)),
+      ),
   );
 
   app.get<{ Querystring: typeof ExerciseContextQuery.static }>(
@@ -130,7 +137,10 @@ export function registerViewRoutes(
     },
     (req, reply) =>
       sendCachedView(req, reply, () =>
-        journal.exerciseContext(req.query.date, req.query.exercise_id),
+        journal.exerciseContext(
+          new LocalDate(req.query.date),
+          req.query.exercise_id,
+        ),
       ),
   );
 
@@ -148,7 +158,7 @@ export function registerViewRoutes(
     },
     (req, reply) =>
       sendCachedView(req, reply, () =>
-        journal.workoutCalendar(req.query.month),
+        journal.workoutCalendar(new YearMonth(req.query.month)),
       ),
   );
 
@@ -169,7 +179,12 @@ export function registerViewRoutes(
 
       return sendCachedView(req, reply, () =>
         journal.historyPage({
-          ...q,
+          range: DateRange.fromRaw({ start: q.start, end: q.end }),
+          exercise_id: q.exercise_id,
+          muscle: q.muscle,
+          completion: q.completion,
+          cursor: q.cursor ? new LocalDate(q.cursor) : undefined,
+          until_date: q.until_date ? new LocalDate(q.until_date) : undefined,
           limit: q.limit ? Number(q.limit) : undefined,
         }),
       );

@@ -14,17 +14,21 @@ import type {
   SetData,
   WorkoutCalendarData,
 } from '../../shared/schemas.js';
+import type { ValidatedAppState } from './collections/ValidatedAppState.js';
+import type { DateRange } from './values/DateRange.js';
+import type { LocalDate } from './values/LocalDate.js';
+import type { Revision } from './values/Revision.js';
+import type { YearMonth } from './values/YearMonth.js';
 
 export type ResourceKey = RecordCollection;
 
 export interface HistoryQueryOptions {
-  start?: string;
-  end?: string;
+  range?: DateRange;
   exercise_id?: string;
   muscle?: string;
   completion?: string;
-  cursor?: string;
-  until_date?: string;
+  cursor?: LocalDate;
+  until_date?: LocalDate;
   limit?: number;
 }
 
@@ -35,15 +39,13 @@ export interface MutationInspectResult {
 
 export interface AnalyticsQueryOptions {
   exercise_id?: string;
-  start?: string;
-  end?: string;
+  range?: DateRange;
   muscle?: string;
   completion?: string;
 }
 
 export interface AnalyticsOverviewQueryOptions {
-  start?: string;
-  end?: string;
+  range?: DateRange;
   muscle?: string;
 }
 
@@ -67,17 +69,17 @@ export interface PushTimerRecord {
 /** 画面向けビュー取得と差分保存を担うリポジトリ契約。 */
 export interface JournalRepository {
   readonly schemaVersion: number;
-  revision(): number;
+  revision(): Revision;
   bootstrap(): BootstrapData;
-  homeOverview(today: string, month: string): HomeOverviewData;
-  recordDay(date: string): RecordDayData;
+  homeOverview(today: LocalDate, month: YearMonth): HomeOverviewData;
+  recordDay(date: LocalDate): RecordDayData;
   exerciseContext(
-    date: string,
+    date: LocalDate,
     exerciseId: string,
   ): ExercisePreviousData | null;
-  workoutCalendar(month: string): WorkoutCalendarData;
+  workoutCalendar(month: YearMonth): WorkoutCalendarData;
   historyPage(options: HistoryQueryOptions): HistoryPageData;
-  applyMutations(batch: MutationPayload, conflictMessage: string): number;
+  applyMutations(batch: MutationPayload, conflictMessage: string): Revision;
   inspectScope(scope: MutationInspectPayload): MutationInspectResult;
 }
 
@@ -114,14 +116,14 @@ export interface ResourceRepository {
 
 /** バックアップと期間エクスポートのためのリポジトリ契約。 */
 export interface TransferRepository {
-  revision(): number;
+  revision(): Revision;
   readBackupState(): AppState;
-  periodSlice(start?: string, end?: string): AppState;
+  periodSlice(range: DateRange): AppState;
   replaceBackupState(
-    state: AppState,
-    expectedRevision: number,
+    state: ValidatedAppState,
+    expectedRevision: Revision,
     conflictMessage?: string,
-  ): number;
+  ): Revision;
 }
 
 /** Web Push 鍵と予約タイマーの永続化リポジトリ契約。 */

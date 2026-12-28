@@ -1,25 +1,21 @@
+import { PushSchedulePolicy } from '../domain/policies/PushSchedulePolicy.js';
 import type { PushTimerRepository } from '../domain/repositories.js';
-import { validationError } from '../errors.js';
+import { PushEndpoint } from '../domain/values/PushEndpoint.js';
+import { ScheduledFireTime } from '../domain/values/ScheduledFireTime.js';
 import {
   PushDeliveryError,
   buildSafeErrorLogMeta,
   buildVapidAuthorization,
   generateVapidKeyPair,
   keysFromJwk,
-  safeEndpointOrigin,
-  validatePushEndpoint,
   type VapidKeys,
 } from './pushProtocol.js';
 
-export { PushDeliveryError, buildVapidAuthorization, validatePushEndpoint };
+export { PushDeliveryError, buildVapidAuthorization };
 
 const VAPID_META_KEY = 'vapid_jwk';
 const PUSH_TTL_SECONDS = '120';
 const PUSH_URGENCY = 'high';
-const MAX_ACTIVE_TIMERS = 32;
-const PAST_GRACE_MS = 5_000;
-const STALE_STARTUP_GRACE_MS = 60_000;
-const MAX_FUTURE_MS = 24 * 3600 * 1000 + 60_000;
 const PUSH_FETCH_TIMEOUT_MS = 10_000;
 
 export type PushDispatcher = (
@@ -83,6 +79,7 @@ export class PushTimerService {
     private readonly repository: PushTimerRepository,
     private readonly dispatch: PushDispatcher = defaultDispatcher,
     private readonly logger: PushTimerLogger = defaultLogger,
+    private readonly policy: PushSchedulePolicy = PushSchedulePolicy.DEFAULT,
   ) {
     this.keys = loadOrCreateVapidKeys(repository, logger);
     this.restorePendingTimers();
@@ -92,28 +89,16 @@ export class PushTimerService {
     return this.keys.publicKey;
   }
 
-  schedule(endpoint: string, fireAtMs: number): void {
-    validatePushEndpoint(endpoint);
-    const now = Date.now();
-
-    if (
-      !Number.isInteger(fireAtMs) ||
-      fireAtMs < now - PAST_GRACE_MS ||
-      fireAtMs > now + MAX_FUTURE_MS
-    ) {
-      throw validationError('通知予定時刻が範囲外です');
-    }
-
-    this.clearHandle(endpoint);
-    this.repository.upsertPushTimer(endpoint, fireAtMs);
+  schedule(endpoint: PushEndpoint, fireTime: ScheduledFireTime): void {
+    this.clearHandle(endpoint.value);
+    this.repository.upsertPushTimer(endpoint.value, fireTime.valueMs);
     this.pruneExcessTimers();
-    this.armTimer(endpoint, fireAtMs);
+    this.armTimer(endpoint, fireTime);
   }
 
-  cancel(endpoint: string): void {
-    validatePushEndpoint(endpoint);
-    this.clearHandle(endpoint);
-    this.repository.deletePushTimer(endpoint);
+  cancel(endpoint: PushEndpoint): void {
+    this.clearHandle(endpoint.value);
+    this.repository.deletePushTimer(endpoint.value);
   }
 
   close(): void {
@@ -124,24 +109,24 @@ export class PushTimerService {
     this.timers.clear();
   }
 
-  private clearHandle(endpoint: string) {
-    const existing = this.timers.get(endpoint);
+  private clearHandle(endpointValue: string) {
+    const existing = this.timers.get(endpointValue);
 
     if (existing !== undefined) {
       clearTimeout(existing);
-      this.timers.delete(endpoint);
+      this.timers.delete(endpointValue);
     }
   }
 
   private pruneExcessTimers() {
     const rows = this.repository.listPushTimers();
-    const overflow = rows.length - MAX_ACTIVE_TIMERS;
+    const targets = this.policy.overflowEndpoints(
+      rows.map((row) => row.endpoint),
+    );
 
-    if (overflow <= 0) {
+    if (targets.length === 0) {
       return;
     }
-
-    const targets = rows.slice(0, overflow).map((row) => row.endpoint);
 
     for (const endpoint of targets) {
       this.clearHandle(endpoint);
@@ -155,50 +140,51 @@ export class PushTimerService {
     const rows = this.repository.listPushTimers();
 
     for (const row of rows) {
-      const { endpoint, fire_at_ms: fireAtMs } = row;
+      const fireTime = ScheduledFireTime.restorePending(
+        row.fire_at_ms,
+        now,
+        this.policy,
+      );
 
-      if (
-        !Number.isFinite(fireAtMs) ||
-        fireAtMs < now - STALE_STARTUP_GRACE_MS
-      ) {
-        this.repository.deletePushTimer(endpoint);
+      if (!fireTime) {
+        this.repository.deletePushTimer(row.endpoint);
         continue;
       }
 
       try {
-        validatePushEndpoint(endpoint);
-        this.armTimer(endpoint, fireAtMs);
+        const endpoint = new PushEndpoint(row.endpoint, this.policy);
+
+        this.armTimer(endpoint, fireTime);
       } catch (err) {
         this.logger.warn(
           {
-            endpointOrigin: safeEndpointOrigin(endpoint),
+            endpointOrigin: PushEndpoint.safeOriginOf(row.endpoint),
             ...buildSafeErrorLogMeta(err),
           },
           '不正なPushタイマー予約を削除しました',
         );
-        this.repository.deletePushTimer(endpoint);
+        this.repository.deletePushTimer(row.endpoint);
       }
     }
   }
 
-  private armTimer(endpoint: string, fireAtMs: number) {
-    const delay = Math.max(0, fireAtMs - Date.now());
+  private armTimer(endpoint: PushEndpoint, fireTime: ScheduledFireTime) {
+    const delay = fireTime.delayMsFrom();
     const handle = setTimeout(() => {
-      this.timers.delete(endpoint);
-      this.repository.deletePushTimer(endpoint);
+      this.timers.delete(endpoint.value);
+      this.repository.deletePushTimer(endpoint.value);
       void this.sendPush(endpoint);
     }, delay);
 
     handle.unref?.();
-    this.timers.set(endpoint, handle);
+    this.timers.set(endpoint.value, handle);
   }
 
-  private async sendPush(endpoint: string) {
+  private async sendPush(endpoint: PushEndpoint) {
     try {
-      const { origin } = validatePushEndpoint(endpoint);
-      const authorization = buildVapidAuthorization(origin, this.keys);
+      const authorization = buildVapidAuthorization(endpoint.origin, this.keys);
 
-      await this.dispatch(endpoint, {
+      await this.dispatch(endpoint.value, {
         Authorization: authorization,
         TTL: PUSH_TTL_SECONDS,
         Urgency: PUSH_URGENCY,
@@ -206,7 +192,7 @@ export class PushTimerService {
     } catch (err) {
       this.logger.warn(
         {
-          endpointOrigin: safeEndpointOrigin(endpoint),
+          endpointOrigin: endpoint.origin,
           ...buildSafeErrorLogMeta(err, { includeStackFrames: true }),
         },
         '休憩タイマーのWeb Push送信に失敗しました',

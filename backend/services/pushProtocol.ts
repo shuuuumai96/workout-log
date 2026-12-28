@@ -4,21 +4,10 @@ import {
   sign,
   type KeyObject,
 } from 'node:crypto';
-import { validationError } from '../errors.js';
 
 const DEFAULT_VAPID_SUBJECT = 'mailto:noreply@example.com';
 const VAPID_EXPIRATION_SECONDS = 12 * 3600;
-const MAX_ENDPOINT_LENGTH = 2048;
 const UNCOMPRESSED_POINT_PREFIX = 0x04;
-const ALLOWED_PUSH_EXACT_HOSTS = new Set([
-  'fcm.googleapis.com',
-  'android.googleapis.com',
-]);
-const ALLOWED_PUSH_HOST_SUFFIXES = [
-  '.push.apple.com',
-  '.push.services.mozilla.com',
-  '.notify.windows.com',
-];
 
 export type VapidKeys = {
   publicKey: string;
@@ -30,40 +19,6 @@ export class PushDeliveryError extends Error {
     super(`Push delivery failed with status ${status}`);
     this.name = 'PushDeliveryError';
   }
-}
-
-function isAllowedPushHost(hostname: string) {
-  const lower = hostname.toLowerCase();
-
-  return (
-    ALLOWED_PUSH_EXACT_HOSTS.has(lower) ||
-    ALLOWED_PUSH_HOST_SUFFIXES.some(
-      (suffix) => lower === suffix.slice(1) || lower.endsWith(suffix),
-    )
-  );
-}
-
-/** SSRFを防ぐため、標準ブラウザのHTTPS Web Push配信先のみ許可する。 */
-export function validatePushEndpoint(endpoint: string) {
-  if (!endpoint || endpoint.length > MAX_ENDPOINT_LENGTH) {
-    throw validationError('通知の送信先URLが無効です');
-  }
-
-  const parsed = URL.parse(endpoint);
-
-  if (
-    !parsed ||
-    parsed.protocol !== 'https:' ||
-    parsed.port !== '' ||
-    parsed.username !== '' ||
-    parsed.password !== '' ||
-    parsed.pathname.length <= 1 ||
-    !isAllowedPushHost(parsed.hostname)
-  ) {
-    throw validationError('通知の送信先URLが許可されていません');
-  }
-
-  return parsed;
 }
 
 function encodeJsonBase64Url(value: Record<string, unknown>) {
@@ -116,10 +71,6 @@ export function buildVapidAuthorization(
   }).toString('base64url');
 
   return `vapid t=${signingInput}.${signature}, k=${keys.publicKey}`;
-}
-
-export function safeEndpointOrigin(endpoint: string): string {
-  return URL.canParse(endpoint) ? new URL(endpoint).origin : 'invalid-url';
 }
 
 function readErrorCode(value: unknown): string | number | undefined {

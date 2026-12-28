@@ -32,8 +32,8 @@ flowchart TB
     Sec["requestSecurity.ts\nHost / Origin / CSP / Cache-Control"]
     Routes["routes/ (index.ts 経由で公開)\nviews / resources / analytics / transfer / push\n(共通: responses / httpCache)"]
     Services["services/ (index.ts 経由で公開)\njournal / analytics / resources / transfer / pushTimer / pushProtocol"]
-    DB["db/\nstore / schema / migrations / sqlRules / viewQueries / historyQueries / analyticsQueries / patchMutation / backupStore / resourceStore / shared / linkMetrics / pushTimers / codecs"]
-    BackendDomain["domain/\nvalidateState / repositories"]
+    DB["db/\nstore / schema / migrations / sqlRules / RevisionLedger / SetTableGateway / sqliteBatches / viewQueries / historyQueries / analyticsQueries / patchMutation / backupStore / resourceStore / linkMetrics / pushTimers / codecs"]
+    BackendDomain["domain/\nrepositories / values/* / collections/* / policies/*"]
     CLI["backup.ts\nSQLite Online Backup CLI"]
   end
 

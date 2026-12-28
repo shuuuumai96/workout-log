@@ -1,4 +1,3 @@
-import { localDate } from '../../shared/domain.js';
 import type {
   BootstrapData,
   ExercisePreviousData,
@@ -14,6 +13,9 @@ import type {
   JournalRepository,
   MutationInspectResult,
 } from '../domain/repositories.js';
+import { LocalDate } from '../domain/values/LocalDate.js';
+import type { Revision } from '../domain/values/Revision.js';
+import { YearMonth } from '../domain/values/YearMonth.js';
 
 const MUTATION_CONFLICT_MESSAGE =
   '編集中の記録が別の端末で更新されています。下書きを保存して内容を確認してください。';
@@ -29,7 +31,7 @@ export class JournalService {
     };
   }
 
-  revision(): number {
+  revision(): Revision {
     return this.repository.revision();
   }
 
@@ -40,24 +42,24 @@ export class JournalService {
   resolveHomeRange(
     today?: string,
     month?: string,
-  ): { today: string; month: string } {
-    const resolvedToday = today || localDate();
+  ): { today: LocalDate; month: YearMonth } {
+    const resolvedToday = LocalDate.fromOptional(today);
 
     return {
       today: resolvedToday,
-      month: month || resolvedToday.slice(0, 7),
+      month: month ? new YearMonth(month) : resolvedToday.toYearMonth(),
     };
   }
 
-  homeOverview(today: string, month: string): HomeOverviewData {
+  homeOverview(today: LocalDate, month: YearMonth): HomeOverviewData {
     return this.repository.homeOverview(today, month);
   }
 
-  recordDay(date: string): RecordDayData {
+  recordDay(date: LocalDate): RecordDayData {
     return this.repository.recordDay(date);
   }
 
-  exerciseContext(date: string, exerciseId: string): ExercisePreviousData {
+  exerciseContext(date: LocalDate, exerciseId: string): ExercisePreviousData {
     return (
       this.repository.exerciseContext(date, exerciseId) ?? {
         exercise_id: exerciseId,
@@ -69,7 +71,7 @@ export class JournalService {
     );
   }
 
-  workoutCalendar(month: string): WorkoutCalendarData {
+  workoutCalendar(month: YearMonth): WorkoutCalendarData {
     return this.repository.workoutCalendar(month);
   }
 
@@ -79,10 +81,8 @@ export class JournalService {
 
   applyMutations(batch: MutationPayload): { revision: number } {
     return {
-      revision: this.repository.applyMutations(
-        batch,
-        MUTATION_CONFLICT_MESSAGE,
-      ),
+      revision: this.repository.applyMutations(batch, MUTATION_CONFLICT_MESSAGE)
+        .value,
     };
   }
 

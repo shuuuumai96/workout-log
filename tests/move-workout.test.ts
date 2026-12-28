@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fixture } from './helpers/fixture';
 import { moveWorkout } from '../frontend/src/features/record/moveWorkout';
-import { validateState } from '../backend/domain/validateState';
+import { ValidatedAppState } from '../backend/domain/collections/ValidatedAppState';
 import { TEXT_MAX_LENGTH } from '../shared/schemas';
 import { reconcileReapply } from '../shared/workoutMerge';
 
@@ -20,7 +20,7 @@ test('日付だけの移動はID・セット値・メモを保持し、不正な
   assert.equal(data.workouts[0].id, original.workouts[0].id);
   assert.deepEqual(data.sets, original.sets);
   assert.equal(data.workouts[0].notes, original.workouts[0].notes);
-  validateState(data);
+  ValidatedAppState.fromRaw(data);
 });
 
 test('移動先の同種目へセットを追記し、両方のメモとセットIDを保持する', () => {
@@ -60,7 +60,7 @@ test('移動先の同種目へセットを追記し、両方のメモとセッ�
   assert.equal(data.sets[1].weight_kg, 50);
   assert.match(target.notes, /移動先メモ\n\n記録/);
   assert.match(link.notes, /移動先種目メモ\n\n移動元種目メモ/);
-  validateState(data);
+  ValidatedAppState.fromRaw(data);
 });
 
 test('統合後のメモが上限を超える場合は状態を変更せずに拒否する', () => {
@@ -113,7 +113,7 @@ test('再適用時の整合処理で削除された親を復元し、同日の�
   assert.equal(proposed.workouts.length, 1);
   assert.equal(proposed.workout_exercises.length, 1);
   assert.equal(proposed.sets.length, 2);
-  validateState(proposed);
+  ValidatedAppState.fromRaw(proposed);
 });
 
 test('移動元に同日複数ブロックの種目があっても、移動先に無い種目は別ブロックのまま保持する', () => {
@@ -186,5 +186,5 @@ test('移動元に同日複数ブロックの種目があっても、移動先�
     data.sets.find((row) => row.id === secondSet.id)?.workout_exercise_id,
     secondBlock.id,
   );
-  validateState(data);
+  ValidatedAppState.fromRaw(data);
 });

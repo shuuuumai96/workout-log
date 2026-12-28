@@ -18,12 +18,12 @@ import {
   workoutSessions,
   workoutTemplates,
 } from './schema.js';
+import { RevisionLedger } from './RevisionLedger.js';
 import {
-  bumpRevision,
-  chunked,
+  queryInSqliteChunks,
   type DbExecutor,
   type OrmDatabase,
-} from './shared.js';
+} from './sqliteBatches.js';
 
 function singletonState<K extends RecordCollection>(
   key: K,
@@ -198,7 +198,7 @@ export function deleteResourceById(
           .all();
         const linkIds = links.map((row) => row.id);
 
-        chunked(linkIds, (ids) => {
+        queryInSqliteChunks(linkIds, (ids) => {
           tx.delete(strengthSets)
             .where(inArray(strengthSets.workout_exercise_id, ids))
             .run();
@@ -237,7 +237,7 @@ export function deleteResourceById(
         ]);
       }
 
-      bumpRevision(tx);
+      new RevisionLedger(tx).advance();
 
       return { ok: true };
     },

@@ -13,6 +13,12 @@ import type {
   ResourceRepository,
   TransferRepository,
 } from '../domain/repositories.js';
+import { DateRange } from '../domain/values/DateRange.js';
+import { LocalDate } from '../domain/values/LocalDate.js';
+import { PushEndpoint } from '../domain/values/PushEndpoint.js';
+import { Revision } from '../domain/values/Revision.js';
+import { ScheduledFireTime } from '../domain/values/ScheduledFireTime.js';
+import { YearMonth } from '../domain/values/YearMonth.js';
 import { AnalyticsService } from './analytics.js';
 import { JournalService } from './journal.js';
 import {
@@ -22,6 +28,15 @@ import {
 } from './pushTimer.js';
 import { ResourceService } from './resources.js';
 import { TransferService } from './transfer.js';
+
+export {
+  DateRange,
+  LocalDate,
+  PushEndpoint,
+  Revision,
+  ScheduledFireTime,
+  YearMonth,
+};
 
 export type {
   AnalyticsOverviewQueryOptions,

@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { createApp } from '../backend/app.js';
 import { Store } from '../backend/db/store.js';
+import { PushEndpoint } from '../backend/domain/values/PushEndpoint.js';
+import { ScheduledFireTime } from '../backend/domain/values/ScheduledFireTime.js';
 import {
   PushDeliveryError,
   PushTimerService,
@@ -235,10 +237,16 @@ test('PushTimerServiceは機微情報を漏らさず安全な障害調査メタ�
     );
 
     try {
-      service.schedule(endpointWithSecret, Date.now() + 10);
+      service.schedule(
+        new PushEndpoint(endpointWithSecret),
+        ScheduledFireTime.forSchedule(Date.now() + 10),
+      );
       await new Promise((resolve) => setTimeout(resolve, 80));
 
-      service.schedule(endpointWithSecret, Date.now() + 10);
+      service.schedule(
+        new PushEndpoint(endpointWithSecret),
+        ScheduledFireTime.forSchedule(Date.now() + 10),
+      );
       await new Promise((resolve) => setTimeout(resolve, 80));
 
       assert.equal(warnings.length, 4);
@@ -283,7 +291,10 @@ test('既定のWeb Push送信はリダイレクト追従を拒否しタイムア
     const service = new PushTimerService(store, undefined, logger);
 
     try {
-      service.schedule(VALID_FCM_ENDPOINT, Date.now() + 10);
+      service.schedule(
+        new PushEndpoint(VALID_FCM_ENDPOINT),
+        ScheduledFireTime.forSchedule(Date.now() + 10),
+      );
       await new Promise((resolve) => setTimeout(resolve, 80));
 
       assert.equal(observed.length, 1);

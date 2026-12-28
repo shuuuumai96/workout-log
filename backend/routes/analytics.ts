@@ -9,7 +9,7 @@ import {
   Id,
   Params,
 } from '../../shared/schemas.js';
-import type { AnalyticsService } from '../services/index.js';
+import { DateRange, type AnalyticsService } from '../services/index.js';
 import type { SendCachedView } from './httpCache.js';
 import { errorResponses } from './responses.js';
 
@@ -72,8 +72,7 @@ export function registerAnalyticsRoutes(
       return sendCachedView(req, reply, () =>
         analytics.summary({
           exercise_id: q.exercise_id,
-          start: q.start,
-          end: q.end,
+          range: DateRange.fromRaw({ start: q.start, end: q.end }),
           muscle: q.muscle,
           completion: q.completion,
         }),
@@ -94,8 +93,7 @@ export function registerAnalyticsRoutes(
 
       return sendCachedView(req, reply, () =>
         analytics.overview({
-          start: q.start,
-          end: q.end,
+          range: DateRange.fromRaw({ start: q.start, end: q.end }),
           muscle: q.muscle,
         }),
       );

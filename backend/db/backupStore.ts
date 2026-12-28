@@ -1,12 +1,10 @@
 import { and, asc, getTableColumns, gte, inArray, lte, sql } from 'drizzle-orm';
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
-import { OPEN_DATE_END } from '../../shared/domain.js';
-import { TRACKING_TYPES } from '../../shared/exerciseRules.js';
-import { groupBy } from '../../shared/recordIndex.js';
 import type { AppState } from '../../shared/schemas.js';
 import { emptyState } from '../../shared/state.js';
-import { normalizePatch } from '../../shared/storagePrecision.js';
-import { validateState } from '../domain/validateState.js';
+import type { ValidatedAppState } from '../domain/collections/ValidatedAppState.js';
+import { DateRange } from '../domain/values/DateRange.js';
+import type { Revision } from '../domain/values/Revision.js';
 import { fromStoredSet, toStoredSet } from './codecs.js';
 import { rebuildLinkMetrics } from './linkMetrics.js';
 import {
@@ -20,13 +18,13 @@ import {
   workoutSessions,
   workoutTemplates,
 } from './schema.js';
+import { RevisionLedger } from './RevisionLedger.js';
+import { SetTableGateway } from './SetTableGateway.js';
 import {
-  bumpRevision,
-  chunked,
-  readSetsByLinkIds,
+  queryInSqliteChunks,
   type DbExecutor,
   type OrmDatabase,
-} from './shared.js';
+} from './sqliteBatches.js';
 
 /** バックアップ出力用にのみ全テーブルを読み出す。通常画面や更新処理からは使用しない。 */
 export function readFullBackupState(db: DbExecutor): AppState {
@@ -75,9 +73,10 @@ function insertPrepared<T extends SQLiteTable>(
 /** 分析エクスポート向けに、指定期間内のセッションと関連種目・セットだけを抽出する。 */
 export function readPeriodSlice(
   db: DbExecutor,
-  start = '',
-  end = OPEN_DATE_END,
+  range: DateRange = new DateRange(),
 ): AppState {
+  const start = range.sqlStart();
+  const end = range.sqlEnd();
   const workouts = db
     .select()
     .from(workoutSessions)
@@ -94,7 +93,7 @@ export function readPeriodSlice(
     return emptyState();
   }
 
-  const links = chunked(
+  const links = queryInSqliteChunks(
     workouts.map((row) => row.id),
     (ids) =>
       db
@@ -103,11 +102,10 @@ export function readPeriodSlice(
         .where(inArray(workoutExercises.session_id, ids))
         .all(),
   );
-  const sets = readSetsByLinkIds(
-    db,
+  const sets = new SetTableGateway(db).findByLinkIds(
     links.map((row) => row.id),
   );
-  const exerciseRows = chunked(
+  const exerciseRows = queryInSqliteChunks(
     [...new Set(links.map((row) => row.exercise_id))],
     (ids) =>
       db.select().from(exercises).where(inArray(exercises.id, ids)).all(),
@@ -124,35 +122,19 @@ export function readPeriodSlice(
 
 export function replaceFullBackupState(
   orm: OrmDatabase,
-  state: AppState,
-  expectedRevision: number,
+  state: ValidatedAppState,
+  expectedRevision: Revision,
   conflictMessage?: string,
-): number {
-  const normalized = normalizePatch({
-    before: emptyState(),
-    after: state,
-  }).after;
-
-  validateState(normalized);
-
-  const trackingByExId = new Map(
-    normalized.exercises.map((row) => [row.id, row.tracking_type]),
-  );
-  const trackingByLinkId = new Map(
-    normalized.workout_exercises.map((row) => [
-      row.id,
-      trackingByExId.get(row.exercise_id) ?? 'strength',
-    ]),
-  );
-  const setsByKind = groupBy(
-    normalized.sets,
-    (set) => trackingByLinkId.get(set.workout_exercise_id) ?? 'strength',
-  );
+): Revision {
+  const { strength, cardio } = state.partitionedSets;
 
   const nextRevision = orm.transaction(
     (tx) => {
       tx.run(sql`PRAGMA defer_foreign_keys = ON`);
-      const revision = bumpRevision(tx, expectedRevision, conflictMessage);
+      const revision = new RevisionLedger(tx).advance(
+        expectedRevision,
+        conflictMessage,
+      );
 
       tx.delete(strengthSets).run();
       tx.delete(cardioSets).run();
@@ -164,26 +146,17 @@ export function replaceFullBackupState(
       tx.delete(settings).run();
       tx.delete(appliedMutations).run();
 
-      insertPrepared(tx, exercises, normalized.exercises);
-      insertPrepared(tx, workoutSessions, normalized.workouts);
-      insertPrepared(tx, workoutExercises, normalized.workout_exercises);
-
-      for (const kind of TRACKING_TYPES) {
-        const table = kind === 'strength' ? strengthSets : cardioSets;
-
-        insertPrepared(
-          tx,
-          table,
-          (setsByKind.get(kind) ?? []).map(toStoredSet),
-        );
-      }
-
-      insertPrepared(tx, workoutTemplates, normalized.workout_templates);
-      insertPrepared(tx, templateExercises, normalized.template_exercises);
+      insertPrepared(tx, exercises, state.exercises.items);
+      insertPrepared(tx, workoutSessions, state.workouts.items);
+      insertPrepared(tx, workoutExercises, state.links.items);
+      insertPrepared(tx, strengthSets, strength.map(toStoredSet));
+      insertPrepared(tx, cardioSets, cardio.map(toStoredSet));
+      insertPrepared(tx, workoutTemplates, state.templates.templates);
+      insertPrepared(tx, templateExercises, state.templates.templateExercises);
       insertPrepared(
         tx,
         settings,
-        Object.entries(normalized.settings).map(([key, value]) => ({
+        Object.entries(state.settings).map(([key, value]) => ({
           key,
           value,
         })),

@@ -5,7 +5,7 @@ import {
   LINK_METRICS_VERSION_META_KEY,
   linkMetrics,
 } from './schema.js';
-import { chunked, type DbExecutor } from './shared.js';
+import { queryInSqliteChunks, type DbExecutor } from './sqliteBatches.js';
 import {
   ONE_RM_DIVISOR,
   SET_HAS_INPUT_SQL,
@@ -178,7 +178,7 @@ export function deleteLinkMetrics(tx: DbExecutor, linkIds: readonly string[]) {
     return;
   }
 
-  chunked(linkIds, (ids) => {
+  queryInSqliteChunks(linkIds, (ids) => {
     tx.delete(linkMetrics)
       .where(inArray(linkMetrics.workout_exercise_id, ids))
       .run();

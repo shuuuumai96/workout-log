@@ -8,7 +8,6 @@ import {
   type JournalPatch,
 } from '../../shared/journalChanges.js';
 import { isSetRecorded } from '../../shared/recordContent.js';
-import { groupBy } from '../../shared/recordIndex.js';
 import type {
   AppState,
   ExerciseRecord,
@@ -16,13 +15,11 @@ import type {
   MutationPayload,
   SetData,
 } from '../../shared/schemas.js';
-import { normalizePatch } from '../../shared/storagePrecision.js';
-import {
-  hasUniqueDates,
-  isValidLocalDate,
-  validateRecordIds,
-  validateSetExercise,
-} from '../domain/validateState.js';
+import { ExerciseCatalog } from '../domain/collections/ExerciseCatalog.js';
+import { NormalizedJournalPatch } from '../domain/collections/NormalizedJournalPatch.js';
+import { WorkoutSets } from '../domain/collections/WorkoutSets.js';
+import { LocalDate } from '../domain/values/LocalDate.js';
+import { Revision } from '../domain/values/Revision.js';
 import { conflictError, DomainError } from '../errors.js';
 import { toStoredSet } from './codecs.js';
 import {
@@ -41,16 +38,13 @@ import {
   workoutSessions,
   workoutTemplates,
 } from './schema.js';
+import { RevisionLedger } from './RevisionLedger.js';
+import { SetTableGateway } from './SetTableGateway.js';
 import {
-  bumpRevision,
-  chunked,
-  readRevision,
-  readSetsByIds,
-  readSetsByLinkIds,
-  readStoredSetsByLinkIds,
+  queryInSqliteChunks,
   type DbExecutor,
   type OrmDatabase,
-} from './shared.js';
+} from './sqliteBatches.js';
 
 const APPLIED_MUTATION_RETENTION_MS = 7 * 24 * 3600 * 1000;
 
@@ -75,41 +69,10 @@ function deletedIdsOf<T extends { id: string }>(
   );
 }
 
-function collectPatchScope({
-  before,
-  after,
-}: JournalPatch): MutationInspectPayload {
-  return {
-    exercises: uniqueStrings(
-      [...before.exercises, ...after.exercises].map((row) => row.id),
-    ),
-    workouts: uniqueStrings(
-      [...before.workouts, ...after.workouts].map((row) => row.id),
-    ),
-    workout_exercises: uniqueStrings(
-      [...before.workout_exercises, ...after.workout_exercises].map(
-        (row) => row.id,
-      ),
-    ),
-    sets: uniqueStrings([...before.sets, ...after.sets].map((row) => row.id)),
-    workout_templates: uniqueStrings(
-      [...before.workout_templates, ...after.workout_templates].map(
-        (row) => row.id,
-      ),
-    ),
-    template_exercises: uniqueStrings(
-      [...before.template_exercises, ...after.template_exercises].map(
-        (row) => row.id,
-      ),
-    ),
-    settings: uniqueStrings([
-      ...Object.keys(before.settings),
-      ...Object.keys(after.settings),
-    ]),
-    dates: uniqueStrings(
-      [...before.workouts, ...after.workouts].map((row) => row.local_date),
-    ),
-  };
+function hasUniqueWorkoutDates(workouts: readonly { local_date: string }[]) {
+  return (
+    new Set(workouts.map((row) => row.local_date)).size === workouts.length
+  );
 }
 
 function readTouchedRows(
@@ -120,21 +83,21 @@ function readTouchedRows(
   strengthIds: Set<string>;
   cardioIds: Set<string>;
 } {
-  const storedSets = readSetsByIds(tx, scope.sets);
+  const storedSets = new SetTableGateway(tx).findByIds(scope.sets);
 
   return {
     state: {
-      exercises: chunked(scope.exercises, (ids) =>
+      exercises: queryInSqliteChunks(scope.exercises, (ids) =>
         tx.select().from(exercises).where(inArray(exercises.id, ids)).all(),
       ),
-      workouts: chunked(scope.workouts, (ids) =>
+      workouts: queryInSqliteChunks(scope.workouts, (ids) =>
         tx
           .select()
           .from(workoutSessions)
           .where(inArray(workoutSessions.id, ids))
           .all(),
       ),
-      workout_exercises: chunked(scope.workout_exercises, (ids) =>
+      workout_exercises: queryInSqliteChunks(scope.workout_exercises, (ids) =>
         tx
           .select()
           .from(workoutExercises)
@@ -142,14 +105,14 @@ function readTouchedRows(
           .all(),
       ),
       sets: storedSets.all,
-      workout_templates: chunked(scope.workout_templates, (ids) =>
+      workout_templates: queryInSqliteChunks(scope.workout_templates, (ids) =>
         tx
           .select()
           .from(workoutTemplates)
           .where(inArray(workoutTemplates.id, ids))
           .all(),
       ),
-      template_exercises: chunked(scope.template_exercises, (ids) =>
+      template_exercises: queryInSqliteChunks(scope.template_exercises, (ids) =>
         tx
           .select()
           .from(templateExercises)
@@ -157,7 +120,7 @@ function readTouchedRows(
           .all(),
       ),
       settings: Object.fromEntries(
-        chunked(scope.settings, (keys) =>
+        queryInSqliteChunks(scope.settings, (keys) =>
           tx.select().from(settings).where(inArray(settings.key, keys)).all(),
         ).map(({ key, value }) => [key, value]),
       ),
@@ -195,7 +158,7 @@ function upsertSetRows(
 
   const table = kind === 'strength' ? strengthSets : cardioSets;
 
-  chunked(rows, (batch) => {
+  queryInSqliteChunks(rows, (batch) => {
     tx.insert(table)
       .values(batch.map(toStoredSet))
       .onConflictDoUpdate({
@@ -234,27 +197,16 @@ function collectTraitAffectedSets(
   strengthIds: Set<string>,
   cardioIds: Set<string>,
 ): { extraSets: SetData[]; traitAffectedLinkIds: string[] } {
-  const oldExercisesById = new Map(
-    beforeSlice.exercises.map((row) => [row.id, row]),
-  );
-  const traitChangedExerciseIds = nextSlice.exercises
-    .filter((nextEx) => {
-      const prevEx = oldExercisesById.get(nextEx.id);
-
-      return (
-        prevEx !== undefined &&
-        (prevEx.equipment !== nextEx.equipment ||
-          prevEx.tracking_type !== nextEx.tracking_type ||
-          prevEx.uses_assistance !== nextEx.uses_assistance)
-      );
-    })
-    .map((row) => row.id);
+  const previousCatalog = new ExerciseCatalog(beforeSlice.exercises);
+  const nextCatalog = new ExerciseCatalog(nextSlice.exercises);
+  const traitChangedExerciseIds =
+    nextCatalog.detectTraitChangedIds(previousCatalog);
 
   if (traitChangedExerciseIds.length === 0) {
     return { extraSets: [], traitAffectedLinkIds: [] };
   }
 
-  const affectedLinks = chunked(traitChangedExerciseIds, (ids) =>
+  const affectedLinks = queryInSqliteChunks(traitChangedExerciseIds, (ids) =>
     tx
       .select()
       .from(workoutExercises)
@@ -263,14 +215,15 @@ function collectTraitAffectedSets(
   ).filter((link) => !deletedLinkIds.has(link.id));
 
   const traitAffectedLinkIds = affectedLinks.map((link) => link.id);
-  const affectedSets = readStoredSetsByLinkIds(tx, traitAffectedLinkIds);
+  const affectedSets = new SetTableGateway(tx).findStoredByLinkIds(
+    traitAffectedLinkIds,
+  );
 
   affectedSets.strength.forEach((row) => strengthIds.add(row.id));
   affectedSets.cardio.forEach((row) => cardioIds.add(row.id));
 
-  const nextExById = new Map(nextSlice.exercises.map((row) => [row.id, row]));
   const exByLinkId = new Map(
-    affectedLinks.map((link) => [link.id, nextExById.get(link.exercise_id)!]),
+    affectedLinks.map((link) => [link.id, nextCatalog.find(link.exercise_id)!]),
   );
   const explicitSetIds = new Set(nextSlice.sets.map((s) => s.id));
   const scopedSetIds = new Set(scope.sets);
@@ -315,7 +268,7 @@ function validateReferencesAndGroupSets(
   );
 
   const dbSessions = new Set(
-    chunked(requiredSessionIds, (ids) =>
+    queryInSqliteChunks(requiredSessionIds, (ids) =>
       tx
         .select({ id: workoutSessions.id })
         .from(workoutSessions)
@@ -324,7 +277,7 @@ function validateReferencesAndGroupSets(
     ).map((r) => r.id),
   );
   const dbTemplates = new Set(
-    chunked(requiredTemplateIds, (ids) =>
+    queryInSqliteChunks(requiredTemplateIds, (ids) =>
       tx
         .select({ id: workoutTemplates.id })
         .from(workoutTemplates)
@@ -333,7 +286,7 @@ function validateReferencesAndGroupSets(
     ).map((r) => r.id),
   );
 
-  const dbLinks = chunked(requiredLinkIds, (ids) =>
+  const dbLinks = queryInSqliteChunks(requiredLinkIds, (ids) =>
     tx
       .select()
       .from(workoutExercises)
@@ -357,7 +310,7 @@ function validateReferencesAndGroupSets(
     ...nextSlice.template_exercises.map((r) => r.exercise_id),
     ...[...mergedLinks.values()].map((r) => r.exercise_id),
   ]);
-  const dbExerciseRows = chunked(requiredExerciseIds, (ids) =>
+  const dbExerciseRows = queryInSqliteChunks(requiredExerciseIds, (ids) =>
     tx.select().from(exercises).where(inArray(exercises.id, ids)).all(),
   );
   const mergedExercises = new Map<string, ExerciseRecord>();
@@ -403,18 +356,17 @@ function validateReferencesAndGroupSets(
     'テンプレートの参照が不正です',
   );
 
-  const setsByTracking = groupBy(allFinalSets, (set) => {
-    const link = mergedLinks.get(set.workout_exercise_id);
-    const exercise = link && mergedExercises.get(link.exercise_id);
+  const partitioned = new WorkoutSets(allFinalSets).partitionByTracking(
+    (linkId) => {
+      const link = mergedLinks.get(linkId);
 
-    validateSetExercise(set, exercise);
-
-    return exercise.tracking_type;
-  });
+      return link ? mergedExercises.get(link.exercise_id) : undefined;
+    },
+  );
 
   return {
-    nextStrength: setsByTracking.get('strength') ?? [],
-    nextCardio: setsByTracking.get('cardio') ?? [],
+    nextStrength: partitioned.strength,
+    nextCardio: partitioned.cardio,
   };
 }
 
@@ -424,7 +376,7 @@ function deleteRowsByIds(
   idColumn: SQLiteColumn,
   ids: Iterable<string>,
 ) {
-  chunked([...ids], (batch) => {
+  queryInSqliteChunks([...ids], (batch) => {
     tx.delete(table).where(inArray(idColumn, batch)).run();
 
     return [];
@@ -455,14 +407,15 @@ export function inspectMutationScope(
   db: DbExecutor,
   scope: MutationInspectPayload,
 ): { revision: number; current: AppState } {
-  const workoutsById = chunked(scope.workouts, (ids) =>
+  const setGateway = new SetTableGateway(db);
+  const workoutsById = queryInSqliteChunks(scope.workouts, (ids) =>
     db
       .select()
       .from(workoutSessions)
       .where(inArray(workoutSessions.id, ids))
       .all(),
   );
-  const workoutsByDate = chunked(scope.dates, (dates) =>
+  const workoutsByDate = queryInSqliteChunks(scope.dates, (dates) =>
     db
       .select()
       .from(workoutSessions)
@@ -475,14 +428,14 @@ export function inspectMutationScope(
     ).values(),
   ];
 
-  const linksById = chunked(scope.workout_exercises, (ids) =>
+  const linksById = queryInSqliteChunks(scope.workout_exercises, (ids) =>
     db
       .select()
       .from(workoutExercises)
       .where(inArray(workoutExercises.id, ids))
       .all(),
   );
-  const linksBySession = chunked(
+  const linksBySession = queryInSqliteChunks(
     workouts.map((row) => row.id),
     (ids) =>
       db
@@ -497,11 +450,8 @@ export function inspectMutationScope(
     ).values(),
   ];
 
-  const setsById = readSetsByIds(db, scope.sets).all;
-  const setsByLink = readSetsByLinkIds(
-    db,
-    links.map((row) => row.id),
-  );
+  const setsById = setGateway.findByIds(scope.sets).all;
+  const setsByLink = setGateway.findByLinkIds(links.map((row) => row.id));
   const sets = [
     ...new Map(
       [...setsById, ...setsByLink].map((row) => [row.id, row]),
@@ -512,29 +462,31 @@ export function inspectMutationScope(
     ...scope.exercises,
     ...links.map((row) => row.exercise_id),
   ]);
-  const exerciseRows = chunked(neededExerciseIds, (ids) =>
+  const exerciseRows = queryInSqliteChunks(neededExerciseIds, (ids) =>
     db.select().from(exercises).where(inArray(exercises.id, ids)).all(),
   );
-  const templateRows = chunked(scope.workout_templates, (ids) =>
+  const templateRows = queryInSqliteChunks(scope.workout_templates, (ids) =>
     db
       .select()
       .from(workoutTemplates)
       .where(inArray(workoutTemplates.id, ids))
       .all(),
   );
-  const templateExerciseRows = chunked(scope.template_exercises, (ids) =>
-    db
-      .select()
-      .from(templateExercises)
-      .where(inArray(templateExercises.id, ids))
-      .all(),
+  const templateExerciseRows = queryInSqliteChunks(
+    scope.template_exercises,
+    (ids) =>
+      db
+        .select()
+        .from(templateExercises)
+        .where(inArray(templateExercises.id, ids))
+        .all(),
   );
-  const settingRows = chunked(scope.settings, (keys) =>
+  const settingRows = queryInSqliteChunks(scope.settings, (keys) =>
     db.select().from(settings).where(inArray(settings.key, keys)).all(),
   );
 
   return {
-    revision: readRevision(db),
+    revision: new RevisionLedger(db).read().value,
     current: {
       exercises: exerciseRows,
       workouts,
@@ -718,18 +670,18 @@ function syncDirtyLinkMetrics(
 export function applyPatchInTransaction(
   orm: OrmDatabase,
   tx: DbExecutor,
-  rawPatch: JournalPatch,
+  rawPatch: JournalPatch | NormalizedJournalPatch,
   conflictMessage: string,
-): number {
-  const patch = normalizePatch(rawPatch);
-
-  validateRecordIds(patch.before);
-  validateRecordIds(patch.after);
+): Revision {
+  const patch =
+    rawPatch instanceof NormalizedJournalPatch
+      ? rawPatch
+      : NormalizedJournalPatch.fromRaw(rawPatch);
 
   // 同トランザクション内の日付入れ替えや親子同時更新で途中の順序制約エラーを避け、コミット時に検証する。
   tx.run(sql`PRAGMA defer_foreign_keys = ON`);
 
-  const scope = collectPatchScope(patch);
+  const scope = patch.scope();
   const {
     state: beforeSlice,
     strengthIds,
@@ -747,20 +699,21 @@ export function applyPatchInTransaction(
   };
 
   const applied =
-    applyJournalChanges(nextSlice, patch) && hasUniqueDates(nextSlice);
+    applyJournalChanges(nextSlice, patch.toJournalPatch()) &&
+    hasUniqueWorkoutDates(nextSlice.workouts);
 
   if (!applied) {
     throw conflictError(conflictMessage, inspectMutationScope(tx, scope));
   }
 
-  if (!nextSlice.workouts.every((row) => isValidLocalDate(row.local_date))) {
-    throw new DomainError('日付が不正です');
+  for (const workout of nextSlice.workouts) {
+    new LocalDate(workout.local_date);
   }
 
   // パッチに含まれない既存セッションと移動先日付が衝突した場合、UNIQUE違反で500にせず409競合として返す。
   const touchedWorkoutIds = new Set(scope.workouts);
   const nextDates = nextSlice.workouts.map((row) => row.local_date);
-  const dateCollisions = chunked(nextDates, (dates) =>
+  const dateCollisions = queryInSqliteChunks(nextDates, (dates) =>
     tx
       .select({ id: workoutSessions.id })
       .from(workoutSessions)
@@ -835,7 +788,7 @@ export function applyPatchInTransaction(
     traitAffectedLinkIds,
   );
 
-  return bumpRevision(tx);
+  return new RevisionLedger(tx).advance();
 }
 
 /**
@@ -846,11 +799,11 @@ export function applyMutationBatch(
   orm: OrmDatabase,
   input: MutationPayload,
   conflictMessage: string,
-): number {
-  const patch = normalizePatch({ before: input.before, after: input.after });
-
-  validateRecordIds(patch.before);
-  validateRecordIds(patch.after);
+): Revision {
+  const patch = NormalizedJournalPatch.fromRaw({
+    before: input.before,
+    after: input.after,
+  });
 
   return orm.transaction(
     (tx) => {
@@ -861,7 +814,7 @@ export function applyMutationBatch(
         .get();
 
       if (existingMutation) {
-        return existingMutation.revision;
+        return new Revision(existingMutation.revision);
       }
 
       const nextRevision = applyPatchInTransaction(
@@ -875,7 +828,7 @@ export function applyMutationBatch(
       tx.insert(appliedMutations)
         .values({
           id: input.mutation_id,
-          revision: nextRevision,
+          revision: nextRevision.value,
           applied_at_ms: nowMs,
         })
         .run();

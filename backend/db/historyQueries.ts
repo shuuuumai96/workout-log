@@ -1,5 +1,4 @@
 import { and, asc, desc, eq, gte, inArray, lt, lte, sql } from 'drizzle-orm';
-import { OPEN_DATE_END } from '../../shared/domain.js';
 import { groupBy } from '../../shared/recordIndex.js';
 import type {
   AppState,
@@ -7,6 +6,7 @@ import type {
   SetData,
 } from '../../shared/schemas.js';
 import type { HistoryQueryOptions } from '../domain/repositories.js';
+import { DateRange } from '../domain/values/DateRange.js';
 import { fromStoredSet } from './codecs.js';
 import {
   cardioSets,
@@ -16,12 +16,12 @@ import {
   workoutExercises,
   workoutSessions,
 } from './schema.js';
+import { RevisionLedger } from './RevisionLedger.js';
 import {
-  chunked,
-  readRevision,
+  queryInSqliteChunks,
   type DbExecutor,
   type OrmDatabase,
-} from './shared.js';
+} from './sqliteBatches.js';
 import {
   SESSION_RECORDED,
   linkMetricsFilter,
@@ -148,7 +148,7 @@ function loadVisiblePageRecords(
   allSets: boolean,
   wantCompleted: number,
 ) {
-  const workouts = chunked(pageDates, (slice) =>
+  const workouts = queryInSqliteChunks(pageDates, (slice) =>
     db
       .select()
       .from(workoutSessions)
@@ -157,7 +157,7 @@ function loadVisiblePageRecords(
   ).sort((a, b) => b.local_date.localeCompare(a.local_date));
 
   const sessionIds = workouts.map((row) => row.id);
-  const rawLinks = chunked(sessionIds, (ids) =>
+  const rawLinks = queryInSqliteChunks(sessionIds, (ids) =>
     db
       .select()
       .from(workoutExercises)
@@ -169,7 +169,7 @@ function loadVisiblePageRecords(
   const linkExerciseIds = [
     ...new Set(rawLinks.map((link) => link.exercise_id)),
   ];
-  const linkExercises = chunked(linkExerciseIds, (ids) =>
+  const linkExercises = queryInSqliteChunks(linkExerciseIds, (ids) =>
     db.select().from(exercises).where(inArray(exercises.id, ids)).all(),
   );
   const exercisesById = new Map(linkExercises.map((row) => [row.id, row]));
@@ -182,7 +182,7 @@ function loadVisiblePageRecords(
 
   const candidateLinkIds = candidateLinks.map((link) => link.id);
   const rawSets = [
-    ...chunked(candidateLinkIds, (ids) =>
+    ...queryInSqliteChunks(candidateLinkIds, (ids) =>
       db
         .select()
         .from(strengthSets)
@@ -195,7 +195,7 @@ function loadVisiblePageRecords(
         .all()
         .map(fromStoredSet),
     ),
-    ...chunked(candidateLinkIds, (ids) =>
+    ...queryInSqliteChunks(candidateLinkIds, (ids) =>
       db
         .select()
         .from(cardioSets)
@@ -401,8 +401,9 @@ export function readHistoryPage(
   orm: OrmDatabase,
   options: HistoryQueryOptions = {},
 ): HistoryPageData {
-  const rangeStart = options.start || '';
-  const rangeEnd = options.end || OPEN_DATE_END;
+  const range = options.range ?? new DateRange();
+  const rangeStart = range.sqlStart();
+  const rangeEnd = range.sqlEnd();
   const exerciseId = options.exercise_id || '';
   const muscle = options.muscle || '';
   const completion = options.completion || 'all';
@@ -413,12 +414,7 @@ export function readHistoryPage(
   const allSets = completion === 'all';
   const wantCompleted = Number(completion === 'completed');
 
-  const unfiltered =
-    !rangeStart &&
-    rangeEnd === OPEN_DATE_END &&
-    !exerciseId &&
-    !muscle &&
-    allSets;
+  const unfiltered = range.isOpenEnded() && !exerciseId && !muscle && allSets;
 
   const dates = queryMatchingHistoryDates(
     orm,
@@ -436,16 +432,16 @@ export function readHistoryPage(
         .from(workoutSessions)
         .where(SESSION_RECORDED)
         .get()?.count ?? 0);
-  const afterCursor = options.cursor
-    ? dates.filter((date) => date < options.cursor!)
+  const cursorDate = options.cursor?.value;
+  const untilDate = options.until_date?.value;
+  const afterCursor = cursorDate
+    ? dates.filter((date) => date < cursorDate)
     : dates;
 
   let pageLength = limit;
 
-  if (options.until_date) {
-    const targetIndex = afterCursor.findIndex(
-      (date) => date <= options.until_date!,
-    );
+  if (untilDate) {
+    const targetIndex = afterCursor.findIndex((date) => date <= untilDate);
 
     if (targetIndex >= pageLength) {
       pageLength = targetIndex + DEFAULT_HISTORY_LIMIT;
@@ -458,7 +454,7 @@ export function readHistoryPage(
 
   if (pageDates.length === 0) {
     return {
-      revision: readRevision(orm),
+      revision: new RevisionLedger(orm).read().value,
       totalRecordedDays,
       dates,
       nextCursor: null,
@@ -494,7 +490,7 @@ export function readHistoryPage(
   );
 
   return {
-    revision: readRevision(orm),
+    revision: new RevisionLedger(orm).read().value,
     totalRecordedDays,
     dates,
     nextCursor,
