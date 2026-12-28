@@ -60,6 +60,16 @@ Viteが表示するURLを開きます。`/api` はポート3000へ転送しま�
 
 環境変数は `PORT`（既定3000）、`HOST`（既定127.0.0.1）、`DATABASE_PATH`（既定 `data/workout.db`）に対応します。別のホスト名でアクセスする場合は `WORKOUT_ALLOWED_ORIGINS` も設定します。環境変数は `.env` またはシェルの環境変数で設定できます。PowerShellでは `$env:PORT='3001'` のように設定します。
 
+### AI エージェント用スキルを再現する
+
+このリポジトリでは、`.agents/skills/` 配下のスキル本体は `.gitignore` で追跡対象外とし、ロックファイル `skills-lock.json` のみをバージョン管理しています。別の環境で同じスキル一式を復元するには、リポジトリルートで次を実行します。
+
+```sh
+bun run skills:install
+```
+
+Bun を使わない環境では `npx skills install --frozen-lockfile` でも同じコミットのスキルを `.agents/skills/` へ復元できます。スキルを追加・更新した場合は、更新された `skills-lock.json` をコミットしてください。
+
 ## APIと検証
 
 Docker を使う場合は各コマンドの前に `docker compose -f compose.dev.yaml exec api`（または `run --rm api`）を付けて実行します。E2E テストは `docker compose -f compose.dev.yaml run --rm e2e` を使用します。

@@ -36,7 +36,6 @@ coverage/
 # Local tooling and credentials
 /.agents/
 /.specify/
-/skills-lock.json
 /.codex/
 /.aws/
 .vscode/*

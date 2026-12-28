@@ -28,6 +28,7 @@
     "lint:correctness": "oxlint --type-aware --deny-warnings --report-unused-disable-directives .",
     "lint:readability": "eslint . --cache --cache-location node_modules/.cache/eslint --max-warnings 0",
     "lint:deps": "depcruise backend frontend/src shared --config .dependency-cruiser.mjs",
+    "skills:install": "bunx skills install --frozen-lockfile",
     "check": "bun tools/run-check.mjs"
   },
   "keywords": [],
