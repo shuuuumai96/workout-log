@@ -4,7 +4,7 @@ import { Button, Block } from 'konsta/react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useState } from 'react';
 import type { ExerciseRecord } from '../../../../shared/schemas';
-import { equipmentNames } from '../../lib/labels';
+import { equipmentNames, normalizeSearchText } from '../../lib/labels';
 import { exercisesAtom, updateJournalAtom } from '../../journal';
 import { ExerciseForm } from './ExerciseForm';
 
@@ -13,6 +13,8 @@ export function ExerciseLibrary() {
   const update = useSetAtom(updateJournalAtom);
   const [editing, setEditing] = useState<ExerciseRecord | 'new' | null>(null);
   const [query, setQuery] = useState('');
+
+  const normalizedQuery = normalizeSearchText(query);
 
   return (
     <>
@@ -27,9 +29,6 @@ export function ExerciseLibrary() {
           ＋ 新しい種目
         </Button>
       </PageHeading>
-      <p className="muted text-sm text-app-ink/55">
-        実施したトレーニングは「記録」から追加できます。
-      </p>
       {editing && (
         <Block
           component="section"
@@ -71,7 +70,13 @@ export function ExerciseLibrary() {
         className="panel mx-0! my-5! space-y-4 exercise-library space-y-0! p-0!"
       >
         {exercises
-          .filter((x) => `${x.name}${x.muscle_group}`.includes(query))
+          .filter(
+            (x) =>
+              !normalizedQuery ||
+              normalizeSearchText(`${x.name} ${x.muscle_group}`).includes(
+                normalizedQuery,
+              ),
+          )
           .map((exercise) => (
             <div
               className="library-item flex items-center gap-2 border-b border-app-ink/5 px-3 py-2"

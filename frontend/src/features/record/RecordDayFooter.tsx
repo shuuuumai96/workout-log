@@ -48,7 +48,7 @@ export function RecordDayFooter({
       <details className="day-notes text-sm text-app-ink/60 [&_textarea]:mb-3">
         <summary className="flex min-h-11 list-none items-center justify-between gap-2 font-medium [&::-webkit-details-marker]:hidden">
           <span className="min-w-0">
-            この日のメモ・記録の削除
+            メモ・削除
             {workout.notes.trim() && (
               <span className="mt-1 block text-sm leading-relaxed font-normal whitespace-pre-wrap text-app-ink/75 [overflow-wrap:anywhere]">
                 {workout.notes}

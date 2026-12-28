@@ -103,12 +103,12 @@ export function formatRangeCaption(start: string, end: string): string {
   const sameYear = start.slice(0, 4) === end.slice(0, 4);
   const startYear = Number(start.slice(0, 4));
   const endYear = Number(end.slice(0, 4));
-  const startLabel = `${Number(start.slice(5, 7))}月${Number(start.slice(8, 10))}日`;
-  const endLabel = `${Number(end.slice(5, 7))}月${Number(end.slice(8, 10))}日`;
+  const startLabel = shortMonthDay(start);
+  const endLabel = shortMonthDay(end);
 
   return sameYear
-    ? `${startYear}年 ${startLabel}〜${endLabel}`
-    : `${startYear}年${startLabel}〜${endYear}年${endLabel}`;
+    ? `${startYear}/${startLabel}〜${endLabel}`
+    : `${startYear}/${startLabel}〜${endYear}/${endLabel}`;
 }
 
 const PERFORMED_SET_CHIP_FORMATTERS: Record<

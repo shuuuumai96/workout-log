@@ -393,7 +393,7 @@ test('メモを開かず読めて、タップして編集・保存できる', as
   await page
     .getByLabel('セットメモ', { exact: true })
     .fill('次回も同じフォームで');
-  await page.getByRole('button', { name: '詳細を閉じる', exact: true }).click();
+  await page.getByRole('button', { name: '閉じる', exact: true }).click();
   await expect(note).toContainText('次回も同じフォームで');
   await expect(note).toHaveAccessibleName(
     '次回も同じフォームで セット1のメモを編集',
@@ -477,7 +477,7 @@ test.describe('休憩時間の入力', () => {
         .getByRole('region', { name: '現在の残り時間を調整' })
         .getByRole('button', { name: '+30秒', exact: true })
         .tap();
-      await sheet.getByRole('button', { name: '詳細を閉じる' }).tap();
+      await sheet.getByRole('button', { name: '閉じる' }).tap();
       await expect(display).toHaveText('1:20');
 
       await edit.tap();
@@ -869,7 +869,7 @@ test('ホームから種目を作成し、その場で3セットを記録・保�
     path: 'docs/mobile-record.png',
     fullPage: true,
   });
-  await page.getByRole('button', { name: '今日の成果を見る' }).click();
+  await page.getByRole('button', { name: '成果を見る' }).click();
   await expect(page.locator('.receipt-count strong')).toHaveText('3');
   await maybeScreenshot(page, {
     path: 'docs/mobile-session-summary.png',
@@ -1167,7 +1167,7 @@ test('先頭の小数点を入力でき、上限を超えた値が他の編集�
   await expect(
     page.getByRole('alert').filter({ hasText: '10以下' }),
   ).not.toBeVisible();
-  await page.getByRole('button', { name: '詳細を閉じる' }).click();
+  await page.getByRole('button', { name: '閉じる' }).click();
   await page.getByLabel('回数', { exact: true }).fill('12');
   await page.getByLabel('回数', { exact: true }).press('Tab');
   await expect(page.locator('.status')).toHaveText('保存済み');
@@ -1180,7 +1180,7 @@ test('先頭の小数点を入力でき、上限を超えた値が他の編集�
   await expect(rir).toHaveValue('');
 });
 
-test('ホームで今日の実績を先に表示し、その日の記録へ移動できる', async ({
+test('ホームで今日の実績と過去7日間合計を表示し、その日の記録へ移動できる', async ({
   page,
   request,
 }) => {
@@ -1189,6 +1189,42 @@ test('ホームで今日の実績を先に表示し、その日の記録へ移�
   await expect(
     page.getByRole('button', { name: '今日の種目を記録', exact: true }),
   ).toBeInViewport();
+
+  // 当日未記録でも過去7日間の実績がカード数値とグラフに一致して表示される。
+  const pastOnly = recordedState();
+  const cardioExercise = {
+    ...pastOnly.exercises[0],
+    id: randomUUID(),
+    name: 'エアロバイク',
+    muscle_group: '有酸素',
+    equipment: 'cardio' as const,
+    tracking_type: 'cardio' as const,
+  };
+  const cardioLink = {
+    ...pastOnly.workout_exercises[0],
+    id: randomUUID(),
+    exercise_id: cardioExercise.id,
+    order_index: 1,
+  };
+
+  pastOnly.workouts[0].local_date = shiftDate(localDate(), -2);
+  pastOnly.exercises.push(cardioExercise);
+  pastOnly.workout_exercises.push(cardioLink);
+  pastOnly.sets.push({
+    ...pastOnly.sets[0],
+    id: randomUUID(),
+    workout_exercise_id: cardioLink.id,
+    weight_kg: null,
+    reps: null,
+    duration_seconds: 900,
+    distance_km: 5,
+  });
+  await replaceTestState(request, pastOnly);
+  await page.reload();
+  await expect(page.locator('.home-completed')).toHaveText('0');
+  await expect(page.locator('.home-volume-today')).toContainText('425');
+  await expect(page.locator('.home-cardio-today')).toContainText('15:00');
+
   await replaceTestState(request, recordedState());
   await page.reload();
   await expect(page.locator('.home-completed')).toHaveText('1');
@@ -1300,7 +1336,7 @@ test('以前に保存された空セットを実施記録として表示せず�
   await expect(exercise).not.toContainText('完了');
   await expect(exercise).not.toContainText('入力途中');
   await page.getByRole('link', { name: '履歴', exact: true }).click();
-  await expect(page.getByText('0日分の記録', { exact: true })).toBeVisible();
+  await expect(page.getByText('0日分', { exact: true })).toBeVisible();
   await expect(page.locator('.history-day')).toHaveCount(0);
   await page.getByRole('link', { name: 'ホーム', exact: true }).click();
   await expect(page.locator('.home-day-today')).not.toHaveClass(
@@ -1329,7 +1365,7 @@ test('チェックなしで記録・自己ベスト表示・保存され、必�
   await expect(page.getByRole('dialog').locator('.set-best')).toContainText(
     '＋7.5kg',
   );
-  await page.getByRole('button', { name: '詳細を閉じる' }).click();
+  await page.getByRole('button', { name: '閉じる' }).click();
   await expect(page.locator('.status')).toHaveText('保存済み');
   let stored = (await readTestDatabase(request)).data;
 
@@ -1357,9 +1393,7 @@ test('セット詳細を下から開き、保存・Escape・背景タップ・�
   const sheet = page.getByRole('dialog');
 
   await expect(sheet).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: '詳細を閉じる' }),
-  ).toBeFocused();
+  await expect(page.getByRole('button', { name: '閉じる' })).toBeFocused();
   await sheet.getByLabel('セットメモ').fill('詳細パネルから保存');
   await sheet.getByLabel('RIR 0〜10', { exact: true }).fill('2');
   await page.keyboard.press('Escape');
@@ -1667,7 +1701,7 @@ test('最初と最後に同じ有酸素種目を別枠で追加でき、実施�
   await page.setViewportSize({ width: MOBILE_WIDTH, height: 844 });
   await expectNoHorizontalScroll(page, MOBILE_WIDTH);
 
-  await page.getByRole('button', { name: /今日の成果を見る/ }).click();
+  await page.getByRole('button', { name: /成果を見る/ }).click();
   const summaryRows = page.locator('.receipt-list > div');
 
   await expect(summaryRows).toHaveCount(3);
@@ -1821,9 +1855,7 @@ test('前回値コピー・セット追加・前回の全セット追加でメ�
   ).toBeVisible();
   await expect(page.locator('.set-note')).toHaveCount(1);
 
-  await page
-    .getByRole('button', { name: '前回の全セットを追加', exact: true })
-    .click();
+  await page.getByRole('button', { name: '前回をコピー', exact: true }).click();
   await expect(
     page.getByRole('group', { name: '3セット目', exact: true }),
   ).toBeVisible();

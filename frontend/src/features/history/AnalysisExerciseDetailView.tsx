@@ -208,8 +208,7 @@ export function AnalysisExerciseDetailView({
             <div className="history-chart-title mb-3">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs! font-semibold! tracking-wide text-app-ink/55">
-                  {descriptor.label}（
-                  {activePoint ? '選択した記録日' : '期間ベスト'}）
+                  {descriptor.label} · {activePoint ? '選択日' : '期間ベスト'}
                 </h3>
                 {activePoint ? (
                   <div className="flex items-center gap-2">
@@ -289,12 +288,11 @@ export function AnalysisExerciseDetailView({
               </Suspense>
             </div>
 
-            <p className="history-chart-note mt-2! mb-0! text-[11px] text-app-ink/50">
-              完了済みのセットを集計（ウォームアップ除外）。
-              {metric === 'estimated_1rm'
-                ? '推定1RMは 重量×(1+回数/40) による計算上の目安です。'
-                : '点をタップするとその日の実績を確認できます。'}
-            </p>
+            {metric === 'estimated_1rm' && (
+              <p className="history-chart-note mt-2! mb-0! text-[11px] text-app-ink/50">
+                推定1RM = 重量×(1+回数/40)（目安）
+              </p>
+            )}
           </>
         )}
       </AnalysisCard>

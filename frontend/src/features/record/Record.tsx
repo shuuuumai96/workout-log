@@ -500,7 +500,7 @@ export default function Record({
                   className="session-finish mt-4 h-12! w-full! gap-1.5"
                   onClick={() => setSummary(true)}
                 >
-                  <span>今日の成果を見る</span>
+                  <span>成果を見る</span>
                   <ArrowIcon direction="right" className="size-4" />
                 </Button>
               )}

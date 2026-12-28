@@ -148,17 +148,16 @@ export const RecordControls = memo(function RecordControls({
           <span aria-hidden="true">＋</span>
         </Button>
       </div>
-      <div className="record-summary flex items-center justify-between gap-2 py-1 text-xs text-app-ink/60">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate">
-            {exerciseCount}種目 <span className="separator px-0.5">/</span>{' '}
-            {completeCount}セット記録
+      <div className="record-summary flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 py-1 text-xs text-app-ink/60">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="whitespace-nowrap tabular-nums">
+            {exerciseCount}種目 · {completeCount}セット
           </span>
           {onOpenMenuBoard && (
             <button
               type="button"
               aria-label="メニュー表を開く"
-              className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-app-ink/[0.06] px-2.5 text-xs font-medium text-app-ink/80 active:bg-app-ink/12"
+              className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-app-ink/[0.06] px-2 text-xs font-medium text-app-ink/80 active:bg-app-ink/12"
               onClick={onOpenMenuBoard}
             >
               <svg
@@ -172,15 +171,17 @@ export const RecordControls = memo(function RecordControls({
               >
                 <path d="M3 4.5h10M3 8h10M3 11.5h6.5" />
               </svg>
-              <span>メニュー表</span>
+              <span>メニュー</span>
             </button>
           )}
         </div>
-        <div className="flex flex-wrap justify-end gap-2 [&_button[aria-pressed=false]]:text-app-ink/75!">
+        <div className="flex shrink-0 items-center justify-end gap-1.5 [&_button[aria-pressed=false]]:text-app-ink/75!">
           {(hasStrength || !hasCardio) && (
             <Segmented
               strong
-              className={hasCardio ? 'unit-switch w-24' : 'unit-switch w-28'}
+              className={
+                hasCardio ? 'unit-switch w-[4.75rem]' : 'unit-switch w-24'
+              }
               aria-label="重量の表示単位"
             >
               <SegmentedButton
@@ -202,7 +203,7 @@ export const RecordControls = memo(function RecordControls({
           {hasCardio && (
             <Segmented
               strong
-              className="time-unit-switch w-24"
+              className="time-unit-switch w-[4.25rem]"
               aria-label="時間の入力単位"
             >
               <SegmentedButton

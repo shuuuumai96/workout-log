@@ -17,12 +17,7 @@ import {
 import { dateLabel, shiftDate } from '../../lib/dates';
 import { isExpectedRequestError, logClassifiedError } from '../../lib/logger';
 import { HomeCalendar } from './HomeCalendar';
-import {
-  formatHomeVolume,
-  homeOverview,
-  OVERVIEW_DAYS,
-  RECENT_PERIODS,
-} from './homeOverview';
+import { homeOverview, OVERVIEW_DAYS } from './homeOverview';
 import { TodayOverview } from './TodayOverview';
 
 const MONTH_PREFIX_LENGTH = 7;
@@ -175,19 +170,6 @@ export default function Home({
     };
   }, [dirty, serverOverview, today, workingData]);
 
-  const periodVolume = useMemo(
-    () =>
-      RECENT_PERIODS.map((days) => {
-        const startDate = shiftDate(today, -(days - 1));
-        const kilograms = overview.totals
-          .filter((row) => row.date >= startDate && row.date <= today)
-          .reduce((sum, row) => sum + row.volume, 0);
-
-        return formatHomeVolume(kilograms);
-      }),
-    [overview.totals, today],
-  );
-
   function changeMonth(nextMonth: string) {
     setCalendar((current) => ({
       month: nextMonth,
@@ -263,7 +245,7 @@ export default function Home({
                   summary.exerciseCount +
                   '種目 · ' +
                   summary.completed +
-                  'セット完了'
+                  'セット'
                 }
                 onClick={() => onSelectDate(summary.date)}
               />
@@ -271,35 +253,9 @@ export default function Home({
           </List>
         ) : (
           <p className="home-muted text-xs text-app-ink/60 home-empty-recent py-3">
-            記録を追加すると、ここから見返せます。
+            まだ記録がありません
           </p>
         )}
-      </Block>
-
-      <Block
-        component="section"
-        strong
-        inset
-        className="home-volume-section mx-0! my-6! rounded-2xl! border-0 p-4! ring-1 ring-app-ink/[0.06]"
-      >
-        <div className="home-volume-heading flex flex-wrap items-baseline justify-between gap-2 [&>span]:text-xs [&>span]:text-app-ink/60">
-          <h2>総負荷量</h2>
-          <span>完了済みの通常重量種目</span>
-        </div>
-        <dl className="home-volume-list mt-4 grid grid-cols-2 gap-4 [&_dt]:text-xs [&_dt]:text-app-ink/60 [&_dd]:text-2xl [&_dd]:font-bold [&_dd]:tracking-tight [&_dd]:tabular-nums [&_dd>span]:ml-1 [&_dd>span]:text-xs [&_dd>span]:font-medium">
-          {RECENT_PERIODS.map((days, index) => (
-            <div key={days}>
-              <dt>過去{days}日</dt>
-              <dd>
-                {periodVolume[index].value}
-                <span>{periodVolume[index].unit}</span>
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <p className="home-volume-note text-xs text-app-ink/60">
-          ウォームアップ、自重、アシスト、有酸素は含みません。
-        </p>
       </Block>
     </div>
   );

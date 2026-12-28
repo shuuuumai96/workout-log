@@ -101,6 +101,8 @@ test('標準ゴシックと各ページのスマートフォン表示を確認�
   await page.goto('/');
   await expect(page.locator('.status')).toHaveText('保存済み');
   await expect(page.locator('.home-today .home-completed')).toHaveText('7');
+  await expect(page.locator('.home-volume-today')).toContainText('4.95');
+  await expect(page.locator('.home-cardio-today')).toContainText('40:00');
   const volume = page.getByRole('figure', { name: '過去7日間の総負荷量' });
   const cardio = page.getByRole('figure', {
     name: '過去7日間の有酸素運動時間',
@@ -122,7 +124,7 @@ test('標準ゴシックと各ページのスマートフォン表示を確認�
     .click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await capture('10-set-details');
-  await page.getByRole('button', { name: '詳細を閉じる' }).click();
+  await page.getByRole('button', { name: '閉じる' }).click();
   await page.goto(`/record/exercises?date=${today}`);
   await expect(page.getByRole('heading', { name: '種目を選択' })).toBeVisible();
   await capture('03-selection');
@@ -144,7 +146,8 @@ test('標準ゴシックと各ページのスマートフォン表示を確認�
   await expect(page.getByRole('heading', { name: '種目の管理' })).toBeVisible();
   await capture('07-exercises');
   await page.goto(`/record?date=${today}`);
-  await page.getByRole('button', { name: '今日の成果を見る' }).click();
+  await page.getByRole('button', { name: '成果を見る' }).click();
+  await expect(page.locator('.session-receipt')).toBeVisible();
   await capture('08-summary');
   await page.goto(`/record/exercises?date=${today}`);
   await page.getByRole('button', { name: '種目を登録', exact: true }).click();

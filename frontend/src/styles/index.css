@@ -122,7 +122,7 @@
 /* 週表示では固定された日付索引の下に移動先を表示する。 */
 .history-list:has(> .notebook-index[data-period='week'])
   :is(.history-day, .history-exercise) {
-  @apply scroll-mt-56;
+  @apply scroll-mt-40;
 }
 
 .app-scroll:has(dialog[open]) {

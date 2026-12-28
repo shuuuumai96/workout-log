@@ -248,8 +248,7 @@ test('日別ノートで全メモを読み、週・前回へ移動して日付�
       exact: true,
     }),
   ).toBeInViewport();
-  await page.getByText('期間・種目で絞り込む', { exact: true }).click();
-  await page.locator('.history-extra-filters > summary').click();
+  await page.getByText('絞り込み', { exact: true }).click();
   await page
     .getByRole('combobox', { name: 'セットの状態', exact: true })
     .selectOption('completed');

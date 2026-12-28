@@ -423,11 +423,20 @@ export default function ExerciseSelection({
                             type: 'button',
                             'aria-label': choice.name,
                           }}
-                          title={choice.name}
-                          subtitle={
-                            choice.existing?.is_favorite
-                              ? 'お気に入り'
-                              : undefined
+                          title={
+                            choice.existing?.is_favorite ? (
+                              <span className="inline-flex items-center gap-1.5">
+                                <span>{choice.name}</span>
+                                <span
+                                  className="text-xs text-amber-500"
+                                  aria-hidden="true"
+                                >
+                                  ★
+                                </span>
+                              </span>
+                            ) : (
+                              choice.name
+                            )
                           }
                           after={
                             completed

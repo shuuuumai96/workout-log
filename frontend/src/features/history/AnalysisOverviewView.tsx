@@ -59,12 +59,12 @@ const OVERVIEW_HERO_STRATEGIES: Record<OverviewMetric, OverviewHeroStrategy> = {
     formatBucket: (bucket) => ({
       value: formatNumber(bucket.sets, 0),
       unit: 'セット',
-      subtext: `${bucket.titleLabel} · ${bucket.days}日実施`,
+      subtext: `${bucket.titleLabel} · ${bucket.days}日`,
     }),
     formatSummary: (totals, rangeCaption, recordedDayDivisor) => ({
       value: formatNumber(totals.totalSets, 0),
       unit: 'セット',
-      subtext: `${rangeCaption} · ${totals.totalDays}日実施（1回平均 ${formatNumber(totals.totalSets / recordedDayDivisor, 1)}セット）`,
+      subtext: `${rangeCaption} · ${totals.totalDays}日 · 平均 ${formatNumber(totals.totalSets / recordedDayDivisor, 1)}/回`,
     }),
   },
   volume: {
@@ -74,7 +74,7 @@ const OVERVIEW_HERO_STRATEGIES: Record<OverviewMetric, OverviewHeroStrategy> = {
       return {
         value: vol.value,
         unit: vol.unit,
-        subtext: `${bucket.titleLabel} · ${bucket.days}日実施（${bucket.sets}セット）`,
+        subtext: `${bucket.titleLabel} · ${bucket.days}日 · ${bucket.sets}セット`,
       };
     },
     formatSummary: (totals, rangeCaption, recordedDayDivisor) => {
@@ -84,7 +84,7 @@ const OVERVIEW_HERO_STRATEGIES: Record<OverviewMetric, OverviewHeroStrategy> = {
       return {
         value: vol.value,
         unit: vol.unit,
-        subtext: `${rangeCaption} · 1回平均 ${avg.value}${avg.unit}（${totals.totalDays}日実施）`,
+        subtext: `${rangeCaption} · ${totals.totalDays}日 · 平均 ${avg.value}${avg.unit}/回`,
       };
     },
   },
@@ -92,24 +92,24 @@ const OVERVIEW_HERO_STRATEGIES: Record<OverviewMetric, OverviewHeroStrategy> = {
     formatBucket: (bucket) => ({
       value: formatNumber(bucket.days, 0),
       unit: '日',
-      subtext: `${bucket.titleLabel} · ${bucket.days}日実施`,
+      subtext: bucket.titleLabel,
     }),
     formatSummary: (totals, rangeCaption) => ({
       value: formatNumber(totals.totalDays, 0),
       unit: '日',
-      subtext: `${rangeCaption} · 合計 ${formatNumber(totals.totalSets, 0)}セット実施`,
+      subtext: `${rangeCaption} · ${formatNumber(totals.totalSets, 0)}セット`,
     }),
   },
   cardio: {
     formatBucket: (bucket) => ({
       value: formatNumber(bucket.cardio, 1),
       unit: '分',
-      subtext: `${bucket.titleLabel} · 距離 ${formatNumber(bucket.distance_km, 1)} km`,
+      subtext: `${bucket.titleLabel} · ${formatNumber(bucket.distance_km, 1)} km`,
     }),
     formatSummary: (totals, rangeCaption) => ({
       value: formatNumber(totals.totalCardioSeconds / SECONDS_PER_MINUTE, 0),
       unit: '分',
-      subtext: `${rangeCaption} · 合計 ${formatNumber(totals.totalDistanceKm, 1)} km`,
+      subtext: `${rangeCaption} · ${formatNumber(totals.totalDistanceKm, 1)} km`,
     }),
   },
 };
@@ -160,9 +160,7 @@ function OverviewHighlightsGrid({
             {volume.unit}
           </span>
         </p>
-        <p className="mt-1.5! mb-0! text-xs text-app-ink/55">
-          通常の重量種目合計
-        </p>
+        <p className="mt-1.5! mb-0! text-xs text-app-ink/55">通常重量</p>
       </AnalysisCard>
 
       <AnalysisCard compact>
@@ -197,12 +195,7 @@ function MuscleBalanceCard({
   return (
     <AnalysisCard ariaLabel="部位別のバランス">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <div>
-          <h3 className="text-base font-semibold">部位別のバランス</h3>
-          <p className="my-0.5! text-xs text-app-ink/55">
-            部位をタップするとグラフと種目を絞り込めます
-          </p>
-        </div>
+        <h3 className="text-base font-semibold">部位別のバランス</h3>
         {selectedMuscle && (
           <Button
             rounded
@@ -394,17 +387,13 @@ export function AnalysisOverviewView({
 
     if (activeBucket) {
       return {
-        caption: '選択した期間',
+        caption: '選択中',
         ...strategy.formatBucket(activeBucket),
       };
     }
 
-    const caption = selectedMuscle
-      ? `${selectedMuscle} · 期間合計`
-      : '期間合計';
-
     return {
-      caption,
+      caption: selectedMuscle || '',
       ...strategy.formatSummary(
         totals,
         rangeCaption,
@@ -434,7 +423,8 @@ export function AnalysisOverviewView({
         <div className="history-chart-title mb-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-xs! font-semibold! tracking-wide text-app-ink/55">
-              {descriptor.label}（{heroDisplay.caption}）
+              {descriptor.label}
+              {heroDisplay.caption ? ` · ${heroDisplay.caption}` : ''}
             </h2>
             {activeBucket ? (
               <div className="flex items-center gap-2">
@@ -537,10 +527,6 @@ export function AnalysisOverviewView({
             </Suspense>
           </div>
         )}
-
-        <p className="history-chart-note mt-2! mb-0! text-[11px] text-app-ink/50">
-          完了済みのセットを集計（ウォームアップ除外）。棒をタップすると詳細を確認できます。
-        </p>
       </AnalysisCard>
 
       <OverviewHighlightsGrid {...totals} />

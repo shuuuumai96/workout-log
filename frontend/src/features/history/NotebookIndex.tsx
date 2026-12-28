@@ -41,7 +41,7 @@ const CALENDAR = {
     label: '週',
     periodOf: notebookWeek,
     title: (start: string) =>
-      `${Number(start.slice(0, 4))}年 ${dateLabel(start)}〜`,
+      `${Number(start.slice(0, 4))}年 ${Number(start.slice(5, 7))}/${Number(start.slice(8, 10))}〜`,
     grid: (start: string) => ({
       dates: weekDates(start),
       leadingDates: [],
@@ -170,56 +170,58 @@ function NotebookCalendar({
       data-period={period}
       className={`notebook-index -mx-4 bg-app-surface px-4 pb-2 ${calendar.navClass}`}
     >
-      <div className="rounded-2xl border border-app-ink/[0.07] bg-app-panel px-3 pt-2 pb-3 sm:px-5">
-        <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1">
-          <span className="col-start-2 row-start-1 text-center text-lg leading-tight font-semibold tabular-nums">
-            {calendar.title(current)}
-          </span>
-          {PAGE_DIRECTIONS.map(({ label, iconDirection, offset }) => {
-            const target = periods[index + offset];
+      <div className="rounded-2xl border border-app-ink/[0.07] bg-app-panel px-3 pt-2 pb-2.5 sm:px-5">
+        <div className="flex items-center justify-between gap-1.5">
+          <div className="flex min-w-0 items-center gap-0.5">
+            {PAGE_DIRECTIONS.map(({ label, iconDirection, offset }) => {
+              const target = periods[index + offset];
 
-            return (
-              <Button
-                key={label}
-                rounded
-                large
-                inline
-                clear
-                className="row-start-1 size-11! p-0! text-app-ink/75!"
-                aria-label={`${label}の記録${calendar.label}`}
-                disabled={!target}
-                onClick={() => turnPage(target)}
-              >
-                <ChevronIcon direction={iconDirection} className="size-5" />
-              </Button>
-            );
-          })}
+              return (
+                <Button
+                  key={label}
+                  rounded
+                  large
+                  inline
+                  clear
+                  className={`${offset === 1 ? 'order-1' : 'order-3'} size-9! shrink-0 p-0! text-app-ink/75!`}
+                  aria-label={`${label}の記録${calendar.label}`}
+                  disabled={!target}
+                  onClick={() => turnPage(target)}
+                >
+                  <ChevronIcon direction={iconDirection} className="size-4.5" />
+                </Button>
+              );
+            })}
+            <span className="order-2 truncate px-1 text-base leading-tight font-semibold tabular-nums">
+              {calendar.title(current)}
+            </span>
+          </div>
+          <Segmented
+            strong
+            rounded
+            role="group"
+            aria-label="日付索引の表示単位"
+            className="w-24! shrink-0"
+          >
+            {PERIODS.map((option) => {
+              const active = option === period;
+              const { label } = CALENDAR[option];
+
+              return (
+                <SegmentedButton
+                  key={option}
+                  className="min-h-8! text-xs! font-medium!"
+                  active={active}
+                  aria-pressed={active}
+                  aria-label={`${label}表示`}
+                  onClick={() => changePeriod(option)}
+                >
+                  {label}
+                </SegmentedButton>
+              );
+            })}
+          </Segmented>
         </div>
-        <Segmented
-          strong
-          rounded
-          role="group"
-          aria-label="日付索引の表示単位"
-          className="mx-auto mt-2 w-36!"
-        >
-          {PERIODS.map((option) => {
-            const active = option === period;
-            const { label } = CALENDAR[option];
-
-            return (
-              <SegmentedButton
-                key={option}
-                className="min-h-11! text-sm! font-medium!"
-                active={active}
-                aria-pressed={active}
-                aria-label={`${label}表示`}
-                onClick={() => changePeriod(option)}
-              >
-                {label}
-              </SegmentedButton>
-            );
-          })}
-        </Segmented>
         <div
           className="overflow-x-clip touch-pan-y touch-pinch-zoom"
           {...calendarSwipe.handlers}
@@ -228,7 +230,7 @@ function NotebookCalendar({
             <div
               key={`${period}-${current}`}
               data-direction={direction}
-              className="date-calendar-grid mt-5 grid grid-cols-7"
+              className="date-calendar-grid mt-2.5 grid grid-cols-7"
             >
               {WEEKDAYS.map((day) => (
                 <span

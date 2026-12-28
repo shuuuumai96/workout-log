@@ -4,7 +4,7 @@ import { useSheetDrag } from './useSheetDrag';
 
 export function BottomSheet({
   title,
-  closeLabel = '詳細を閉じる',
+  closeLabel = '閉じる',
   onClose,
   children,
 }: {

@@ -3,7 +3,6 @@ import { Block, Button } from 'konsta/react';
 import { memo, useMemo } from 'react';
 import { removeLinkFromSupersets } from '../../../../shared/superset';
 import { SetRow } from './SetRow';
-import { dateLabel } from '../../lib/dates';
 import { equipmentNames } from '../../lib/labels';
 import { clonedSet } from '../../journal';
 import { useFlipList } from './useFlipList';
@@ -50,7 +49,6 @@ export const ExercisePanel = memo(function ExercisePanel({
     link,
     occurrenceLabel,
     sets,
-    completeCount,
     previousDate,
     previousSets,
     bestSetIds,
@@ -125,7 +123,6 @@ export const ExercisePanel = memo(function ExercisePanel({
           </div>
           <small className="text-app-ink/55!">
             {exercise.muscle_group} · {equipmentNames[exercise.equipment]}
-            {completeCount > 0 ? ` · ${completeCount}セット記録` : ''}
           </small>
           {link.notes.trim() && (
             <p className="exercise-target-note mt-2 mb-0 border-l-2 border-primary/50 pl-2.5 text-xs leading-relaxed whitespace-pre-wrap text-app-ink/70 [overflow-wrap:anywhere]">
@@ -213,13 +210,16 @@ export const ExercisePanel = memo(function ExercisePanel({
       </div>
       {previousDate && (
         <div className="previous-summary flex items-center justify-between gap-2 px-4 pt-1 pb-2 text-xs text-app-ink/60">
-          <span>前回 {dateLabel(previousDate)}</span>
+          <span className="tabular-nums">
+            前回 {Number(previousDate.slice(5, 7))}/
+            {Number(previousDate.slice(8, 10))}
+          </span>
           <Button
             rounded
             large
             inline
             clear
-            className="text-button"
+            className="text-button h-8! text-xs!"
             onClick={() =>
               update((d) => {
                 d.sets.push(
@@ -230,7 +230,7 @@ export const ExercisePanel = memo(function ExercisePanel({
               })
             }
           >
-            前回の全セットを追加
+            前回をコピー
           </Button>
         </div>
       )}

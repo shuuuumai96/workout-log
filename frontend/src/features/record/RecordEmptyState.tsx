@@ -40,7 +40,6 @@ export function RecordEmptyState({
   return (
     <div className="record-empty space-y-4 py-12 text-center">
       <h2>この日の記録はありません</h2>
-      <p>実施した種目を追加して、重量と回数を入力します。</p>
       <Button rounded large inline className="primary" onClick={onPickExercise}>
         ＋ 最初の種目を追加
       </Button>

@@ -123,7 +123,7 @@ const HistoryDayCard = memo(
                         rounded
                         inline
                         clear
-                        className="h-auto! min-h-8! shrink-0 gap-1 px-0! text-sm! font-medium!"
+                        className="h-auto! min-h-8! shrink-0 gap-1 px-0! text-xs! font-medium! tabular-nums"
                         colors={{ textIos: 'text-app-action' }}
                         aria-label={`前回 ${olderLabel}の${exercise.name}へ移動`}
                         onClick={() =>
@@ -133,7 +133,10 @@ const HistoryDayCard = memo(
                           )
                         }
                       >
-                        <span>前回 {olderLabel}</span>
+                        <span>
+                          前回 {Number(older.date.slice(5, 7))}/
+                          {Number(older.date.slice(8, 10))}
+                        </span>
                         <ArrowIcon
                           direction="down"
                           className="size-3.5 opacity-80"

@@ -67,7 +67,7 @@ export function SetFeedback({
 
   return (
     <div
-      className={`set-result text-sm text-app-ink/55 ${best ? 'set-best text-green-700 dark:text-green-300' : ''}`}
+      className={`set-result flex flex-wrap items-baseline gap-2 text-sm text-app-ink/55 ${best ? 'set-best text-green-700 dark:text-green-300' : ''}`}
     >
       <span>{best ? '★ 過去最高重量' : difference || '記録しました'}</span>
       {best && difference && <small>{difference}</small>}

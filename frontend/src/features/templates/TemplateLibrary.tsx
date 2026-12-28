@@ -62,9 +62,6 @@ export function TemplateLibrary() {
           ＋ 新規作成
         </Button>
       </PageHeading>
-      <p className="muted text-sm text-app-ink/55">
-        作成したテンプレートは、ホームのメニュー表や記録画面から1タップで追加できます。
-      </p>
 
       {editing && (
         <TemplateForm
@@ -108,8 +105,7 @@ export function TemplateLibrary() {
           inset
           className="panel mx-0! my-5! py-8! text-center text-sm text-app-ink/60"
         >
-          テンプレートはまだありません。右上の「＋
-          新規作成」、または記録画面下部の「テンプレートとして保存」から作成できます。
+          テンプレートはまだありません
         </Block>
       ) : (
         <Block

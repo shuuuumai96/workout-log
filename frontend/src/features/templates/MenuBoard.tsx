@@ -106,11 +106,8 @@ export function MenuBoard({
       )}
 
       {templates.length === 0 ? (
-        <div className="space-y-2 py-2">
-          <p className="m-0 text-sm text-app-ink/60">
-            よく行うメニューと目標メモを登録しておくと、ここからタブで切り替えて確認・1タップ適用できます。
-          </p>
-          {onManageTemplates && (
+        <div className="py-1">
+          {onManageTemplates ? (
             <button
               type="button"
               className="cursor-pointer text-sm font-medium text-app-action"
@@ -118,6 +115,10 @@ export function MenuBoard({
             >
               ＋ テンプレートを作成
             </button>
+          ) : (
+            <p className="m-0 text-sm text-app-ink/55">
+              テンプレートはまだありません
+            </p>
           )}
         </div>
       ) : (

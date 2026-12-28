@@ -178,7 +178,9 @@ export default function History({
     ],
   );
 
-  const activeFilters = Boolean(muscle || historyCompletion !== 'all');
+  const activeFilters = Boolean(
+    period !== 'all' || exerciseId || muscle || historyCompletion !== 'all',
+  );
 
   function reset() {
     setPeriod('all');
@@ -193,7 +195,7 @@ export default function History({
     <div className="history-page">
       <PageHeading title="履歴" className="mb-3">
         <span className="text-sm text-app-ink/65">
-          {historyData.totalRecordedDays}日分の記録
+          {historyData.totalRecordedDays}日分
         </span>
       </PageHeading>
       <Segmented
@@ -235,12 +237,7 @@ export default function History({
         <>
           <details className="mb-3">
             <summary className="flex min-h-11 list-none items-center justify-between gap-2 rounded-xl px-1 text-sm font-medium text-app-ink/75 [&::-webkit-details-marker]:hidden">
-              <span>
-                期間・種目で絞り込む
-                {activeFilters || period !== 'all' || exerciseId
-                  ? '（指定あり）'
-                  : ''}
-              </span>
+              <span>絞り込み{activeFilters ? '（指定あり）' : ''}</span>
               <DisclosureChevron />
             </summary>
             <div className="history-filters mb-5 space-y-3 rounded-2xl border border-app-ink/[0.07] bg-app-panel p-4">
@@ -271,6 +268,35 @@ export default function History({
                         {exercise.is_archived ? '（非表示）' : ''}
                       </option>
                     ))}
+                  </select>
+                </label>
+                <label>
+                  部位
+                  <select
+                    value={muscle}
+                    onChange={(event) => setMuscle(event.target.value)}
+                  >
+                    <option value="">すべての部位</option>
+                    {[
+                      ...new Set(
+                        exercises.map((exercise) => exercise.muscle_group),
+                      ),
+                    ].map((group) => (
+                      <option key={group}>{group}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  セットの状態
+                  <select
+                    value={historyCompletion}
+                    onChange={(event) =>
+                      setHistoryCompletion(event.target.value)
+                    }
+                  >
+                    <option value="all">すべて</option>
+                    <option value="completed">完了済み</option>
+                    <option value="incomplete">未完了</option>
                   </select>
                 </label>
               </div>
@@ -307,43 +333,6 @@ export default function History({
                   </label>
                 </div>
               )}
-              <details className="history-extra-filters text-sm text-app-ink/65">
-                <summary className="flex min-h-10 list-none items-center justify-between gap-2 font-medium [&::-webkit-details-marker]:hidden">
-                  <span>絞り込み{activeFilters && '（指定あり）'}</span>
-                  <DisclosureChevron />
-                </summary>
-                <div className="history-basic-filters grid grid-cols-2 gap-3">
-                  <label>
-                    部位
-                    <select
-                      value={muscle}
-                      onChange={(event) => setMuscle(event.target.value)}
-                    >
-                      <option value="">すべての部位</option>
-                      {[
-                        ...new Set(
-                          exercises.map((exercise) => exercise.muscle_group),
-                        ),
-                      ].map((group) => (
-                        <option key={group}>{group}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    セットの状態
-                    <select
-                      value={historyCompletion}
-                      onChange={(event) =>
-                        setHistoryCompletion(event.target.value)
-                      }
-                    >
-                      <option value="all">すべて</option>
-                      <option value="completed">完了済み</option>
-                      <option value="incomplete">未完了</option>
-                    </select>
-                  </label>
-                </div>
-              </details>
               {invalidRange && (
                 <p
                   className="history-range-error text-sm text-red-600 dark:text-red-300"
