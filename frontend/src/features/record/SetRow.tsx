@@ -26,6 +26,7 @@ export const SetRow = memo(function SetRow({
   active,
   expanded,
   swipeOpen,
+  isPersonalBest = false,
 }: {
   exercise: ExerciseRecord;
   columns: InputColumn[];
@@ -35,6 +36,7 @@ export const SetRow = memo(function SetRow({
   active: boolean;
   expanded: boolean;
   swipeOpen: boolean;
+  isPersonalBest?: boolean;
 }) {
   const {
     meta: { unit, timeUnit, factor },
@@ -163,6 +165,11 @@ export const SetRow = memo(function SetRow({
                   </span>
                   <span className="sr-only">実施済み</span>
                 </>
+              )}
+              {isPersonalBest && (
+                <small className="set-pr font-semibold text-emerald-700 dark:text-emerald-300">
+                  ★PR
+                </small>
               )}
               {badge && <small>{badge}</small>}
             </span>

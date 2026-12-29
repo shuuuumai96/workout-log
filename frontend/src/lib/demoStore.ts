@@ -16,7 +16,7 @@ import { CACHE_STORAGE_KEYS, DRAFT_STORAGE_PREFIX } from './earlyFetch';
 import { identity } from './identity';
 import { isValidLocalSnapshot, type LocalSnapshot } from './snapshotIntegrity';
 
-const DEMO_STORAGE_KEY = 'workout-log-demo-state-v2';
+const DEMO_STORAGE_KEY = 'workout-log-demo-state-v3';
 const INITIAL_REVISION = 1;
 const CARDIO_DURATION_LONG_SEC = 1200;
 const CARDIO_DURATION_SHORT_SEC = 900;
@@ -204,6 +204,7 @@ export function createDemoSeedState(today = localDate()): AppState {
       uses_assistance: false,
       is_favorite: true,
       is_archived: false,
+      setting_note: 'セーフティバー高さ3・中指を81cmライン',
     },
     lat: {
       ...createMeta(timestamp),
@@ -214,6 +215,7 @@ export function createDemoSeedState(today = localDate()): AppState {
       uses_assistance: false,
       is_favorite: false,
       is_archived: false,
+      setting_note: '膝パッド上から3番目・広めグリップ',
     },
     squat: {
       ...createMeta(timestamp),
@@ -224,6 +226,7 @@ export function createDemoSeedState(today = localDate()): AppState {
       uses_assistance: false,
       is_favorite: true,
       is_archived: false,
+      setting_note: '',
     },
     bike: {
       ...createMeta(timestamp),
@@ -234,6 +237,7 @@ export function createDemoSeedState(today = localDate()): AppState {
       uses_assistance: false,
       is_favorite: false,
       is_archived: false,
+      setting_note: '',
     },
   };
 

@@ -11,9 +11,11 @@ import {
   or,
   sql,
 } from 'drizzle-orm';
-import { GRAMS_PER_KG } from '../../shared/domain.js';
+import { GRAMS_PER_KG, ONE_RM_DIVISOR } from '../../shared/domain.js';
 import { exerciseKind } from '../../shared/exerciseRules.js';
+import { NO_WEIGHT_REPS_KEY } from '../../shared/personalBest.js';
 import { groupBy } from '../../shared/recordIndex.js';
+import { SET_TYPES } from '../../shared/setFields.js';
 import type {
   AppState,
   BootstrapData,
@@ -30,6 +32,7 @@ import {
   exercises,
   linkMetrics,
   settings,
+  strengthSets,
   templateExercises,
   workoutExercises,
   workoutSessions,
@@ -298,6 +301,7 @@ export function readExercisesPreviousContext(
         max_weight_g: sql<
           number | null
         >`MAX(${linkMetrics.non_warmup_completed_max_g})`,
+        max_1rm_x40g: sql<number>`MAX(${linkMetrics.non_warmup_completed_1rm_x40g})`,
       })
       .from(linkMetrics)
       .where(
@@ -311,18 +315,77 @@ export function readExercisesPreviousContext(
   );
   const previousDateByExercise = new Map<string, string>();
   const maxByExercise = new Map<string, number>();
+  const max1rmByExercise = new Map<string, number>();
 
   for (const row of prevSummaryRows) {
     previousDateByExercise.set(row.exercise_id, row.local_date);
     const exercise = exercisesById.get(row.exercise_id);
 
-    if (
-      row.max_weight_g != null &&
-      exercise &&
-      exerciseKind(exercise) === 'weighted'
-    ) {
-      maxByExercise.set(row.exercise_id, row.max_weight_g / GRAMS_PER_KG);
+    if (exercise && exerciseKind(exercise) === 'weighted') {
+      if (row.max_weight_g != null) {
+        maxByExercise.set(row.exercise_id, row.max_weight_g / GRAMS_PER_KG);
+      }
+
+      if (row.max_1rm_x40g > 0) {
+        max1rmByExercise.set(
+          row.exercise_id,
+          row.max_1rm_x40g / (GRAMS_PER_KG * ONE_RM_DIVISOR),
+        );
+      }
     }
+  }
+
+  const repsEligibleExerciseIds = exerciseIds.filter((id) => {
+    const exercise = exercisesById.get(id);
+
+    if (!exercise) {
+      return false;
+    }
+
+    const kind = exerciseKind(exercise);
+
+    return kind === 'weighted' || kind === 'bodyweight';
+  });
+  const repsByWeightRows = queryInSqliteChunks(repsEligibleExerciseIds, (ids) =>
+    db
+      .select({
+        exercise_id: workoutExercises.exercise_id,
+        weight_g: strengthSets.weight_g,
+        max_reps: sql<number>`MAX(${strengthSets.reps})`,
+      })
+      .from(strengthSets)
+      .innerJoin(
+        workoutExercises,
+        eq(workoutExercises.id, strengthSets.workout_exercise_id),
+      )
+      .innerJoin(
+        workoutSessions,
+        eq(workoutSessions.id, workoutExercises.session_id),
+      )
+      .where(
+        and(
+          inArray(workoutExercises.exercise_id, ids),
+          lt(workoutSessions.local_date, date.value),
+          eq(strengthSets.is_completed, true),
+          sql`${strengthSets.set_type} != ${SET_TYPES.WARMUP}`,
+          gt(strengthSets.reps, 0),
+        ),
+      )
+      .groupBy(workoutExercises.exercise_id, strengthSets.weight_g)
+      .all(),
+  );
+  const maxRepsByWeightByExercise = new Map<string, Record<string, number>>();
+
+  for (const row of repsByWeightRows) {
+    if (row.max_reps <= 0) {
+      continue;
+    }
+
+    const bucket = maxRepsByWeightByExercise.get(row.exercise_id) ?? {};
+
+    bucket[row.weight_g === null ? NO_WEIGHT_REPS_KEY : String(row.weight_g)] =
+      row.max_reps;
+    maxRepsByWeightByExercise.set(row.exercise_id, bucket);
   }
 
   const prevDates = [...new Set(previousDateByExercise.values())];
@@ -384,6 +447,8 @@ export function readExercisesPreviousContext(
       links,
       sets,
       previousMaximum: maxByExercise.get(exerciseId) ?? null,
+      previousMaxEstimated1rm: max1rmByExercise.get(exerciseId) ?? null,
+      previousMaxRepsByWeight: maxRepsByWeightByExercise.get(exerciseId) ?? {},
     };
   });
 }

@@ -18,6 +18,7 @@ export function fixture() {
     uses_assistance: false,
     is_favorite: false,
     is_archived: false,
+    setting_note: '',
   });
   state.workouts.push({ ...common(), local_date: '2026-11-01', notes: '記録' });
   state.workout_exercises.push({

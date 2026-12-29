@@ -43,6 +43,7 @@ function recordedState(): AppState {
     uses_assistance: false,
     is_favorite: false,
     is_archived: false,
+    setting_note: '',
   };
   const workout = { ...identity(), local_date: localDate(), notes: '' };
   const link = {

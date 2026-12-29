@@ -1,6 +1,9 @@
 import { Button, List, ListInput } from 'konsta/react';
 import { useId, useState } from 'react';
-import type { ExerciseRecord } from '../../../../shared/schemas';
+import {
+  TEXT_MAX_LENGTH,
+  type ExerciseRecord,
+} from '../../../../shared/schemas';
 import { trackingForEquipment } from '../../../../shared/exerciseRules';
 import { ConfirmSheet } from '../../components/ConfirmSheet';
 import { equipmentNames, muscleGroups } from '../../lib/labels';
@@ -40,6 +43,7 @@ export function ExerciseForm({
           const equipment = String(
             fields.get('equipment'),
           ) as ExerciseRecord['equipment'];
+          const settingNote = String(fields.get('setting_note') ?? '').trim();
           const nextRecord: ExerciseRecord = {
             ...(initial || identity()),
             updated_at: stamp(),
@@ -49,6 +53,7 @@ export function ExerciseForm({
             ...trackingForEquipment(equipment),
             is_archived: initial?.is_archived || false,
             is_favorite: initial?.is_favorite || false,
+            setting_note: settingNote,
           };
 
           if (initial && equipment !== initial.equipment) {
@@ -95,6 +100,19 @@ export function ExerciseForm({
               </option>
             ))}
           </ListInput>
+          <ListInput
+            label={
+              <label htmlFor={inputId + '-setting-note'}>
+                セッティングメモ（任意）
+              </label>
+            }
+            inputId={inputId + '-setting-note'}
+            type="textarea"
+            name="setting_note"
+            placeholder="例：シート高さ4・ピン位置3・ナローグリップ"
+            defaultValue={initial?.setting_note ?? ''}
+            maxLength={TEXT_MAX_LENGTH}
+          />
         </List>
         <div className="actions flex flex-wrap items-center gap-2">
           <Button rounded large inline clear type="button" onClick={onCancel}>

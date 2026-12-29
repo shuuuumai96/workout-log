@@ -66,6 +66,9 @@ const analysisCatalogEntry = T.Composite([
     'tracking_type',
     'uses_assistance',
   ]),
+  T.Object({
+    setting_note: T.Optional(Exercise.properties.setting_note),
+  }),
 ]);
 
 const analysisSetRow = T.Array(
@@ -218,6 +221,9 @@ export function createAnalysisExport(
         equipment: exercise.equipment,
         tracking_type: exercise.tracking_type,
         uses_assistance: exercise.uses_assistance,
+        ...(exercise.setting_note.trim()
+          ? { setting_note: exercise.setting_note }
+          : {}),
       },
     ]),
   );

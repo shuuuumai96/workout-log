@@ -12,8 +12,9 @@ import {
   deleteWorkoutExercise,
   reorderWorkoutExercises,
   saveExerciseNote,
+  saveExerciseSettingNote,
 } from './recordMutations';
-import { setColumns } from './setPresentation';
+import { formatPersonalBestLabel, setColumns } from './setPresentation';
 import { useFlipList } from './useFlipList';
 
 export const ExercisePanel = memo(function ExercisePanel({
@@ -58,7 +59,8 @@ export const ExercisePanel = memo(function ExercisePanel({
     sets,
     previousDate,
     previousSets,
-    bestSetIds,
+    bestKindsBySetId,
+    bestKinds,
   } = entry;
   const panelTitle = occurrenceLabel
     ? `${exercise.name}（${occurrenceLabel}）`
@@ -78,17 +80,20 @@ export const ExercisePanel = memo(function ExercisePanel({
 
   const [editingNote, setEditingNote] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
+  const [settingNoteDraft, setSettingNoteDraft] = useState('');
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const setOrderKey = sets.map((set) => set.id).join(',');
   const setFlip = useFlipList(setOrderKey);
 
   function openNoteEditor() {
+    setSettingNoteDraft(exercise.setting_note);
     setNoteDraft(link.notes);
     setEditingNote(true);
   }
 
   function handleSaveNote() {
     update((draft) => {
+      saveExerciseSettingNote(draft, exercise.id, settingNoteDraft);
       saveExerciseNote(draft, link.id, noteDraft);
     });
     setEditingNote(false);
@@ -144,6 +149,22 @@ export const ExercisePanel = memo(function ExercisePanel({
           <small className="text-app-ink/55!">
             {exercise.muscle_group} · {equipmentNames[exercise.equipment]}
           </small>
+          {exercise.setting_note.trim() && (
+            <button
+              type="button"
+              className="exercise-setting-note mt-1.5 mb-0 inline-flex max-w-full cursor-pointer items-start gap-1.5 rounded-lg bg-app-ink/[0.045] px-2.5 py-1 text-left text-xs leading-relaxed whitespace-pre-wrap text-app-ink/75 [overflow-wrap:anywhere] active:opacity-70"
+              onClick={openNoteEditor}
+            >
+              <span
+                aria-hidden="true"
+                className="shrink-0 text-[11px] text-app-ink/50"
+              >
+                設定
+              </span>
+              <span className="min-w-0">{exercise.setting_note}</span>
+              <span className="sr-only">（セッティングメモを編集）</span>
+            </button>
+          )}
           {link.notes.trim() && (
             <button
               type="button"
@@ -154,9 +175,9 @@ export const ExercisePanel = memo(function ExercisePanel({
               <span className="sr-only">（種目メモを編集）</span>
             </button>
           )}
-          {bestSetIds.size > 0 && (
+          {bestKinds.length > 0 && (
             <span className="exercise-best mt-1 inline-block text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-              ★ 過去最高重量
+              ★ {formatPersonalBestLabel(bestKinds, exercise)}
             </span>
           )}
           {supersetPartnerName && onJumpToPartner && (
@@ -277,6 +298,7 @@ export const ExercisePanel = memo(function ExercisePanel({
             active={active && set.id === currentSetId}
             expanded={expandedSetId === set.id}
             swipeOpen={swipedSetId === set.id}
+            isPersonalBest={bestKindsBySetId.has(set.id)}
           />
         ))}
       </div>
@@ -304,7 +326,16 @@ export const ExercisePanel = memo(function ExercisePanel({
             }}
           >
             <label>
-              種目メモ・目標
+              セッティングメモ（毎回表示）
+              <textarea
+                aria-label="セッティングメモ"
+                placeholder="シート高さ・ピン位置・グリップ幅など"
+                value={settingNoteDraft}
+                onChange={(event) => setSettingNoteDraft(event.target.value)}
+              />
+            </label>
+            <label>
+              今日の種目メモ・目標
               <textarea
                 aria-label="種目メモ"
                 placeholder="目標セットやフォームの意識ポイント"

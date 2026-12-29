@@ -36,6 +36,7 @@ function baseExercise(id = 'ex-1'): AppState['exercises'][number] {
     uses_assistance: false,
     is_favorite: false,
     is_archived: false,
+    setting_note: '',
     created_at: NOW,
     updated_at: NOW,
   };

@@ -1,4 +1,5 @@
 import { Button } from 'konsta/react';
+import type { PersonalBestKind } from '../../../../shared/personalBest';
 import type { ExerciseRecord, SetData } from '../../../../shared/schemas';
 import { INCLINE_UNITS } from '../../../../shared/setFields';
 import { BottomSheet } from '../../components/BottomSheet';
@@ -19,7 +20,7 @@ export function SetDetailSheet({
   index,
   count,
   nextSetIndex,
-  best,
+  bestKinds,
   onClose,
 }: {
   exercise: ExerciseRecord;
@@ -28,7 +29,7 @@ export function SetDetailSheet({
   index: number;
   count: number;
   nextSetIndex: number;
-  best: boolean;
+  bestKinds: readonly PersonalBestKind[];
   onClose: () => void;
 }) {
   const {
@@ -55,7 +56,7 @@ export function SetDetailSheet({
           exercise={exercise}
           set={set}
           previous={previous}
-          best={best}
+          bestKinds={bestKinds}
           unit={unit}
         />
         <div className="fields grid grid-cols-2 gap-4">

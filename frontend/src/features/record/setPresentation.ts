@@ -1,6 +1,7 @@
 import type { ExerciseRecord, SetData } from '../../../../shared/schemas';
 import { POUNDS_PER_KG, SECONDS_PER_MINUTE } from '../../../../shared/domain';
 import { EQUIPMENT, exerciseKind } from '../../../../shared/exerciseRules';
+import type { PersonalBestKind } from '../../../../shared/personalBest';
 import type { SetField } from '../../../../shared/setFields';
 
 const EMPTY_VALUE = '—';
@@ -122,4 +123,29 @@ export function previousLabel(
       : exerciseKind(exercise);
 
   return PREVIOUS_LABELS[kind](set, factor, timeUnit);
+}
+
+/** PR 種別配列を種目区分に合わせた日本語ラベルへ整形する。 */
+export function formatPersonalBestLabel(
+  kinds: readonly PersonalBestKind[],
+  exercise: Pick<
+    ExerciseRecord,
+    'tracking_type' | 'equipment' | 'uses_assistance'
+  >,
+): string {
+  const isBodyweight = exerciseKind(exercise) === 'bodyweight';
+
+  return kinds
+    .map((kind) => {
+      if (kind === 'weight') {
+        return '過去最高重量';
+      }
+
+      if (kind === 'estimated_1rm') {
+        return '推定1RM更新';
+      }
+
+      return isBodyweight ? '最多回数更新' : '同重量最多回数';
+    })
+    .join(' · ');
 }

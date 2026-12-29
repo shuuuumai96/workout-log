@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fixture } from './helpers/fixture.js';
@@ -493,6 +494,10 @@ test('link_metricsが日付移動・種目属性変更・削除・既存DB再構
     assert.equal(record2.lastUsed[strengthEx.id], '2026-11-05');
     assert.equal(record2.lastUsed[cardioEx.id], '2026-11-05');
     assert.equal(record2.previous[0]?.previousMaximum, 50);
+    assert.equal(record2.previous[0]?.previousMaxEstimated1rm, 62.5);
+    assert.deepEqual(record2.previous[0]?.previousMaxRepsByWeight, {
+      '50000': 10,
+    });
 
     const history1 = store.historyPage({ completion: 'all', limit: 40 });
 
@@ -806,5 +811,54 @@ test('readRecordDayのlastUsedは未使用種目混在時も部分カバリン�
     assert.match(plan, /COVERING INDEX link_metrics_exercise_completed_date/);
   } finally {
     store.close();
+  }
+});
+
+test('setting_note 列を持たない旧スキーマ DB を起動時に安全にアップグレードする', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'workout-log-migrate-'));
+  const path = join(folder, 'legacy.db');
+  const raw = new Database(path);
+
+  raw.run(`
+    CREATE TABLE migrations(version INTEGER PRIMARY KEY);
+    INSERT INTO migrations VALUES(2);
+    CREATE TABLE exercises(
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      muscle_group TEXT NOT NULL,
+      equipment TEXT NOT NULL,
+      tracking_type TEXT NOT NULL,
+      uses_assistance INTEGER NOT NULL,
+      is_favorite INTEGER NOT NULL,
+      is_archived INTEGER NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    INSERT INTO exercises VALUES(
+      '11111111-1111-4111-8111-111111111111',
+      'ベンチプレス',
+      '胸',
+      'barbell',
+      'strength',
+      0,
+      1,
+      0,
+      '2026-11-01T00:00:00.000Z',
+      '2026-11-01T00:00:00.000Z'
+    );
+  `);
+  raw.close();
+
+  const store = new Store(path);
+
+  try {
+    const boot = store.bootstrap();
+
+    assert.equal(boot.exercises.length, 1);
+    assert.equal(boot.exercises[0].setting_note, '');
+    assert.equal(store.schemaVersion, 3);
+  } finally {
+    store.close();
+    rmSync(folder, { recursive: true, force: true });
   }
 });

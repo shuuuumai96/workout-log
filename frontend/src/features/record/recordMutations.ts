@@ -246,6 +246,19 @@ export function saveExerciseNote(
   }
 }
 
+/** 種目マスタの固定セッティングメモを更新する。 */
+export function saveExerciseSettingNote(
+  draft: AppState,
+  exerciseId: string,
+  settingNote: string,
+) {
+  const target = draft.exercises.find((row) => row.id === exerciseId);
+
+  if (target) {
+    target.setting_note = settingNote.trim();
+  }
+}
+
 /** 実施種目枠とその配下セット・スーパーセット紐付けを削除し、残存種目の順序を詰める。 */
 export function deleteWorkoutExercise(draft: AppState, linkId: string) {
   const target = draft.workout_exercises.find((row) => row.id === linkId);

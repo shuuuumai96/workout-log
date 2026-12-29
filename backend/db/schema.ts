@@ -11,7 +11,7 @@ import {
 import type { TrackingType } from '../../shared/exerciseRules.js';
 import type { ExerciseRecord, SetData } from '../../shared/schemas.js';
 
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
 
 export const CURRENT_LINK_METRICS_VERSION = 2;
 
@@ -54,6 +54,7 @@ export const exercises = sqliteTable(
     uses_assistance: integer('uses_assistance', { mode: 'boolean' }).notNull(),
     is_favorite: integer('is_favorite', { mode: 'boolean' }).notNull(),
     is_archived: integer('is_archived', { mode: 'boolean' }).notNull(),
+    setting_note: text('setting_note').notNull(),
     created_at: text('created_at').notNull(),
     updated_at: text('updated_at').notNull(),
   },

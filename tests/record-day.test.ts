@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { personalBestKinds, repsBucketKey } from '../shared/personalBest';
 import type { ExercisePreviousData } from '../shared/schemas';
 import { REST_SECONDS } from '../shared/setFields';
 import { emptyState } from '../shared/state';
@@ -17,6 +18,7 @@ import {
   reorderExerciseSets,
   reorderWorkoutExercises,
   restoreDeletedSet,
+  saveExerciseSettingNote,
   stepSetReps,
   stepSetWeight,
   updateExerciseRestSeconds,
@@ -77,7 +79,8 @@ test('同じ日のセット入力は本番の indexScopedRecordDay 索引を再�
   assert.equal(before.completeCount, 0);
   assert.equal(after.completeCount, 1);
   assert.deepEqual(after.sets, [edited, second]);
-  assert.deepEqual([...after.bestSetIds], [first.id]);
+  assert.deepEqual([...after.bestKindsBySetId.keys()], [first.id]);
+  assert.deepEqual(after.bestKinds, ['weight', 'estimated_1rm']);
   assert.equal(after.previousDate, data.workouts[0].local_date);
   assert.deepEqual(after.previousSets, [previous]);
   assert.equal(after.occurrenceLabel, undefined);
@@ -395,4 +398,87 @@ test('summarizeTemplates は種目順を保ち O(N+M) で一貫した区切り�
 
   assert.equal(summaries[0].subtitle, `${ex1.name} · ${ex2.name}`);
   assert.equal(summaries[1].subtitle, '種目なし');
+});
+
+test('personalBestKinds は重量・推定1RM・同重量最多回数・自重最多回数を種目区分ごとに判定する', () => {
+  const data = fixture();
+  const [weighted] = data.exercises;
+  const [baseSet] = data.sets;
+  const baseline = {
+    previousMaximum: 60,
+    previousMaxEstimated1rm: 75, // 60 * (1 + 10 / 40) = 75
+    previousMaxRepsByWeight: {
+      [repsBucketKey(50)]: 10,
+      [repsBucketKey(60)]: 10,
+    },
+  };
+
+  // 同重量で回数更新 → reps PR のみ（50 * (1 + 12/40) = 65 <= 75）
+  assert.deepEqual(
+    personalBestKinds(
+      { ...baseSet, weight_kg: 50, reps: 12, is_completed: true },
+      weighted,
+      baseline,
+    ),
+    ['reps'],
+  );
+
+  // 重量は過去最高以下だが推定1RMと同重量回数を更新（60 * (1 + 12/40) = 78 > 75）
+  assert.deepEqual(
+    personalBestKinds(
+      { ...baseSet, weight_kg: 60, reps: 12, is_completed: true },
+      weighted,
+      baseline,
+    ),
+    ['estimated_1rm', 'reps'],
+  );
+
+  // 新重量 65kg × 10回 → 重量PR + 推定1RM PR（同重量の過去実績なしなので reps は対象外）
+  assert.deepEqual(
+    personalBestKinds(
+      { ...baseSet, weight_kg: 65, reps: 10, is_completed: true },
+      weighted,
+      baseline,
+    ),
+    ['weight', 'estimated_1rm'],
+  );
+
+  // ウォームアップや未完了は対象外
+  assert.deepEqual(
+    personalBestKinds(
+      {
+        ...baseSet,
+        weight_kg: 80,
+        reps: 10,
+        set_type: 'warmup',
+        is_completed: true,
+      },
+      weighted,
+      baseline,
+    ),
+    [],
+  );
+
+  // 自重種目は重量未入力の最多回数のみ判定
+  const bodyweight = {
+    ...weighted,
+    equipment: 'bodyweight' as const,
+  };
+
+  assert.deepEqual(
+    personalBestKinds(
+      { ...baseSet, weight_kg: null, reps: 15, is_completed: true },
+      bodyweight,
+      {
+        previousMaximum: null,
+        previousMaxEstimated1rm: null,
+        previousMaxRepsByWeight: { [repsBucketKey(null)]: 12 },
+      },
+    ),
+    ['reps'],
+  );
+
+  // saveExerciseSettingNote は前後空白をトリムして保存する
+  saveExerciseSettingNote(data, weighted.id, '  ラック高さ4  ');
+  assert.equal(data.exercises[0].setting_note, 'ラック高さ4');
 });

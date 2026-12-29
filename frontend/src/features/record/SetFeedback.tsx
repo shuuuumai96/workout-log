@@ -1,7 +1,12 @@
 import type { ExerciseRecord, SetData } from '../../../../shared/schemas';
 import { GRAMS_PER_KG, kgToGrams } from '../../../../shared/domain';
 import { exerciseKind } from '../../../../shared/exerciseRules';
-import { WEIGHT_UNITS, type WeightUnit } from './setPresentation';
+import type { PersonalBestKind } from '../../../../shared/personalBest';
+import {
+  formatPersonalBestLabel,
+  WEIGHT_UNITS,
+  type WeightUnit,
+} from './setPresentation';
 
 const DELTA_PRECISION = {
   kg: GRAMS_PER_KG,
@@ -42,13 +47,13 @@ export function SetFeedback({
   exercise,
   set,
   previous,
-  best,
+  bestKinds,
   unit = 'kg',
 }: {
   exercise: ExerciseRecord;
   set: SetData;
   previous?: SetData;
-  best: boolean;
+  bestKinds: readonly PersonalBestKind[];
   unit?: WeightUnit;
 }) {
   if (!set.is_completed) {
@@ -60,6 +65,7 @@ export function SetFeedback({
     kind === 'weighted' || kind === 'bodyweight'
       ? previousImprovement(set, previous, unit)
       : '';
+  const best = bestKinds.length > 0;
 
   if (!best && !difference) {
     return null;
@@ -69,7 +75,11 @@ export function SetFeedback({
     <div
       className={`set-result flex flex-wrap items-baseline gap-2 text-sm text-app-ink/55 ${best ? 'set-best text-green-700 dark:text-green-300' : ''}`}
     >
-      <span>{best ? '★ 過去最高重量' : difference || '記録しました'}</span>
+      <span>
+        {best
+          ? `★ ${formatPersonalBestLabel(bestKinds, exercise)}`
+          : difference || '記録しました'}
+      </span>
       {best && difference && <small>{difference}</small>}
     </div>
   );

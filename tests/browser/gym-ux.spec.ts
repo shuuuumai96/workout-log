@@ -24,6 +24,7 @@ function twoExerciseState(): AppState {
     uses_assistance: false,
     is_favorite: false,
     is_archived: false,
+    setting_note: '',
   };
   const row = {
     ...identity(),
@@ -34,6 +35,7 @@ function twoExerciseState(): AppState {
     uses_assistance: false,
     is_favorite: false,
     is_archived: false,
+    setting_note: '',
   };
   const workout = { ...identity(), local_date: localDate(), notes: '' };
   const benchLink = {
@@ -327,4 +329,187 @@ test('メニュー表の自由タブ・全体メモ・記録画面の目標ガ�
 
   await expect(sheet).toBeVisible();
   await expect(sheet).toContainText('今月のスケジュールと回し方');
+});
+
+test('種目の固定セッティングメモ・PR拡張バッジ・分析用JSONコピーが動作し永続化する', async ({
+  page,
+  request,
+}) => {
+  const data = emptyState();
+  const timestamp = new Date().toISOString();
+  const id = () => ({
+    id: randomUUID(),
+    created_at: timestamp,
+    updated_at: timestamp,
+  });
+  const today = localDate();
+  const prevDate = new Date(`${today}T12:00:00`);
+
+  prevDate.setDate(prevDate.getDate() - 3);
+  const previousDay = localDate(prevDate);
+
+  const bench = {
+    ...id(),
+    name: 'ベンチプレス',
+    muscle_group: '胸',
+    equipment: 'barbell' as const,
+    tracking_type: 'strength' as const,
+    uses_assistance: false,
+    is_favorite: true,
+    is_archived: false,
+    setting_note: 'セーフティ高さ3',
+  };
+  const prevWorkout = { ...id(), local_date: previousDay, notes: '' };
+  const prevLink = {
+    ...id(),
+    session_id: prevWorkout.id,
+    exercise_id: bench.id,
+    order_index: 0,
+    rest_seconds: 180,
+    notes: '',
+  };
+  const todayWorkout = { ...id(), local_date: today, notes: '' };
+  const todayLink = {
+    ...id(),
+    session_id: todayWorkout.id,
+    exercise_id: bench.id,
+    order_index: 0,
+    rest_seconds: 180,
+    notes: '',
+  };
+
+  data.exercises.push(bench);
+  data.workouts.push(prevWorkout, todayWorkout);
+  data.workout_exercises.push(prevLink, todayLink);
+  data.sets.push(
+    {
+      ...id(),
+      workout_exercise_id: prevLink.id,
+      set_index: 0,
+      weight_kg: 60,
+      reps: 10,
+      assistance_kg: null,
+      rir: null,
+      set_type: 'normal',
+      is_completed: true,
+      duration_seconds: null,
+      distance_km: null,
+      incline_value: null,
+      incline_unit: '%',
+      notes: '',
+    },
+    {
+      ...id(),
+      workout_exercise_id: todayLink.id,
+      set_index: 0,
+      weight_kg: 60,
+      reps: 12,
+      assistance_kg: null,
+      rir: null,
+      set_type: 'normal',
+      is_completed: true,
+      duration_seconds: null,
+      distance_km: null,
+      incline_value: null,
+      incline_unit: '%',
+      notes: '',
+    },
+  );
+  await replaceTestDatabase(request, data);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/record?date=${today}`);
+
+  const panel = page.getByRole('region', { name: 'ベンチプレス' });
+
+  // 1. 固定セッティングメモと PR 拡張（推定1RM更新・同重量最多回数）が表示される
+  await expect(panel).toContainText('セーフティ高さ3');
+  await expect(panel).toContainText('★ 推定1RM更新 · 同重量最多回数');
+  await expect(panel).toContainText('★PR');
+  await expectNoHorizontalScroll(page, 390);
+
+  // 2. 記録画面からセッティングメモを編集し、再読み込み後も保持される
+  await panel.locator('.exercise-setting-note').click();
+  const noteSheet = page.getByRole('dialog', { name: 'ベンチプレスのメモ' });
+
+  await noteSheet
+    .getByLabel('セッティングメモ')
+    .fill('セーフティ高さ4・81cmライン');
+  await noteSheet.getByRole('button', { name: '保存' }).click();
+  await expect(page.getByRole('status').first()).toContainText('保存済み');
+
+  await page.reload();
+  await expect(
+    page.getByRole('region', { name: 'ベンチプレス' }),
+  ).toContainText('セーフティ高さ4・81cmライン');
+
+  // 3. 成果サマリーにも拡張 PR が表示される
+  await page.getByRole('button', { name: '成果を見る' }).click();
+  await expect(page.locator('.session-receipt')).toContainText(
+    '★ 推定1RM更新 · 同重量最多回数',
+  );
+
+  // 4. 設定画面の分析用JSONシートでプリセットとコピーが動作する
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          (
+            window as unknown as { __copiedAnalysis?: string }
+          ).__copiedAnalysis = text;
+        },
+      },
+    });
+  });
+  await page.goto('/settings');
+  await page.getByRole('button', { name: '分析用JSONを書き出す' }).click();
+  const exportSheet = page.getByRole('dialog', { name: '分析用JSON' });
+
+  await expect(exportSheet).toBeVisible();
+  await exportSheet.getByRole('button', { name: '直近4週' }).click();
+  await expect(exportSheet.getByLabel('開始日')).not.toHaveValue('');
+  await expect(exportSheet.getByLabel('終了日')).toHaveValue(today);
+
+  await exportSheet.getByRole('button', { name: '分析用JSONをコピー' }).click();
+  await expect(exportSheet).toContainText('コピー済み');
+
+  const copied = await page.evaluate(
+    () => (window as unknown as { __copiedAnalysis?: string }).__copiedAnalysis,
+  );
+
+  expect(copied).toBeDefined();
+  const parsed = JSON.parse(copied ?? '') as {
+    format?: string;
+    exercise_catalog?: Array<{ setting_note?: string }>;
+  };
+
+  expect(parsed.format).toBe('workout-log-analysis');
+  expect(parsed.exercise_catalog?.[0]?.setting_note).toBe(
+    'セーフティ高さ4・81cmライン',
+  );
+
+  // 5. 上限（256 KiB）を超える分析用JSONはクリップボードへ書かずエラーと代替手段を案内する
+  await page.evaluate(() => {
+    (window as unknown as { __copiedAnalysis?: string }).__copiedAnalysis =
+      undefined;
+  });
+  await page.route('**/api/v1/export/analysis.json*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ payload: 'x'.repeat(256 * 1024 + 1) }),
+    });
+  });
+  await exportSheet.getByRole('button', { name: '全期間' }).click();
+  await exportSheet.getByRole('button', { name: '分析用JSONをコピー' }).click();
+  await expect(exportSheet.getByRole('alert')).toContainText('上限 256 KiB');
+  await expect(exportSheet.getByRole('alert')).toContainText(
+    '分析用JSONを書き出す',
+  );
+  const copiedWhenOversized = await page.evaluate(
+    () => (window as unknown as { __copiedAnalysis?: string }).__copiedAnalysis,
+  );
+
+  expect(copiedWhenOversized).toBeUndefined();
 });

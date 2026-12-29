@@ -219,6 +219,7 @@ export function materializeExercise(
     ...trackingForEquipment(choice.equipment),
     is_favorite: false,
     is_archived: false,
+    setting_note: '',
   };
 
   draft.exercises.push(exercise);

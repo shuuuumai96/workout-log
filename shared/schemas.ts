@@ -59,6 +59,7 @@ export const Exercise = T.Object(
     uses_assistance: T.Boolean(),
     is_favorite: T.Boolean(),
     is_archived: T.Boolean(),
+    setting_note: text,
     created_at: T.String(),
     updated_at: T.String(),
   },
@@ -273,6 +274,8 @@ export const ExercisePreviousContext = T.Object(
     links: T.Array(WorkoutExercise),
     sets: T.Array(SetRecord),
     previousMaximum: T.Union([T.Number({ minimum: 0 }), T.Null()]),
+    previousMaxEstimated1rm: T.Union([T.Number({ minimum: 0 }), T.Null()]),
+    previousMaxRepsByWeight: T.Record(T.String(), T.Integer({ minimum: 1 })),
   },
   { additionalProperties: false },
 );

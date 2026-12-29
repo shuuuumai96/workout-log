@@ -67,6 +67,8 @@ export class JournalService {
         links: [],
         sets: [],
         previousMaximum: null,
+        previousMaxEstimated1rm: null,
+        previousMaxRepsByWeight: {},
       }
     );
   }

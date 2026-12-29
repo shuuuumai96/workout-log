@@ -32,6 +32,7 @@ test('標準ゴシックと各ページのスマートフォン表示を確認�
       uses_assistance: false,
       is_favorite: name === 'ベンチプレス',
       is_archived: false,
+      setting_note: '',
     });
   }
 

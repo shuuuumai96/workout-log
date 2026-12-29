@@ -46,6 +46,7 @@ const NORMALIZED_SCHEMA_DDL = `
     uses_assistance INTEGER NOT NULL,
     is_favorite INTEGER NOT NULL,
     is_archived INTEGER NOT NULL,
+    setting_note TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
@@ -204,6 +205,17 @@ export function initializeDatabase(db: Database) {
     PRAGMA mmap_size = ${SQLITE_MMAP_SIZE_BYTES};
   `);
   db.run(NORMALIZED_SCHEMA_DDL);
+
+  // 既存DBのアップグレード: exercises.setting_note 列がなければ追加する
+  const exerciseColumns = db
+    .query<{ name: string }, []>('PRAGMA table_info(exercises)')
+    .all();
+
+  if (!exerciseColumns.some((column) => column.name === 'setting_note')) {
+    db.run(
+      "ALTER TABLE exercises ADD COLUMN setting_note TEXT NOT NULL DEFAULT ''",
+    );
+  }
 
   // 既存DBの初回起動時や集計定義バージョン更新時はlink_metricsを自動再構築する
   const metricsVersion = db

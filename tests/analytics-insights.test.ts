@@ -37,6 +37,7 @@ function createMixedTrainingState() {
     uses_assistance: false,
     is_favorite: true,
     is_archived: false,
+    setting_note: '',
   };
   const pullup = {
     ...meta(),
@@ -47,6 +48,7 @@ function createMixedTrainingState() {
     uses_assistance: false,
     is_favorite: false,
     is_archived: false,
+    setting_note: '',
   };
   const assistedDip = {
     ...meta(),
@@ -57,6 +59,7 @@ function createMixedTrainingState() {
     uses_assistance: true,
     is_favorite: false,
     is_archived: false,
+    setting_note: '',
   };
   const run = {
     ...meta(),
@@ -67,6 +70,7 @@ function createMixedTrainingState() {
     uses_assistance: false,
     is_favorite: false,
     is_archived: false,
+    setting_note: '',
   };
 
   state.exercises.push(bench, pullup, assistedDip, run);
@@ -350,6 +354,7 @@ test('器具と記録方式が食い違う編集済み種目でも SQLite 集計
     uses_assistance: false,
     is_favorite: false,
     is_archived: false,
+    setting_note: '',
   };
   const strengthOnCardioEquip = {
     ...meta(),
@@ -360,6 +365,7 @@ test('器具と記録方式が食い違う編集済み種目でも SQLite 集計
     uses_assistance: false,
     is_favorite: false,
     is_archived: false,
+    setting_note: '',
   };
   const day = { ...meta(), local_date: '2026-11-05', notes: '' };
   const linkA = {

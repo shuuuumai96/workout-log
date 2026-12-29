@@ -1,6 +1,13 @@
 import { analytics } from '../../../shared/analytics';
-import { OPEN_DATE_END, shiftDate } from '../../../shared/domain';
+import {
+  GRAMS_PER_KG,
+  kgToGrams,
+  ONE_RM_DIVISOR,
+  OPEN_DATE_END,
+  shiftDate,
+} from '../../../shared/domain';
 import { exerciseKind, type ExerciseKind } from '../../../shared/exerciseRules';
+import { repsBucketKey } from '../../../shared/personalBest';
 import { hasSetInput } from '../../../shared/recordContent';
 import { groupBy } from '../../../shared/recordIndex';
 import type {
@@ -213,6 +220,7 @@ function buildExerciseContextIndexed(
   links: readonly WorkoutExerciseRecord[],
   workoutsById: ReadonlyMap<string, WorkoutRecord>,
   setsByLink: ReadonlyMap<string, SetData[]>,
+  exercisesById: ReadonlyMap<string, ExerciseRecord>,
   date: string,
   exerciseId: string,
 ): ExercisePreviousData {
@@ -242,22 +250,58 @@ function buildExerciseContextIndexed(
     priorLinks.push({ link, workout, sets });
   }
 
+  const exercise = exercisesById.get(exerciseId);
+  const kind = exercise ? exerciseKind(exercise) : undefined;
   let previousMaximum: number | null = null;
+  let max1rmX40g = 0;
+  const previousMaxRepsByWeight: Record<string, number> = {};
 
   for (const entry of priorLinks) {
     for (const set of entry.sets) {
+      if (!set.is_completed || set.set_type === SET_TYPES.WARMUP) {
+        continue;
+      }
+
+      if (kind === 'weighted') {
+        if (set.weight_kg !== null) {
+          previousMaximum =
+            previousMaximum === null
+              ? set.weight_kg
+              : Math.max(previousMaximum, set.weight_kg);
+        }
+
+        if (
+          set.weight_kg !== null &&
+          set.weight_kg > 0 &&
+          set.reps !== null &&
+          set.reps > 0
+        ) {
+          const candidate =
+            kgToGrams(set.weight_kg) * (ONE_RM_DIVISOR + set.reps);
+
+          if (candidate > max1rmX40g) {
+            max1rmX40g = candidate;
+          }
+        }
+      }
+
       if (
-        set.is_completed &&
-        set.set_type !== SET_TYPES.WARMUP &&
-        set.weight_kg !== null
+        (kind === 'weighted' || kind === 'bodyweight') &&
+        set.reps !== null &&
+        set.reps > 0
       ) {
-        previousMaximum =
-          previousMaximum === null
-            ? set.weight_kg
-            : Math.max(previousMaximum, set.weight_kg);
+        const key = repsBucketKey(set.weight_kg);
+        const current = previousMaxRepsByWeight[key] ?? 0;
+
+        if (set.reps > current) {
+          previousMaxRepsByWeight[key] = set.reps;
+        }
       }
     }
   }
+
+  const previousMaxEstimated1rm =
+    max1rmX40g > 0 ? max1rmX40g / (GRAMS_PER_KG * ONE_RM_DIVISOR) : null;
 
   if (priorLinks.length === 0) {
     return {
@@ -266,6 +310,8 @@ function buildExerciseContextIndexed(
       links: [],
       sets: [],
       previousMaximum,
+      previousMaxEstimated1rm,
+      previousMaxRepsByWeight,
     };
   }
 
@@ -286,6 +332,8 @@ function buildExerciseContextIndexed(
       [...entry.sets].sort((a, b) => a.set_index - b.set_index),
     ),
     previousMaximum,
+    previousMaxEstimated1rm,
+    previousMaxRepsByWeight,
   };
 }
 
@@ -296,11 +344,13 @@ export function buildExerciseContext(
 ): ExercisePreviousData {
   const workoutsById = new Map(state.workouts.map((item) => [item.id, item]));
   const setsByLink = groupBy(state.sets, (item) => item.workout_exercise_id);
+  const exercisesById = new Map(state.exercises.map((item) => [item.id, item]));
 
   return buildExerciseContextIndexed(
     state.workout_exercises,
     workoutsById,
     setsByLink,
+    exercisesById,
     date,
     exerciseId,
   );
@@ -313,6 +363,7 @@ export function buildRecordDay(
   const { state, revision } = snapshot;
   const workoutsById = new Map(state.workouts.map((item) => [item.id, item]));
   const setsByLink = groupBy(state.sets, (item) => item.workout_exercise_id);
+  const exercisesById = new Map(state.exercises.map((item) => [item.id, item]));
   const workout =
     state.workouts.find((item) => item.local_date === date) ?? null;
   const links = workout
@@ -330,6 +381,7 @@ export function buildRecordDay(
       state.workout_exercises,
       workoutsById,
       setsByLink,
+      exercisesById,
       date,
       exerciseId,
     ),

@@ -7,6 +7,7 @@ import { exerciseOccurrences } from '../../lib/exerciseOccurrences';
 import type { RecordExercise } from './recordDay';
 import {
   durationValue,
+  formatPersonalBestLabel,
   WEIGHT_UNITS,
   type TimeUnit,
   type WeightUnit,
@@ -103,8 +104,11 @@ export function SessionSummary({
         </p>
       </div>
       <div className="receipt-list divide-y divide-black/10 [&>div]:flex [&>div]:items-center [&>div]:justify-between [&>div]:gap-4 [&>div]:py-4 [&_small]:block">
-        {exercises.map(({ link, exercise, sets: rows, bestSetIds }, index) => {
-          const best = bestSetIds.size > 0;
+        {exercises.map(({ link, exercise, sets: rows, bestKinds }, index) => {
+          const bestLabel =
+            bestKinds.length > 0
+              ? formatPersonalBestLabel(bestKinds, exercise)
+              : '';
           const occurrence = occurrences.get(link.id);
           const result = EXERCISE_RESULT[exerciseKind(exercise)](
             rows,
@@ -129,7 +133,7 @@ export function SessionSummary({
                   )}
                 </div>
                 <small>
-                  {rows.length}セット{best ? ' ・ ★ 過去最高重量を更新' : ''}
+                  {rows.length}セット{bestLabel ? ` ・ ★ ${bestLabel}` : ''}
                 </small>
               </div>
               <b>{result}</b>

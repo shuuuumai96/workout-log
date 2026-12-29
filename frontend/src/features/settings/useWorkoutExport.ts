@@ -6,6 +6,8 @@ import {
   logClassifiedError,
 } from '../../lib/logger';
 import {
+  AnalysisCopyTooLargeError,
+  copyAnalysisJson,
   downloadWorkoutFile,
   exportWorkoutFile,
   type PreparedExport,
@@ -13,15 +15,19 @@ import {
 
 const ABORT_ERROR_NAME = 'AbortError';
 const EXPORT_ERROR_MESSAGE = 'ファイルを書き出せませんでした。';
+const COPY_ERROR_MESSAGE = 'クリップボードへコピーできませんでした。';
 const SHARE_TEXT_ERROR_MESSAGE = '分析用JSONを共有できませんでした。';
 
 export function useWorkoutExport(kind: ExportKind) {
   const [exporting, setExporting] = useState(false);
+  const [copying, setCopying] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
   const [prepared, setPrepared] = useState<PreparedExport | null>(null);
 
   async function runExport(options?: { start?: string; end?: string }) {
     setExporting(true);
+    setCopied(false);
     setError('');
     setPrepared(null);
     try {
@@ -39,6 +45,32 @@ export function useWorkoutExport(kind: ExportKind) {
       setError(EXPORT_ERROR_MESSAGE);
     } finally {
       setExporting(false);
+    }
+  }
+
+  async function runCopy(options?: { start?: string; end?: string }) {
+    setCopying(true);
+    setCopied(false);
+    setError('');
+    try {
+      await copyAnalysisJson(options ?? {});
+      setCopied(true);
+    } catch (err) {
+      logClassifiedError(
+        '分析用JSONのコピーに失敗しました',
+        err,
+        (error) =>
+          error instanceof AnalysisCopyTooLargeError ||
+          isExpectedRequestError(error) ||
+          isExpectedRuntimeConstraintError(error),
+      );
+      setError(
+        err instanceof AnalysisCopyTooLargeError
+          ? err.message
+          : COPY_ERROR_MESSAGE,
+      );
+    } finally {
+      setCopying(false);
     }
   }
 
@@ -74,13 +106,17 @@ export function useWorkoutExport(kind: ExportKind) {
 
   function clearPrepared() {
     setPrepared(null);
+    setCopied(false);
   }
 
   return {
     exporting,
+    copying,
+    copied,
     error,
     prepared,
     runExport,
+    runCopy,
     sharePrepared,
     clearPrepared,
   };

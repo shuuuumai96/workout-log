@@ -6,6 +6,11 @@ import { isNativeApp, shareNativeTextFile } from './nativeBridge';
 const DOWNLOAD_URL_LIFETIME_MS = 60_000;
 /** Android共有シートのIPC上限を避け、分析用JSONをテキスト共有する上限サイズ。 */
 const MAX_TEXT_SHARE_BYTES = 256 * 1024;
+
+/** Android の Binder IPC 上限や貼り付け負荷を避けるためのクリップボードコピー上限サイズ。 */
+export const MAX_ANALYSIS_COPY_BYTES = 256 * 1024;
+const ANALYSIS_COPY_TOO_LARGE_MESSAGE =
+  'データサイズが大きいためコピーできません（上限 256 KiB）。期間を絞るか「分析用JSONを書き出す」を使ってください。';
 const STANDALONE_MEDIA_QUERY = '(display-mode: standalone)';
 /** PCのPWAではWeb Share APIがJSONファイル共有に失敗するため、タッチ主体のモバイルPWAのみ共有シートを使う。 */
 const COARSE_POINTER_MEDIA_QUERY = '(pointer: coarse)';
@@ -108,4 +113,37 @@ export async function exportWorkoutFile(
   downloadWorkoutFile(file);
 
   return null;
+}
+
+/** 分析用JSONのクリップボードコピーがサイズ上限を超えたときのエラー。 */
+export class AnalysisCopyTooLargeError extends Error {
+  constructor() {
+    super(ANALYSIS_COPY_TOO_LARGE_MESSAGE);
+    this.name = 'AnalysisCopyTooLargeError';
+  }
+}
+
+/** 分析用JSON文字列の UTF-8 バイト長がクリップボードコピー上限以内であることを検証する。 */
+export function assertAnalysisCopySizeWithinLimit(text: string): void {
+  if (new TextEncoder().encode(text).byteLength > MAX_ANALYSIS_COPY_BYTES) {
+    throw new AnalysisCopyTooLargeError();
+  }
+}
+
+async function copyTextToClipboard(text: string): Promise<void> {
+  if (!navigator.clipboard?.writeText) {
+    throw new Error('クリップボードへのコピーに対応していません。');
+  }
+
+  await navigator.clipboard.writeText(text);
+}
+
+/** 指定期間の分析用JSONを取得し、上限サイズ以内であることを確認してクリップボードへコピーする。 */
+export async function copyAnalysisJson(
+  periodInput: ExportPeriodInput,
+): Promise<void> {
+  const text = await apiExportText(ANALYSIS_EXPORT_KIND, periodInput);
+
+  assertAnalysisCopySizeWithinLimit(text);
+  await copyTextToClipboard(text);
 }

@@ -1,4 +1,9 @@
-import { personalBest } from '../../../../shared/personalBest';
+import {
+  mergePersonalBestKinds,
+  personalBestKinds,
+  type PersonalBestBaseline,
+  type PersonalBestKind,
+} from '../../../../shared/personalBest';
 import type {
   AppState,
   ExercisePreviousData,
@@ -11,7 +16,7 @@ export type IndexedRecordEntry = {
   exercise: AppState['exercises'][number];
   occurrenceLabel: string | undefined;
   positions: number[];
-  previousMaximum: number | undefined;
+  previousBaseline: PersonalBestBaseline | undefined;
   previousDate: string | undefined;
   previousSets: SetData[];
 };
@@ -82,12 +87,20 @@ export function indexScopedRecordDay(
 
     positions.sort((a, b) => data.sets[a].set_index - data.sets[b].set_index);
 
+    const previousBaseline: PersonalBestBaseline | undefined = previous
+      ? {
+          previousMaximum: previous.previousMaximum,
+          previousMaxEstimated1rm: previous.previousMaxEstimated1rm,
+          previousMaxRepsByWeight: previous.previousMaxRepsByWeight,
+        }
+      : undefined;
+
     return {
       link,
       exercise: exercises.get(link.exercise_id)!,
       occurrenceLabel: occurrences.get(link.id),
       positions,
-      previousMaximum: previous?.previousMaximum ?? undefined,
+      previousBaseline,
       previousDate: previous?.previousDate ?? undefined,
       previousSets,
     };
@@ -129,7 +142,7 @@ export function recordDay(
     ? new Map(previousEntries.map((entry) => [entry.link.id, entry]))
     : undefined;
   const entries = indexedEntries.map(
-    ({ positions, previousMaximum, ...entry }) => {
+    ({ positions, previousBaseline, ...entry }) => {
       const reusable = previousByLink?.get(entry.link.id);
 
       if (
@@ -138,13 +151,14 @@ export function recordDay(
         reusable.exercise === entry.exercise &&
         reusable.occurrenceLabel === entry.occurrenceLabel &&
         reusable.previousSets === entry.previousSets &&
+        reusable.previousBaseline === previousBaseline &&
         sameSets(reusable.sets, positions, currentSets)
       ) {
         return reusable;
       }
 
       const sets: SetData[] = [];
-      const bestSetIds = new Set<string>();
+      const bestKindsBySetId = new Map<string, PersonalBestKind[]>();
       let completeCount = 0;
 
       for (const position of positions) {
@@ -157,13 +171,28 @@ export function recordDay(
         sets.push(set);
         if (set.is_completed) {
           completeCount++;
-          if (personalBest(set, previousMaximum)) {
-            bestSetIds.add(set.id);
+          const kinds = personalBestKinds(
+            set,
+            entry.exercise,
+            previousBaseline,
+          );
+
+          if (kinds.length > 0) {
+            bestKindsBySetId.set(set.id, kinds);
           }
         }
       }
 
-      return { ...entry, sets, completeCount, bestSetIds };
+      const bestKinds = mergePersonalBestKinds(bestKindsBySetId.values());
+
+      return {
+        ...entry,
+        previousBaseline,
+        sets,
+        completeCount,
+        bestKindsBySetId,
+        bestKinds,
+      };
     },
   );
 
@@ -174,9 +203,11 @@ export type RecordExercise = {
   link: AppState['workout_exercises'][number];
   exercise: AppState['exercises'][number];
   occurrenceLabel: string | undefined;
+  previousBaseline: PersonalBestBaseline | undefined;
   previousDate: string | undefined;
   previousSets: SetData[];
   sets: SetData[];
   completeCount: number;
-  bestSetIds: Set<string>;
+  bestKindsBySetId: Map<string, PersonalBestKind[]>;
+  bestKinds: PersonalBestKind[];
 };

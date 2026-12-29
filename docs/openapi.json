@@ -768,6 +768,7 @@
           "uses_assistance",
           "is_favorite",
           "is_archived",
+          "setting_note",
           "created_at",
           "updated_at"
         ],
@@ -862,6 +863,10 @@
           },
           "is_archived": {
             "type": "boolean"
+          },
+          "setting_note": {
+            "maxLength": 4000,
+            "type": "string"
           },
           "created_at": {
             "type": "string"
@@ -1079,45 +1084,6 @@
           }
         }
       },
-      "ExercisePreviousContext": {
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "exercise_id",
-          "previousDate",
-          "links",
-          "sets",
-          "previousMaximum"
-        ],
-        "properties": {
-          "exercise_id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "previousDate": {
-            "format": "date",
-            "type": "string",
-            "nullable": true
-          },
-          "links": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/WorkoutExercise"
-            }
-          },
-          "sets": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SetRecord"
-            }
-          },
-          "previousMaximum": {
-            "minimum": 0,
-            "type": "number",
-            "nullable": true
-          }
-        }
-      },
       "HomeOverviewResponse": {
         "additionalProperties": false,
         "type": "object",
@@ -1222,6 +1188,59 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/HomeMetricPoint"
+            }
+          }
+        }
+      },
+      "ExercisePreviousContext": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "exercise_id",
+          "previousDate",
+          "links",
+          "sets",
+          "previousMaximum",
+          "previousMaxEstimated1rm",
+          "previousMaxRepsByWeight"
+        ],
+        "properties": {
+          "exercise_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "previousDate": {
+            "format": "date",
+            "type": "string",
+            "nullable": true
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkoutExercise"
+            }
+          },
+          "sets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetRecord"
+            }
+          },
+          "previousMaximum": {
+            "minimum": 0,
+            "type": "number",
+            "nullable": true
+          },
+          "previousMaxEstimated1rm": {
+            "minimum": 0,
+            "type": "number",
+            "nullable": true
+          },
+          "previousMaxRepsByWeight": {
+            "type": "object",
+            "additionalProperties": {
+              "minimum": 1,
+              "type": "integer"
             }
           }
         }
@@ -1598,33 +1617,6 @@
           }
         }
       },
-      "Backup": {
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "schema_version",
-          "application_version",
-          "exported_at",
-          "data"
-        ],
-        "properties": {
-          "schema_version": {
-            "type": "number",
-            "enum": [
-              1
-            ]
-          },
-          "application_version": {
-            "type": "string"
-          },
-          "exported_at": {
-            "type": "string"
-          },
-          "data": {
-            "$ref": "#/components/schemas/State"
-          }
-        }
-      },
       "AnalysisExport": {
         "type": "object",
         "required": [
@@ -1760,6 +1752,10 @@
                 },
                 "uses_assistance": {
                   "type": "boolean"
+                },
+                "setting_note": {
+                  "maxLength": 4000,
+                  "type": "string"
                 }
               }
             }
@@ -2150,6 +2146,33 @@
                 }
               }
             }
+          }
+        }
+      },
+      "Backup": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "application_version",
+          "exported_at",
+          "data"
+        ],
+        "properties": {
+          "schema_version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "application_version": {
+            "type": "string"
+          },
+          "exported_at": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/State"
           }
         }
       },
@@ -3308,6 +3331,10 @@
                   },
                   "is_archived": {
                     "type": "boolean"
+                  },
+                  "setting_note": {
+                    "maxLength": 4000,
+                    "type": "string"
                   },
                   "updated_at": {
                     "type": "string"

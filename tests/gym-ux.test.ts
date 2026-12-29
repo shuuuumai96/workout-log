@@ -39,6 +39,7 @@ function sampleExercise(name: string) {
     uses_assistance: false,
     is_favorite: false,
     is_archived: false,
+    setting_note: '',
     created_at: now,
     updated_at: now,
   };

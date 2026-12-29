@@ -676,9 +676,11 @@ export default function Record({
                     index={expandedSetContext.index}
                     count={expandedSetContext.entry.sets.length}
                     nextSetIndex={expandedSetContext.nextSetIndex}
-                    best={expandedSetContext.entry.bestSetIds.has(
-                      expandedSetContext.set.id,
-                    )}
+                    bestKinds={
+                      expandedSetContext.entry.bestKindsBySetId.get(
+                        expandedSetContext.set.id,
+                      ) ?? []
+                    }
                     onClose={() => setExpandedSetId(null)}
                   />
                 )}

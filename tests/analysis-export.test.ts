@@ -5,6 +5,11 @@ import { HTTP_STATUS } from '../shared/httpStatus.js';
 import { createAnalysisExport } from '../shared/analysisExport.js';
 import { createBackup } from '../shared/exportFiles.js';
 import { APPLICATION_VERSION } from '../backend/version.js';
+import {
+  AnalysisCopyTooLargeError,
+  assertAnalysisCopySizeWithinLimit,
+  MAX_ANALYSIS_COPY_BYTES,
+} from '../frontend/src/lib/platformExport.js';
 import { serializeSnapshotExport } from '../frontend/src/lib/inMemoryApiEngine.js';
 import { decodeAnalysisSet } from './helpers/analysisExport.js';
 import { fixture } from './helpers/fixture.js';
@@ -298,4 +303,41 @@ test('分析用APIは期間を絞り込み、復元APIは分析用JSONを拒否�
   } finally {
     await app.close();
   }
+});
+
+test('分析用JSONは空でないsetting_noteのみカタログへ含める', () => {
+  const state = fixture();
+
+  const withoutNote = createAnalysisExport(state, {});
+
+  assert.equal('setting_note' in withoutNote.exercise_catalog[0], false);
+
+  state.exercises[0].setting_note = 'セーフティ高さ3・ラック上から4番目';
+  const withNote = createAnalysisExport(state, {});
+
+  assert.equal(
+    withNote.exercise_catalog[0].setting_note,
+    'セーフティ高さ3・ラック上から4番目',
+  );
+});
+
+test('分析用JSONのクリップボードコピーは256 KiB上限の境界を UTF-8 バイト長で検証する', () => {
+  const exactAscii = 'a'.repeat(MAX_ANALYSIS_COPY_BYTES);
+  const overAscii = `${exactAscii}a`;
+  const multiByteChar = 'あ'; // UTF-8 3バイト
+  const exactMultiByte =
+    multiByteChar.repeat(Math.floor(MAX_ANALYSIS_COPY_BYTES / 3)) +
+    'a'.repeat(MAX_ANALYSIS_COPY_BYTES % 3);
+  const overMultiByte = `${exactMultiByte}a`;
+
+  assert.doesNotThrow(() => assertAnalysisCopySizeWithinLimit(exactAscii));
+  assert.doesNotThrow(() => assertAnalysisCopySizeWithinLimit(exactMultiByte));
+  assert.throws(
+    () => assertAnalysisCopySizeWithinLimit(overAscii),
+    AnalysisCopyTooLargeError,
+  );
+  assert.throws(
+    () => assertAnalysisCopySizeWithinLimit(overMultiByte),
+    AnalysisCopyTooLargeError,
+  );
 });

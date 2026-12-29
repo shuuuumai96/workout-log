@@ -105,6 +105,11 @@ export function ExerciseLibrary() {
                   {exercise.muscle_group} · {equipmentNames[exercise.equipment]}
                   {exercise.is_archived ? ' · 非表示' : ''}
                 </small>
+                {exercise.setting_note.trim() && (
+                  <small className="exercise-setting-note mt-0.5 truncate text-app-ink/60">
+                    {exercise.setting_note}
+                  </small>
+                )}
               </div>
               <ItemMenu label={`${exercise.name}の操作`}>
                 <Button

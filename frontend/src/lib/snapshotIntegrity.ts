@@ -119,6 +119,7 @@ function isValidExercise(value: unknown): value is ExerciseRecord {
     typeof value.uses_assistance === 'boolean' &&
     typeof value.is_favorite === 'boolean' &&
     typeof value.is_archived === 'boolean' &&
+    isBoundedText(value.setting_note) &&
     typeof value.created_at === 'string' &&
     typeof value.updated_at === 'string'
   );
