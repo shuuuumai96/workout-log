@@ -9,7 +9,7 @@
 <p align="center">前回の記録を、次のセットへ。</p>
 
 <p align="center">
-  <a href="https://github.com/shuuuumai96/workout-log/releases/latest"><img src="https://img.shields.io/badge/Version-1.6.0-0f766e" alt="Version 1.6.0" /></a>
+  <a href="https://github.com/shuuuumai96/workout-log/releases/latest"><img src="https://img.shields.io/badge/Version-1.6.1-0f766e" alt="Version 1.6.1" /></a>
   <a href="https://github.com/shuuuumai96/workout-log/actions/workflows/deploy-pages.yml"><img src="https://github.com/shuuuumai96/workout-log/actions/workflows/deploy-pages.yml/badge.svg" alt="Deploy GitHub Pages Demo" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" alt="License: AGPL-3.0" /></a>
   <a href="https://shuuuumai96.github.io/workout-log/"><img src="https://img.shields.io/badge/Demo-GitHub%20Pages-2ea44f?logo=githubpages&logoColor=white" alt="Demo on GitHub Pages" /></a>
@@ -116,7 +116,7 @@
 - **全画面起動**: ブラウザのアドレスバーなしで、ネイティブアプリに近い画面領域で入力できます。
 - **高速起動とオフライン耐性**: Service Worker がアプリ画面と静的アセットをキャッシュするため 2 回目以降の起動が軽快です。ジム内で一時的に電波が切れても、未送信の入力は端末の `localStorage` に下書きとして残り、通信復帰後に保存を再開できます。
 - **休憩タイマーの Web Push 通知**: 画面をロックしていても休憩終了時に通知が届きます。
-- **OS 共有シートでの書き出し**: 分析用 JSON やバックアップを書き出す際、OS の共有シートからそのままファイル保存や他アプリへの共有ができます。
+- **OS 共有シートでの書き出し**: 分析用 JSON やバックアップを書き出す際、スマートフォンの PWA では OS の共有シートからそのままファイル保存や他アプリへの共有ができます（PC の PWA では通常のファイルダウンロードで保存されます）。
 
 ### 利用条件
 
@@ -196,7 +196,7 @@ flowchart LR
 
 ## バージョン・利用上の注意・関連ドキュメント
 
-- **現在のバージョン**: **1.6.0**
+- **現在のバージョン**: **1.6.1**
 - **アクセス制限**: アプリ独自のログイン・認証機能はありません。必ずローカル環境または Tailnet などアクセス制限された環境で利用してください。
 - **データ保全**: 通信断や保存失敗時は端末に下書きが退避されます。ブラウザのサイトデータを消すと下書きも消えるため、定期的に **設定 → データ → バックアップを保存** から JSON バックアップを取ってください。サーバー運用時の SQLite オンラインバックアップ手順は開発・運用ガイドに記載しています。
 
