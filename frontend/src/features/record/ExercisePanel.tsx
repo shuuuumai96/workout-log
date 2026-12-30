@@ -1,7 +1,10 @@
 import { Block, Button } from 'konsta/react';
-import { memo, useMemo, useState } from 'react';
-import { BottomSheet } from '../../components/BottomSheet';
-import { ConfirmSheet } from '../../components/ConfirmSheet';
+import { memo, useMemo } from 'react';
+import { exerciseKind } from '../../../../shared/exerciseRules';
+import {
+  buildWarmupSets,
+  resolveWarmupTargetWeight,
+} from '../../../../shared/warmup';
 import { ItemMenu } from '../../components/ItemMenu';
 import { equipmentNames } from '../../lib/labels';
 import { useRecordEditor } from './RecordEditorContext';
@@ -9,10 +12,8 @@ import { SetRow } from './SetRow';
 import type { RecordExercise } from './recordDay';
 import {
   copyPreviousSetsToLink,
-  deleteWorkoutExercise,
+  prependWarmupSets,
   reorderWorkoutExercises,
-  saveExerciseNote,
-  saveExerciseSettingNote,
 } from './recordMutations';
 import { formatPersonalBestLabel, setColumns } from './setPresentation';
 import { useFlipList } from './useFlipList';
@@ -50,12 +51,13 @@ export const ExercisePanel = memo(function ExercisePanel({
 }) {
   const {
     meta: { unit, timeUnit },
-    actions: { copySet, update },
+    actions: { copySet, update, openSheet },
   } = useRecordEditor();
   const {
     exercise,
     link,
     occurrenceLabel,
+    previousBaseline,
     sets,
     previousDate,
     previousSets,
@@ -66,6 +68,18 @@ export const ExercisePanel = memo(function ExercisePanel({
     ? `${exercise.name}（${occurrenceLabel}）`
     : exercise.name;
   const cardio = exercise.tracking_type === 'cardio';
+  const warmupTargetWeight =
+    exerciseKind(exercise) === 'weighted'
+      ? resolveWarmupTargetWeight(
+          sets,
+          previousSets,
+          previousBaseline?.previousMaximum,
+        )
+      : null;
+  const warmupSteps =
+    warmupTargetWeight !== null
+      ? buildWarmupSets(warmupTargetWeight, unit)
+      : [];
   const columns = useMemo(
     () => setColumns(exercise, unit, timeUnit),
     [exercise, unit, timeUnit],
@@ -78,32 +92,10 @@ export const ExercisePanel = memo(function ExercisePanel({
     lastSet
   )?.id;
 
-  const [editingNote, setEditingNote] = useState(false);
-  const [noteDraft, setNoteDraft] = useState('');
-  const [settingNoteDraft, setSettingNoteDraft] = useState('');
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const setOrderKey = sets.map((set) => set.id).join(',');
   const setFlip = useFlipList(setOrderKey);
-
-  function openNoteEditor() {
-    setSettingNoteDraft(exercise.setting_note);
-    setNoteDraft(link.notes);
-    setEditingNote(true);
-  }
-
-  function handleSaveNote() {
-    update((draft) => {
-      saveExerciseSettingNote(draft, exercise.id, settingNoteDraft);
-      saveExerciseNote(draft, link.id, noteDraft);
-    });
-    setEditingNote(false);
-  }
-
-  function handleDeleteExercise() {
-    update((draft) => {
-      deleteWorkoutExercise(draft, link.id);
-    });
-  }
+  const openNoteEditor = () =>
+    openSheet({ kind: 'exerciseNote', linkId: link.id });
 
   function moveExercise(offset: -1 | 1) {
     onBeforeReorder?.();
@@ -123,7 +115,7 @@ export const ExercisePanel = memo(function ExercisePanel({
           : `my-4! rounded-2xl! border-0 ${
               active
                 ? 'ring-1 ring-primary/35 dark:ring-primary/40'
-                : 'ring-1 ring-app-ink/[0.06]'
+                : 'ring-1 ring-app-ink/6'
             }`
       }`}
       id={`exercise-${link.id}`}
@@ -135,7 +127,7 @@ export const ExercisePanel = memo(function ExercisePanel({
       <div
         className={`workout-heading flex items-center justify-between gap-2 px-4 pt-3.5 pb-3 [&_h2]:text-lg [&_h2]:leading-snug [&_h2]:tracking-tight [&_small]:mt-0.5 [&_small]:block ${
           inSupersetGroup ? '' : 'rounded-t-2xl'
-        } ${active ? 'bg-primary/[0.035] dark:bg-primary/[0.09]' : ''}`}
+        } ${active ? 'bg-primary/[0.035] dark:bg-primary/9' : ''}`}
       >
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -152,7 +144,7 @@ export const ExercisePanel = memo(function ExercisePanel({
           {exercise.setting_note.trim() && (
             <button
               type="button"
-              className="exercise-setting-note mt-1.5 mb-0 inline-flex max-w-full cursor-pointer items-start gap-1.5 rounded-lg bg-app-ink/[0.045] px-2.5 py-1 text-left text-xs leading-relaxed whitespace-pre-wrap text-app-ink/75 [overflow-wrap:anywhere] active:opacity-70"
+              className="exercise-setting-note mt-1.5 mb-0 inline-flex max-w-full cursor-pointer items-start gap-1.5 rounded-lg bg-app-ink/4.5 px-2.5 py-1 text-left text-xs leading-relaxed whitespace-pre-wrap text-app-ink/75 wrap-anywhere active:opacity-70"
               onClick={openNoteEditor}
             >
               <span
@@ -168,7 +160,7 @@ export const ExercisePanel = memo(function ExercisePanel({
           {link.notes.trim() && (
             <button
               type="button"
-              className="exercise-target-note mt-2 mb-0 block w-full cursor-pointer border-l-2 border-primary/50 pl-2.5 text-left text-xs leading-relaxed whitespace-pre-wrap text-app-ink/70 [overflow-wrap:anywhere] active:opacity-70"
+              className="exercise-target-note mt-2 mb-0 block w-full cursor-pointer border-l-2 border-primary/50 pl-2.5 text-left text-xs leading-relaxed whitespace-pre-wrap text-app-ink/70 wrap-anywhere active:opacity-70"
               onClick={openNoteEditor}
             >
               {link.notes}
@@ -206,6 +198,39 @@ export const ExercisePanel = memo(function ExercisePanel({
           <Button rounded large inline clear onClick={openNoteEditor}>
             種目メモを編集
           </Button>
+          <Button
+            rounded
+            large
+            inline
+            clear
+            onClick={() => openSheet({ kind: 'exerciseHistory', exercise })}
+          >
+            過去の履歴を見る
+          </Button>
+          {warmupSteps.length > 0 && (
+            <Button
+              rounded
+              large
+              inline
+              clear
+              onClick={() =>
+                update((draft) => {
+                  prependWarmupSets(draft, link.id, exercise, warmupSteps);
+                })
+              }
+            >
+              ウォームアップを追加（{warmupSteps.length}セット）
+            </Button>
+          )}
+          <Button
+            rounded
+            large
+            inline
+            clear
+            onClick={() => openSheet({ kind: 'swapExercise', linkId: link.id })}
+          >
+            別の種目に差し替え
+          </Button>
           {onToggleSuperset && (supersetPartnerName || canPairNext) && (
             <Button rounded large inline clear onClick={onToggleSuperset}>
               {supersetPartnerName
@@ -239,7 +264,9 @@ export const ExercisePanel = memo(function ExercisePanel({
             inline
             clear
             className="danger-text text-red-600! dark:text-red-300!"
-            onClick={() => setConfirmingDelete(true)}
+            onClick={() =>
+              openSheet({ kind: 'deleteExercise', linkId: link.id })
+            }
           >
             種目を削除
           </Button>
@@ -313,70 +340,6 @@ export const ExercisePanel = memo(function ExercisePanel({
       >
         <span aria-hidden="true">＋</span>セット追加
       </Button>
-      {editingNote && (
-        <BottomSheet
-          title={`${panelTitle}のメモ`}
-          onClose={() => setEditingNote(false)}
-        >
-          <form
-            className="space-y-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              handleSaveNote();
-            }}
-          >
-            <label>
-              セッティングメモ（毎回表示）
-              <textarea
-                aria-label="セッティングメモ"
-                placeholder="シート高さ・ピン位置・グリップ幅など"
-                value={settingNoteDraft}
-                onChange={(event) => setSettingNoteDraft(event.target.value)}
-              />
-            </label>
-            <label>
-              今日の種目メモ・目標
-              <textarea
-                aria-label="種目メモ"
-                placeholder="目標セットやフォームの意識ポイント"
-                value={noteDraft}
-                onChange={(event) => setNoteDraft(event.target.value)}
-              />
-            </label>
-            <div className="flex items-center justify-end gap-2">
-              <Button
-                type="button"
-                rounded
-                large
-                inline
-                clear
-                className="px-4!"
-                onClick={() => setEditingNote(false)}
-              >
-                キャンセル
-              </Button>
-              <Button
-                type="submit"
-                rounded
-                large
-                inline
-                className="primary min-w-28 px-6!"
-              >
-                保存
-              </Button>
-            </div>
-          </form>
-        </BottomSheet>
-      )}
-      {confirmingDelete && (
-        <ConfirmSheet
-          title={`${panelTitle}を削除`}
-          message="この日の記録からこの種目とセットを削除します。"
-          confirmLabel="削除する"
-          onConfirm={handleDeleteExercise}
-          onClose={() => setConfirmingDelete(false)}
-        />
-      )}
     </Block>
   );
 });

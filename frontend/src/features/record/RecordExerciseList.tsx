@@ -115,7 +115,7 @@ export function RecordExerciseList({
             role="group"
             aria-label={`スーパーセット：${first.entry.exercise.name}・${second.entry.exercise.name}`}
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-2xl border-b border-primary/15 bg-primary/[0.06] px-4 py-2 text-xs dark:bg-primary/[0.12]">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-2xl border-b border-primary/15 bg-primary/6 px-4 py-2 text-xs dark:bg-primary/12">
               <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
                 <svg
                   viewBox="0 0 16 16"
@@ -131,7 +131,7 @@ export function RecordExerciseList({
                 </svg>
                 スーパーセット
               </span>
-              <div className="inline-flex items-center rounded-lg bg-app-surface/80 p-0.5 ring-1 ring-app-ink/[0.08]">
+              <div className="inline-flex items-center rounded-lg bg-app-surface/80 p-0.5 ring-1 ring-app-ink/8">
                 {[first, second].map(({ entry: member }) => (
                   <button
                     key={member.link.id}

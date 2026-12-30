@@ -44,9 +44,9 @@ export const SetRow = memo(function SetRow({
       updateSet,
       deleteSet: commitDeleteSet,
       setActiveSetId,
-      setExpandedSetId,
       setSwipedSetId,
-      openPlateCalc,
+      openSheet,
+      closeSheet,
     },
   } = useRecordEditor();
   const rowRef = useRef<HTMLDivElement>(null);
@@ -72,7 +72,7 @@ export const SetRow = memo(function SetRow({
     deletingRef.current = true;
     setSwipedSetId(null);
     if (expanded) {
-      setExpandedSetId(null);
+      closeSheet();
     }
 
     const commitDelete = () => {
@@ -136,7 +136,7 @@ export const SetRow = memo(function SetRow({
         </div>
         <div
           ref={swipe.contentRef}
-          className="set-swipe-content relative z-10 touch-pan-y touch-pinch-zoom bg-app-panel motion-safe:data-[dragging=false]:transition-[translate] motion-safe:duration-200 motion-safe:ease-[var(--motion-ease-out)]"
+          className="set-swipe-content relative z-10 touch-pan-y touch-pinch-zoom bg-app-panel motion-safe:data-[dragging=false]:transition-[translate] motion-safe:duration-200 motion-safe:ease-(--motion-ease-out)"
           data-dragging="false"
           style={{ translate: `${-swipe.offset}px` }}
           {...swipe.handlers}
@@ -215,23 +215,27 @@ export const SetRow = memo(function SetRow({
               className="row-more icon-button size-11! shrink-0 p-0! text-xl!"
               aria-label={`セット${index + 1}の詳細`}
               aria-expanded={expanded}
-              onClick={() => setExpandedSetId(expanded ? null : set.id)}
+              onClick={() =>
+                expanded
+                  ? closeSheet()
+                  : openSheet({ kind: 'setDetail', setId: set.id })
+              }
             >
               ⋯
             </Button>
           </div>
           {active && !cardio && (
             <div
-              className="quick-adjust-bar flex flex-wrap items-center justify-between gap-2 border-t border-app-ink/[0.05] px-3 py-2"
+              className="quick-adjust-bar flex flex-wrap items-center justify-between gap-2 border-t border-app-ink/5 px-3 py-2"
               role="group"
               aria-label={`セット${index + 1}のクイック調整`}
             >
               <div className="flex items-center gap-1.5">
-                <div className="inline-flex h-8 items-center divide-x divide-app-ink/10 overflow-hidden rounded-lg bg-app-panel ring-1 ring-app-ink/[0.08]">
+                <div className="inline-flex h-8 items-center divide-x divide-app-ink/10 overflow-hidden rounded-lg bg-app-panel ring-1 ring-app-ink/8">
                   <button
                     type="button"
                     aria-label={`−${weightStepDisplay}${unit}`}
-                    className="h-full cursor-pointer px-2.5 text-xs font-semibold text-app-ink tabular-nums active:bg-app-ink/[0.08]"
+                    className="h-full cursor-pointer px-2.5 text-xs font-semibold text-app-ink tabular-nums active:bg-app-ink/8"
                     onClick={() =>
                       patch({
                         [weightField]: stepSetWeight(
@@ -248,7 +252,7 @@ export const SetRow = memo(function SetRow({
                   <button
                     type="button"
                     aria-label={`+${weightStepDisplay}${unit}`}
-                    className="h-full cursor-pointer px-2.5 text-xs font-semibold text-app-ink tabular-nums active:bg-app-ink/[0.08]"
+                    className="h-full cursor-pointer px-2.5 text-xs font-semibold text-app-ink tabular-nums active:bg-app-ink/8"
                     onClick={() =>
                       patch({
                         [weightField]: stepSetWeight(set, weightField, 1, unit),
@@ -262,7 +266,9 @@ export const SetRow = memo(function SetRow({
                   <button
                     type="button"
                     className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-primary/10 px-2.5 text-xs font-semibold text-primary active:bg-primary/18"
-                    onClick={() => openPlateCalc(set.id)}
+                    onClick={() =>
+                      openSheet({ kind: 'plateCalc', setId: set.id })
+                    }
                   >
                     <svg
                       viewBox="0 0 20 20"
@@ -279,11 +285,11 @@ export const SetRow = memo(function SetRow({
                   </button>
                 )}
               </div>
-              <div className="inline-flex h-8 items-center divide-x divide-app-ink/10 overflow-hidden rounded-lg bg-app-panel ring-1 ring-app-ink/[0.08]">
+              <div className="inline-flex h-8 items-center divide-x divide-app-ink/10 overflow-hidden rounded-lg bg-app-panel ring-1 ring-app-ink/8">
                 <button
                   type="button"
                   aria-label="−1レップ"
-                  className="h-full cursor-pointer px-2.5 text-xs font-semibold text-app-ink tabular-nums active:bg-app-ink/[0.08]"
+                  className="h-full cursor-pointer px-2.5 text-xs font-semibold text-app-ink tabular-nums active:bg-app-ink/8"
                   onClick={() => patch({ reps: stepSetReps(set, -1) })}
                 >
                   −1回
@@ -291,7 +297,7 @@ export const SetRow = memo(function SetRow({
                 <button
                   type="button"
                   aria-label="+1レップ"
-                  className="h-full cursor-pointer px-2.5 text-xs font-semibold text-app-ink tabular-nums active:bg-app-ink/[0.08]"
+                  className="h-full cursor-pointer px-2.5 text-xs font-semibold text-app-ink tabular-nums active:bg-app-ink/8"
                   onClick={() => patch({ reps: stepSetReps(set, 1) })}
                 >
                   +1回
@@ -305,7 +311,7 @@ export const SetRow = memo(function SetRow({
               large
               clear
               className="set-note h-auto! min-h-11! w-full! justify-start! gap-2! px-4! py-2! text-left! text-sm! leading-relaxed! font-normal! whitespace-pre-wrap! text-app-ink/65!"
-              onClick={() => setExpandedSetId(set.id)}
+              onClick={() => openSheet({ kind: 'setDetail', setId: set.id })}
             >
               <svg
                 className="mt-1 size-4 shrink-0 self-start text-app-ink/35"
@@ -319,7 +325,7 @@ export const SetRow = memo(function SetRow({
               >
                 <path d="M14 4H4v16h16V10M10 14l1-4 8-8 3 3-8 8-4 1Z" />
               </svg>
-              <span className="min-w-0 break-words [overflow-wrap:anywhere]">
+              <span className="min-w-0 wrap-break-word wrap-anywhere">
                 {set.notes}
               </span>
               <span className="sr-only">セット{index + 1}のメモを編集</span>

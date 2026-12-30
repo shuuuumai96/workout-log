@@ -147,7 +147,7 @@ export function HomeCalendar({
         component="section"
         strong
         inset
-        className="home-calendar-section mx-0! my-3! rounded-2xl! border-0 p-3! ring-1 ring-app-ink/[0.06]"
+        className="home-calendar-section mx-0! my-3! rounded-2xl! border-0 p-3! ring-1 ring-app-ink/6"
         aria-label="トレーニングカレンダー"
       >
         <div className="home-month-heading flex items-center justify-between gap-2 px-1">

@@ -6,18 +6,10 @@ import type {
   WorkoutExerciseRecord,
   WorkoutRecord,
 } from '../../../../shared/schemas';
+import { EMPTY_HISTORY_PAGE } from '../../journal';
 import { exerciseOccurrences } from '../../lib/exerciseOccurrences';
 
-export const EMPTY_HISTORY_PAGE: HistoryPageData = {
-  revision: 0,
-  totalRecordedDays: 0,
-  dates: [],
-  nextCursor: null,
-  workouts: [],
-  workout_exercises: [],
-  sets: [],
-  previousByLink: {},
-};
+export { EMPTY_HISTORY_PAGE };
 
 export type HistoryExerciseEntry = {
   link: WorkoutExerciseRecord;

@@ -156,7 +156,7 @@ export function PlateCalculatorSheet({
   return (
     <BottomSheet title="プレート計算" onClose={onClose}>
       <div className="plate-calculator space-y-5">
-        <div className="rounded-2xl bg-app-panel px-4 py-4 text-center ring-1 ring-app-ink/[0.06]">
+        <div className="rounded-2xl bg-app-panel px-4 py-4 text-center ring-1 ring-app-ink/6">
           <div className="flex items-baseline justify-center gap-1 tabular-nums">
             <span className="text-4xl leading-none font-bold tracking-[-0.03em]">
               {formatWeight(breakdown.achievableTotal)}
@@ -231,16 +231,16 @@ export function PlateCalculatorSheet({
             )}
           </div>
 
-          <div className="rounded-2xl bg-app-panel p-3.5 ring-1 ring-app-ink/[0.06]">
+          <div className="rounded-2xl bg-app-panel p-3.5 ring-1 ring-app-ink/6">
             <div
               className="flex min-h-16 items-center justify-center overflow-x-auto py-1"
               aria-hidden="true"
             >
-              <span className="h-2.5 w-10 shrink-0 rounded-l-full bg-gradient-to-b from-slate-300 via-slate-400 to-slate-500 dark:from-slate-500 dark:via-slate-600 dark:to-slate-700" />
-              <span className="h-5 w-2 shrink-0 rounded-xs bg-gradient-to-b from-slate-400 to-slate-600 dark:from-slate-400 dark:to-slate-700" />
+              <span className="h-2.5 w-10 shrink-0 rounded-l-full bg-linear-to-b from-slate-300 via-slate-400 to-slate-500 dark:from-slate-500 dark:via-slate-600 dark:to-slate-700" />
+              <span className="h-5 w-2 shrink-0 rounded-xs bg-linear-to-b from-slate-400 to-slate-600 dark:from-slate-400 dark:to-slate-700" />
               <div className="flex items-center gap-[2px] px-[2px]">
                 {breakdown.perSide.length === 0 ? (
-                  <span className="h-2.5 w-16 rounded-r-full bg-gradient-to-b from-slate-300 via-slate-400 to-slate-500 opacity-50 dark:from-slate-500 dark:via-slate-600 dark:to-slate-700" />
+                  <span className="h-2.5 w-16 rounded-r-full bg-linear-to-b from-slate-300 via-slate-400 to-slate-500 opacity-50 dark:from-slate-500 dark:via-slate-600 dark:to-slate-700" />
                 ) : (
                   <>
                     {breakdown.perSide.flatMap((item) =>
@@ -253,7 +253,7 @@ export function PlateCalculatorSheet({
                         </span>
                       )),
                     )}
-                    <span className="h-2.5 w-5 shrink-0 rounded-r-full bg-gradient-to-b from-slate-300 via-slate-400 to-slate-500 dark:from-slate-500 dark:via-slate-600 dark:to-slate-700" />
+                    <span className="h-2.5 w-5 shrink-0 rounded-r-full bg-linear-to-b from-slate-300 via-slate-400 to-slate-500 dark:from-slate-500 dark:via-slate-600 dark:to-slate-700" />
                   </>
                 )}
               </div>
@@ -264,13 +264,13 @@ export function PlateCalculatorSheet({
                 プレートなし（バーのみ {barWeight} {unitLabel}）
               </p>
             ) : (
-              <div className="mt-2.5 flex flex-wrap justify-center gap-1.5 border-t border-app-ink/[0.06] pt-2.5">
+              <div className="mt-2.5 flex flex-wrap justify-center gap-1.5 border-t border-app-ink/6 pt-2.5">
                 {breakdown.perSide.map((item) => (
                   <button
                     key={item.weight}
                     type="button"
                     aria-label={`${formatWeight(item.weight)}${unitLabel}を1枚外す`}
-                    className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-app-surface px-2.5 text-xs font-semibold tabular-nums ring-1 ring-app-ink/[0.08] active:bg-app-ink/10"
+                    className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-app-surface px-2.5 text-xs font-semibold tabular-nums ring-1 ring-app-ink/8 active:bg-app-ink/10"
                     onClick={() => removePlate(item.weight)}
                   >
                     <span
@@ -312,7 +312,7 @@ export function PlateCalculatorSheet({
                   key={plate}
                   type="button"
                   disabled={disabled}
-                  className="flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-app-panel text-sm font-semibold tabular-nums ring-1 ring-app-ink/[0.08] active:bg-app-ink/[0.08] disabled:cursor-not-allowed disabled:opacity-35"
+                  className="flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-app-panel text-sm font-semibold tabular-nums ring-1 ring-app-ink/8 active:bg-app-ink/8 disabled:cursor-not-allowed disabled:opacity-35"
                   onClick={() => addPlate(plate)}
                 >
                   <span

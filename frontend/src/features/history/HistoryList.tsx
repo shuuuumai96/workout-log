@@ -8,8 +8,11 @@ import {
   useRef,
   useState,
 } from 'react';
+import { localDate } from '../../../../shared/domain';
 import { SET_TYPES } from '../../../../shared/setFields';
 import { ArrowIcon, ChevronIcon } from '../../components/Icons';
+import { ItemMenu } from '../../components/ItemMenu';
+import type { DayMenuCopyEntry } from '../../journal';
 import { dateLabel } from '../../lib/dates';
 import { SET_TYPE_LABELS } from '../../lib/labels';
 import { useReducedMotion } from '../../lib/useReducedMotion';
@@ -23,14 +26,22 @@ const NOTEBOOK_EXERCISE_PREFIX = 'notebook-exercise-';
 
 const HistoryDayCard = memo(function HistoryDayCard({
   day,
+  today,
   onScrollToElement,
   onSelectDate,
+  onCopyToToday,
 }: {
   day: HistoryDayEntry;
+  today: string;
   onScrollToElement: (elementId: string, targetDate: string) => void;
   onSelectDate: (date: string) => void;
+  onCopyToToday?: (entries: readonly DayMenuCopyEntry[]) => void;
 }) {
   const { workout, month, newMonth, entries } = day;
+  const canCopyToToday =
+    Boolean(onCopyToToday) &&
+    workout.local_date !== today &&
+    entries.length > 0;
 
   return (
     <div>
@@ -47,25 +58,50 @@ const HistoryDayCard = memo(function HistoryDayCard({
         id={`${NOTEBOOK_DAY_PREFIX}${workout.local_date}`}
         aria-label={`${workout.local_date}のノート`}
       >
-        <h3>
-          <Button
-            rounded
-            large
-            clear
-            className="mb-2 h-auto! min-h-11! w-full! justify-between! gap-2 px-0! text-left! text-app-ink!"
-            onClick={() => onSelectDate(workout.local_date)}
-          >
-            <span className="text-lg font-semibold">
-              {dateLabel(workout.local_date)}
-            </span>{' '}
-            <span className="inline-flex shrink-0 items-center gap-0.5 text-sm font-medium text-app-action">
-              編集
-              <ChevronIcon direction="right" className="size-3.5 opacity-75" />
-            </span>
-          </Button>
-        </h3>
+        <div className="mb-2 flex items-center justify-between gap-1">
+          <h3 className="min-w-0 flex-1">
+            <Button
+              rounded
+              large
+              clear
+              className="h-auto! min-h-11! w-full! justify-between! gap-2 px-0! text-left! text-app-ink!"
+              onClick={() => onSelectDate(workout.local_date)}
+            >
+              <span className="text-lg font-semibold">
+                {dateLabel(workout.local_date)}
+              </span>{' '}
+              <span className="inline-flex shrink-0 items-center gap-0.5 text-sm font-medium text-app-action">
+                編集
+                <ChevronIcon
+                  direction="right"
+                  className="size-3.5 opacity-75"
+                />
+              </span>
+            </Button>
+          </h3>
+          {canCopyToToday && (
+            <ItemMenu label={`${workout.local_date}の操作`}>
+              <Button
+                rounded
+                large
+                inline
+                clear
+                onClick={() =>
+                  onCopyToToday?.(
+                    entries.map((entry) => ({
+                      exerciseId: entry.link.exercise_id,
+                      setCount: Math.max(1, entry.sets.length),
+                    })),
+                  )
+                }
+              >
+                この構成で今日記録する
+              </Button>
+            </ItemMenu>
+          )}
+        </div>
         {workout.notes.trim() && (
-          <p className="mt-0! mb-4! rounded-xl bg-app-ink/4 px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap text-app-ink/75 [overflow-wrap:anywhere]">
+          <p className="mt-0! mb-4! rounded-xl bg-app-ink/4 px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap text-app-ink/75 wrap-anywhere">
             {workout.notes}
           </p>
         )}
@@ -81,7 +117,7 @@ const HistoryDayCard = memo(function HistoryDayCard({
               >
                 <div className="mb-2 flex items-baseline justify-between gap-2">
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                    <h4 className="text-base font-semibold [overflow-wrap:anywhere]">
+                    <h4 className="text-base font-semibold wrap-anywhere">
                       {exercise.name}
                     </h4>
                     {occurrence && (
@@ -117,7 +153,7 @@ const HistoryDayCard = memo(function HistoryDayCard({
                   )}
                 </div>
                 {link.notes.trim() && (
-                  <p className="my-2! text-sm whitespace-pre-wrap text-app-ink/65 [overflow-wrap:anywhere]">
+                  <p className="my-2! text-sm whitespace-pre-wrap text-app-ink/65 wrap-anywhere">
                     {link.notes}
                   </p>
                 )}
@@ -152,7 +188,7 @@ const HistoryDayCard = memo(function HistoryDayCard({
                           )}
                         </div>
                         {set.notes.trim() && (
-                          <p className="mt-1! mb-0! text-sm leading-relaxed whitespace-pre-wrap text-app-ink/65 [overflow-wrap:anywhere]">
+                          <p className="mt-1! mb-0! text-sm leading-relaxed whitespace-pre-wrap text-app-ink/65 wrap-anywhere">
                             {set.notes}
                           </p>
                         )}
@@ -175,13 +211,16 @@ export function HistoryList({
   loadingMore,
   onLoadMore,
   onSelectDate,
+  onCopyToToday,
 }: {
   dates: readonly string[];
   days: readonly HistoryDayEntry[];
   loadingMore: boolean;
   onLoadMore: (untilDate?: string) => Promise<void>;
   onSelectDate: (date: string) => void;
+  onCopyToToday?: (entries: readonly DayMenuCopyEntry[]) => void;
 }) {
+  const today = localDate();
   const reduced = useReducedMotion();
   const [pendingScrollId, setPendingScrollId] = useState<string | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -281,8 +320,10 @@ export function HistoryList({
         <HistoryDayCard
           key={day.workout.id}
           day={day}
+          today={today}
           onScrollToElement={scrollToElement}
           onSelectDate={onSelectDate}
+          onCopyToToday={onCopyToToday}
         />
       ))}
       {remainingCount > 0 && (

@@ -27,6 +27,7 @@ export interface HistoryQueryOptions {
   exercise_id?: string;
   muscle?: string;
   completion?: string;
+  query?: string;
   cursor?: LocalDate;
   until_date?: LocalDate;
   limit?: number;

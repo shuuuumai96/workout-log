@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from './fixtures';
-import { localDate } from '../../shared/domain';
+import { localDate, shiftDate } from '../../shared/domain';
 import type { AppState } from '../../shared/schemas';
 import { emptyState } from '../../shared/state';
 import { replaceTestDatabase } from './helpers';
@@ -512,4 +512,116 @@ test('種目の固定セッティングメモ・PR拡張バッジ・分析用JSO
   );
 
   expect(copiedWhenOversized).toBeUndefined();
+});
+
+test('種目差し替え・直近履歴シート・ウォームアップ生成・履歴メモ検索と今日複製・部位別最終実施日が動作する', async ({
+  page,
+  request,
+}) => {
+  const data = twoExerciseState();
+  const [bench, row] = data.exercises;
+  const today = localDate();
+  const pastDate = shiftDate(today, -3);
+  const timestamp = new Date().toISOString();
+  const pastWorkoutId = randomUUID();
+  const pastLinkId = randomUUID();
+  const pastSetId = randomUUID();
+
+  data.workouts = [
+    {
+      id: pastWorkoutId,
+      local_date: pastDate,
+      notes: '肩のウォームアップ入念',
+      created_at: timestamp,
+      updated_at: timestamp,
+    },
+  ];
+  data.workout_exercises = [
+    {
+      id: pastLinkId,
+      session_id: pastWorkoutId,
+      exercise_id: bench.id,
+      order_index: 0,
+      rest_seconds: 180,
+      notes: 'フォーム重視',
+      created_at: timestamp,
+      updated_at: timestamp,
+    },
+  ];
+  data.sets = [
+    {
+      id: pastSetId,
+      workout_exercise_id: pastLinkId,
+      set_index: 0,
+      weight_kg: 100,
+      reps: 5,
+      assistance_kg: null,
+      rir: 2,
+      set_type: 'normal',
+      is_completed: true,
+      duration_seconds: null,
+      distance_km: null,
+      incline_value: null,
+      incline_unit: '%',
+      notes: 'ベルト着用',
+      created_at: timestamp,
+      updated_at: timestamp,
+    },
+  ];
+  await replaceTestDatabase(request, data);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  // 1. ホーム画面で部位別の最終実施日（3日前）が表示される
+  await page.goto('/');
+  const recoverySection = page.getByRole('region', {
+    name: '部位別の最終実施日',
+  });
+
+  await expect(recoverySection).toBeVisible();
+  await expect(recoverySection).toContainText('胸');
+  await expect(recoverySection).toContainText('3日前');
+  await expectNoHorizontalScroll(page, 390);
+
+  // 2. 履歴画面でメモキーワード検索し、過去日の構成を今日にコピーする
+  await page.goto('/history');
+  await page.getByText('絞り込み').click();
+  await page.getByLabel('メモをキーワード検索').fill('ベルト着用');
+  await expect(page.getByText('フォーム重視')).toBeVisible();
+
+  await page.getByLabel(`${pastDate}の操作`).click();
+  await page.getByRole('button', { name: 'この構成で今日記録する' }).click();
+  await expect(page).toHaveURL(/\/record/);
+
+  // 3. 記録画面でウォームアップ追加・直近履歴シート・別種目への差し替えを行う
+  const benchPanel = page.getByRole('region', { name: 'ベンチプレス' });
+
+  await expect(benchPanel).toBeVisible();
+  await benchPanel.getByLabel('ベンチプレスの操作').click();
+  await page
+    .getByRole('button', { name: /ウォームアップを追加（3セット）/ })
+    .click();
+  await expect(benchPanel.locator('.set-row')).toHaveCount(4);
+
+  await benchPanel.getByLabel('ベンチプレスの操作').click();
+  await page.getByRole('button', { name: '過去の履歴を見る' }).click();
+  const historyDialog = page.getByRole('dialog', {
+    name: 'ベンチプレスの履歴',
+  });
+
+  await expect(historyDialog).toBeVisible();
+  await expect(historyDialog).toContainText('ベルト着用');
+  await historyDialog.getByRole('button', { name: '閉じる' }).click();
+
+  await benchPanel.getByLabel('ベンチプレスの操作').click();
+  await page.getByRole('button', { name: '別の種目に差し替え' }).click();
+  const swapDialog = page.getByRole('dialog', {
+    name: 'ベンチプレスを差し替え',
+  });
+
+  await expect(swapDialog).toBeVisible();
+  await swapDialog.getByRole('button', { name: 'すべて' }).click();
+  await swapDialog.getByRole('button', { name: new RegExp(row.name) }).click();
+  await expect(page.getByRole('region', { name: row.name })).toBeVisible();
+  await expect(page.getByRole('status').first()).toContainText('保存済み');
 });

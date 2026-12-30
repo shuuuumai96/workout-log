@@ -57,54 +57,27 @@ export function clonedSet(
   };
 }
 
-export function addToDate(
-  draft: AppState,
-  exercise: ExerciseRecord,
-  date: string,
-) {
-  let session = draft.workouts.find((x) => x.local_date === date);
+type SessionAppendItem = {
+  exerciseId: string;
+  setCount: number;
+  notes?: string;
+};
 
-  if (!session) {
-    session = { ...identity(), local_date: date, notes: '' };
-    draft.workouts.push(session);
-  }
-
-  const sessionId = session.id;
-  const lastOrderIndex = draft.workout_exercises.reduce(
-    (last, link) =>
-      link.session_id === sessionId ? Math.max(last, link.order_index) : last,
-    -1,
-  );
-  const link = {
-    ...identity(),
-    session_id: sessionId,
-    exercise_id: exercise.id,
-    order_index: lastOrderIndex + 1,
-    rest_seconds:
-      readExerciseRestSeconds(draft.settings, exercise.id) ??
-      DEFAULT_REST_SECONDS,
-    notes: '',
-  };
-
-  draft.workout_exercises.push(link);
-  draft.sets.push(freshSet(link.id, 0));
-
-  return link.id;
+function clampSetCount(count: number): number {
+  return Number.isFinite(count) ? Math.max(1, Math.round(count)) : 1;
 }
 
-/** テンプレートの全種目を指定日の記録末尾へ一括追加し、先頭の種目IDを返す。 */
-export function applyTemplateToDate(
+/**
+ * 指定日のセッション末尾へ複数種目と初期セットを一括追加する共通実装。
+ * 種目存在チェック・セッション確保・連番採番・種目別休憩時間解決・セット数クランプを一箇所で保証する。
+ */
+function appendExercisesToDate(
   draft: AppState,
-  templateId: string,
   date: string,
+  items: readonly SessionAppendItem[],
 ): string | undefined {
-  const items = draft.template_exercises
-    .filter((item) => item.template_id === templateId)
-    .sort((a, b) => a.order_index - b.order_index);
-  const exercisesById = new Map(draft.exercises.map((row) => [row.id, row]));
-  const validItems = items.filter((item) =>
-    exercisesById.has(item.exercise_id),
-  );
+  const exerciseIds = new Set(draft.exercises.map((row) => row.id));
+  const validItems = items.filter((item) => exerciseIds.has(item.exerciseId));
 
   if (validItems.length === 0) {
     return undefined;
@@ -130,17 +103,17 @@ export function applyTemplateToDate(
     const link = {
       ...identity(),
       session_id: sessionId,
-      exercise_id: item.exercise_id,
+      exercise_id: item.exerciseId,
       order_index: orderIndex,
       rest_seconds:
-        readExerciseRestSeconds(draft.settings, item.exercise_id) ??
+        readExerciseRestSeconds(draft.settings, item.exerciseId) ??
         DEFAULT_REST_SECONDS,
-      notes: item.notes,
+      notes: item.notes ?? '',
     };
 
     firstLinkId ??= link.id;
     draft.workout_exercises.push(link);
-    const setCount = Math.max(1, item.target_sets);
+    const setCount = clampSetCount(item.setCount);
 
     for (let index = 0; index < setCount; index += 1) {
       draft.sets.push(freshSet(link.id, index));
@@ -148,6 +121,50 @@ export function applyTemplateToDate(
   }
 
   return firstLinkId;
+}
+
+export function addToDate(
+  draft: AppState,
+  exercise: ExerciseRecord,
+  date: string,
+) {
+  return (
+    appendExercisesToDate(draft, date, [
+      { exerciseId: exercise.id, setCount: 1 },
+    ]) ?? ''
+  );
+}
+
+/** テンプレートの全種目を指定日の記録末尾へ一括追加し、先頭の種目IDを返す。 */
+export function applyTemplateToDate(
+  draft: AppState,
+  templateId: string,
+  date: string,
+): string | undefined {
+  const items = draft.template_exercises
+    .filter((item) => item.template_id === templateId)
+    .sort((a, b) => a.order_index - b.order_index)
+    .map((item) => ({
+      exerciseId: item.exercise_id,
+      setCount: item.target_sets,
+      notes: item.notes,
+    }));
+
+  return appendExercisesToDate(draft, date, items);
+}
+
+export type DayMenuCopyEntry = {
+  exerciseId: string;
+  setCount: number;
+};
+
+/** 過去の特定日の種目構成（種目順とセット枠数）を指定日の記録末尾へ追加し、先頭の種目IDを返す。 */
+export function copyDayMenuToDate(
+  draft: AppState,
+  entries: readonly DayMenuCopyEntry[],
+  date: string,
+): string | undefined {
+  return appendExercisesToDate(draft, date, entries);
 }
 
 export type TemplateExerciseDraft = {

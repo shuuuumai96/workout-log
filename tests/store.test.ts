@@ -862,3 +862,109 @@ test('setting_note 列を持たない旧スキーマ DB を起動時に安全に
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('履歴メモ横断検索（query）とホームの部位別最終実施日（muscleLastUsed）が正しく動作する', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'workout-log-search-'));
+  const store = new Store(join(folder, 'search.db'));
+
+  try {
+    const data = fixture();
+    const [bench] = data.exercises;
+    const stamp = '2026-11-08T10:00:00.000Z';
+    const run = {
+      id: '99999999-9999-4999-8999-999999999999',
+      name: 'ランニング',
+      muscle_group: '有酸素',
+      equipment: 'cardio' as const,
+      tracking_type: 'cardio' as const,
+      uses_assistance: false,
+      is_favorite: false,
+      is_archived: false,
+      setting_note: '',
+      created_at: stamp,
+      updated_at: stamp,
+    };
+
+    data.exercises.push(run);
+
+    data.workouts[0].local_date = '2026-11-05';
+    data.workouts[0].notes = '肩の調子が良好';
+    data.workout_exercises[0].notes = 'ナローグリップで実施';
+    data.sets[0].notes = 'ベルトあり 100% 集中';
+
+    // 2日目の記録（有酸素のみ）
+    const day2WorkoutId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const day2LinkId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const day2SetId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+
+    data.workouts.push({
+      id: day2WorkoutId,
+      local_date: '2026-11-08',
+      notes: '軽いジョグ',
+      created_at: stamp,
+      updated_at: stamp,
+    });
+    data.workout_exercises.push({
+      id: day2LinkId,
+      session_id: day2WorkoutId,
+      exercise_id: run.id,
+      order_index: 0,
+      rest_seconds: 180,
+      notes: '',
+      created_at: stamp,
+      updated_at: stamp,
+    });
+    data.sets.push({
+      id: day2SetId,
+      workout_exercise_id: day2LinkId,
+      set_index: 0,
+      weight_kg: null,
+      reps: null,
+      assistance_kg: null,
+      rir: null,
+      set_type: 'normal',
+      is_completed: true,
+      duration_seconds: 1200,
+      distance_km: 3,
+      incline_value: null,
+      incline_unit: '%',
+      notes: '公園コース',
+      created_at: stamp,
+      updated_at: stamp,
+    });
+
+    store.replaceBackupState(ValidatedAppState.fromRaw(data), Revision.INITIAL);
+
+    // 1. 日別メモ＋セットメモの横断 AND 検索
+    const hitBoth = store.historyPage({ query: '肩 ベルト' });
+
+    assert.deepEqual(hitBoth.dates, ['2026-11-05']);
+
+    // 2. ワイルドカード文字（%）のリテラル一致
+    const hitPercent = store.historyPage({ query: '100%' });
+
+    assert.deepEqual(hitPercent.dates, ['2026-11-05']);
+
+    // 3. 2日目のセットメモに一致
+    const hitPark = store.historyPage({ query: '公園' });
+
+    assert.deepEqual(hitPark.dates, ['2026-11-08']);
+
+    // 4. 一致しない語を含む場合は空
+    const miss = store.historyPage({ query: '肩 公園' });
+
+    assert.deepEqual(miss.dates, []);
+
+    // 5. ホーム概要の muscleLastUsed が各部位の最終実施日を返す
+    const overview = store.homeOverview(
+      new LocalDate('2026-11-10'),
+      new YearMonth('2026-11'),
+    );
+
+    assert.equal(overview.muscleLastUsed[bench.muscle_group], '2026-11-05');
+    assert.equal(overview.muscleLastUsed[run.muscle_group], '2026-11-08');
+  } finally {
+    store.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

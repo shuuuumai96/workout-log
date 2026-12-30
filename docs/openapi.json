@@ -1084,6 +1084,59 @@
           }
         }
       },
+      "ExercisePreviousContext": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "exercise_id",
+          "previousDate",
+          "links",
+          "sets",
+          "previousMaximum",
+          "previousMaxEstimated1rm",
+          "previousMaxRepsByWeight"
+        ],
+        "properties": {
+          "exercise_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "previousDate": {
+            "format": "date",
+            "type": "string",
+            "nullable": true
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkoutExercise"
+            }
+          },
+          "sets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetRecord"
+            }
+          },
+          "previousMaximum": {
+            "minimum": 0,
+            "type": "number",
+            "nullable": true
+          },
+          "previousMaxEstimated1rm": {
+            "minimum": 0,
+            "type": "number",
+            "nullable": true
+          },
+          "previousMaxRepsByWeight": {
+            "type": "object",
+            "additionalProperties": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        }
+      },
       "HomeOverviewResponse": {
         "additionalProperties": false,
         "type": "object",
@@ -1098,7 +1151,8 @@
           "volume",
           "cardioSeconds",
           "week",
-          "totals"
+          "totals",
+          "muscleLastUsed"
         ],
         "properties": {
           "revision": {
@@ -1189,58 +1243,12 @@
             "items": {
               "$ref": "#/components/schemas/HomeMetricPoint"
             }
-          }
-        }
-      },
-      "ExercisePreviousContext": {
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "exercise_id",
-          "previousDate",
-          "links",
-          "sets",
-          "previousMaximum",
-          "previousMaxEstimated1rm",
-          "previousMaxRepsByWeight"
-        ],
-        "properties": {
-          "exercise_id": {
-            "format": "uuid",
-            "type": "string"
           },
-          "previousDate": {
-            "format": "date",
-            "type": "string",
-            "nullable": true
-          },
-          "links": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/WorkoutExercise"
-            }
-          },
-          "sets": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SetRecord"
-            }
-          },
-          "previousMaximum": {
-            "minimum": 0,
-            "type": "number",
-            "nullable": true
-          },
-          "previousMaxEstimated1rm": {
-            "minimum": 0,
-            "type": "number",
-            "nullable": true
-          },
-          "previousMaxRepsByWeight": {
+          "muscleLastUsed": {
             "type": "object",
             "additionalProperties": {
-              "minimum": 1,
-              "type": "integer"
+              "format": "date",
+              "type": "string"
             }
           }
         }
@@ -2760,6 +2768,15 @@
             },
             "in": "query",
             "name": "completion",
+            "required": false
+          },
+          {
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            },
+            "in": "query",
+            "name": "q",
             "required": false
           },
           {

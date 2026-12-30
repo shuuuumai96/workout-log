@@ -116,9 +116,9 @@ flowchart TB
 
 ### 2.2 スキーマバージョンと事前集計テーブル整合
 
-- `migrations`: 現行バージョン `CURRENT_SCHEMA_VERSION = 2`。
-- `meta`: 初期行 `('revision', '0')`、および `('link_metrics_version', '1')`、`('vapid_jwk', '<JWK JSON>')` を保持。
-- 起動時チェック: `meta['link_metrics_version'] !== '1'` または `COUNT(workout_exercises) !== COUNT(link_metrics)` の場合、`rebuildLinkMetrics(db)` を自動実行して `link_metrics` を全再構築する。
+- `migrations`: 現行バージョン `CURRENT_SCHEMA_VERSION = 3`（既存 DB に `exercises.setting_note` 列がなければ起動時に `ALTER TABLE` で追加）。
+- `meta`: 初期行 `('revision', '0')`、および `('link_metrics_version', '2')`、`('vapid_jwk', '<JWK JSON>')` を保持。
+- 起動時チェック: `meta['link_metrics_version'] !== '2'` または `COUNT(workout_exercises) !== COUNT(link_metrics)` の場合、`rebuildLinkMetrics(db)` を自動実行して `link_metrics` を全再構築する。
 
 ### 2.3 物理テーブル定義（全13テーブル）
 
@@ -134,6 +134,7 @@ flowchart TB
 | `uses_assistance` | `INTEGER` | NOT NULL | 真偽値（`0` / `1`）                                                                                   |
 | `is_favorite`     | `INTEGER` | NOT NULL | 真偽値（`0` / `1`）                                                                                   |
 | `is_archived`     | `INTEGER` | NOT NULL | 真偽値（`0` / `1`）。`DELETE /api/v1/exercises/:id` で `1` に更新                                     |
+| `setting_note`    | `TEXT`    | NOT NULL | 0〜4,000 文字（既定 `''`）。種目ごとの固定セッティングメモ                                            |
 | `created_at`      | `TEXT`    | NOT NULL | UTC ISO 8601                                                                                          |
 | `updated_at`      | `TEXT`    | NOT NULL | UTC ISO 8601                                                                                          |
 
@@ -268,18 +269,18 @@ flowchart TB
 
 #### システム・ビュー・差分更新
 
-| メソッド | パス                        | 主なパラメータ / ボディ                                                                                                | 成功応答 / キャッシュ                                |
-| -------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| `GET`    | `/api/v1/health`            | なし                                                                                                                   | `200 { status: "ok", schema_version: 2 }`            |
-| `GET`    | `/api/v1/openapi.json`      | なし                                                                                                                   | `200` OpenAPI 3.x JSON                               |
-| `GET`    | `/api/v1/bootstrap`         | なし                                                                                                                   | `200 BootstrapResponse` / `304` (ETag+br/gzip)       |
-| `GET`    | `/api/v1/home`              | Query: `today?`, `month?` (`YYYY-MM`)                                                                                  | `200 HomeOverviewResponse` / `304` (ETag+br/gzip)    |
-| `GET`    | `/api/v1/record-day`        | Query: `date`（必須 `YYYY-MM-DD`）                                                                                     | `200 RecordDayResponse` / `304` (ETag+br/gzip)       |
-| `GET`    | `/api/v1/exercise-context`  | Query: `date`（必須）, `exercise_id`（必須 UUID）                                                                      | `200 ExercisePreviousContext` / `304` (ETag+br/gzip) |
-| `GET`    | `/api/v1/workouts-calendar` | Query: `month`（必須 `YYYY-MM`）                                                                                       | `200 WorkoutCalendarResponse` / `304` (ETag+br/gzip) |
-| `GET`    | `/api/v1/history`           | Query: `start?`, `end?`, `exercise_id?`, `muscle?`, `completion?`, `cursor?`, `until_date?`, `limit?` (1..200, 既定40) | `200 HistoryPageResponse` / `304` (ETag+br/gzip)     |
-| `POST`   | `/api/v1/mutations`         | Body: `{ mutation_id: uuid, before: State, after: State }`                                                             | `200 { revision }` / `409 ConflictErrorResponse`     |
-| `POST`   | `/api/v1/mutations/inspect` | Body: `MutationInspectRequest`（対象ID・日付・設定キーのスコープ）                                                     | `200 { revision, current: State }`                   |
+| メソッド | パス                        | 主なパラメータ / ボディ                                                                                                      | 成功応答 / キャッシュ                                |
+| -------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `GET`    | `/api/v1/health`            | なし                                                                                                                         | `200 { status: "ok", schema_version: 3 }`            |
+| `GET`    | `/api/v1/openapi.json`      | なし                                                                                                                         | `200` OpenAPI 3.x JSON                               |
+| `GET`    | `/api/v1/bootstrap`         | なし                                                                                                                         | `200 BootstrapResponse` / `304` (ETag+br/gzip)       |
+| `GET`    | `/api/v1/home`              | Query: `today?`, `month?` (`YYYY-MM`)                                                                                        | `200 HomeOverviewResponse` / `304` (ETag+br/gzip)    |
+| `GET`    | `/api/v1/record-day`        | Query: `date`（必須 `YYYY-MM-DD`）                                                                                           | `200 RecordDayResponse` / `304` (ETag+br/gzip)       |
+| `GET`    | `/api/v1/exercise-context`  | Query: `date`（必須）, `exercise_id`（必須 UUID）                                                                            | `200 ExercisePreviousContext` / `304` (ETag+br/gzip) |
+| `GET`    | `/api/v1/workouts-calendar` | Query: `month`（必須 `YYYY-MM`）                                                                                             | `200 WorkoutCalendarResponse` / `304` (ETag+br/gzip) |
+| `GET`    | `/api/v1/history`           | Query: `start?`, `end?`, `exercise_id?`, `muscle?`, `completion?`, `q?`, `cursor?`, `until_date?`, `limit?` (1..200, 既定40) | `200 HistoryPageResponse` / `304` (ETag+br/gzip)     |
+| `POST`   | `/api/v1/mutations`         | Body: `{ mutation_id: uuid, before: State, after: State }`                                                                   | `200 { revision }` / `409 ConflictErrorResponse`     |
+| `POST`   | `/api/v1/mutations/inspect` | Body: `MutationInspectRequest`（対象ID・日付・設定キーのスコープ）                                                           | `200 { revision, current: State }`                   |
 
 #### 個別リソース CRUD（6系統：`exercises`, `workouts`, `workout-exercises`, `workout-templates`, `template-exercises`, `sets`）
 

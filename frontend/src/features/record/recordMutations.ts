@@ -1,8 +1,21 @@
-import { writeExerciseRestSeconds } from '../../../../shared/exerciseRest';
-import type { AppState, SetData } from '../../../../shared/schemas';
+import { DEFAULT_REST_SECONDS } from '../../../../shared/domain';
+import {
+  writeExerciseRestSeconds,
+  readExerciseRestSeconds,
+} from '../../../../shared/exerciseRest';
+import {
+  exerciseKind,
+  missingSetInput,
+} from '../../../../shared/exerciseRules';
+import type {
+  AppState,
+  ExerciseRecord,
+  SetData,
+} from '../../../../shared/schemas';
 import {
   REST_SECONDS,
   SET_FIELDS,
+  SET_TYPES,
   type SetField,
 } from '../../../../shared/setFields';
 import {
@@ -13,6 +26,7 @@ import {
   clearSessionSupersets,
   removeLinkFromSupersets,
 } from '../../../../shared/superset';
+import type { WarmupStep } from '../../../../shared/warmup';
 import { clonedSet, freshSet } from '../../journal';
 import {
   TIME_UNITS,
@@ -322,4 +336,82 @@ export function updateExerciseRestSeconds(
   }
 
   writeExerciseRestSeconds(draft.settings, exerciseId, clamped);
+}
+
+/**
+ * 実施種目枠を別種目へ差し替える。並び順とスーパーセット枠を維持する。
+ * 種目区分（通常重量 / 自重 / アシスト / 有酸素）が同じ場合は既存セットを保持し、
+ * 異なる場合はデータ不整合を防ぐため空の 1 セットへリセットする。
+ */
+export function replaceWorkoutExercise(
+  draft: AppState,
+  linkId: string,
+  nextExercise: ExerciseRecord,
+): boolean {
+  const link = draft.workout_exercises.find((row) => row.id === linkId);
+
+  if (!link || link.exercise_id === nextExercise.id) {
+    return false;
+  }
+
+  const currentExercise = draft.exercises.find(
+    (row) => row.id === link.exercise_id,
+  );
+  const sameKind =
+    currentExercise !== undefined &&
+    exerciseKind(currentExercise) === exerciseKind(nextExercise);
+
+  link.exercise_id = nextExercise.id;
+  link.rest_seconds =
+    readExerciseRestSeconds(draft.settings, nextExercise.id) ??
+    DEFAULT_REST_SECONDS;
+
+  if (!sameKind) {
+    draft.sets = draft.sets.filter((row) => row.workout_exercise_id !== linkId);
+    draft.sets.push(freshSet(linkId, 0));
+  } else {
+    for (const set of draft.sets) {
+      if (set.workout_exercise_id === linkId) {
+        set.is_completed = missingSetInput(set, nextExercise) === undefined;
+      }
+    }
+  }
+
+  return true;
+}
+
+/** 指定種目枠の先頭にウォームアップセットを一括挿入し、既存セットの連番を後ろへずらす。 */
+export function prependWarmupSets(
+  draft: AppState,
+  linkId: string,
+  exercise: ExerciseRecord,
+  steps: readonly WarmupStep[],
+): number {
+  if (steps.length === 0) {
+    return 0;
+  }
+
+  if (!draft.workout_exercises.some((row) => row.id === linkId)) {
+    return 0;
+  }
+
+  const existing = draft.sets
+    .filter((row) => row.workout_exercise_id === linkId)
+    .sort((a, b) => a.set_index - b.set_index);
+
+  existing.forEach((row, index) => {
+    row.set_index = index + steps.length;
+  });
+
+  steps.forEach((step, index) => {
+    const row = freshSet(linkId, index);
+
+    row.set_type = SET_TYPES.WARMUP;
+    row.weight_kg = step.weight_kg;
+    row.reps = step.reps;
+    row.is_completed = missingSetInput(row, exercise) === undefined;
+    draft.sets.push(row);
+  });
+
+  return steps.length;
 }

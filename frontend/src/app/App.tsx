@@ -181,7 +181,7 @@ export default function App() {
       />
       <main
         ref={scrollArea}
-        className="app-scroll isolate overflow-x-hidden overflow-y-auto overscroll-y-none [scrollbar-gutter:stable]"
+        className="app-scroll isolate overflow-x-hidden overflow-y-auto overscroll-y-none scrollbar-gutter-stable"
       >
         <div
           ref={pageContent}

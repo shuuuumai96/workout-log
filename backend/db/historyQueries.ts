@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gte, inArray, lt, lte, sql } from 'drizzle-orm';
+import { parseNoteSearchTerms } from '../../shared/historySearch.js';
 import { groupBy } from '../../shared/recordIndex.js';
 import type {
   AppState,
@@ -31,6 +32,120 @@ import {
 
 const DEFAULT_HISTORY_LIMIT = 40;
 const MAX_HISTORY_LIMIT = 200;
+
+function escapeLikePattern(term: string): string {
+  return `%${term.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+}
+
+function filterDatesByNoteTerms(
+  db: DbExecutor,
+  candidateDates: readonly string[],
+  terms: readonly string[],
+): string[] {
+  if (candidateDates.length === 0 || terms.length === 0) {
+    return [...candidateDates];
+  }
+
+  let matchedDates = new Set<string>(candidateDates);
+
+  for (const term of terms) {
+    if (matchedDates.size === 0) {
+      break;
+    }
+
+    const pattern = escapeLikePattern(term);
+    const activeDates = [...matchedDates];
+    const termHits = new Set<string>();
+
+    // 日別メモ
+    for (const row of queryInSqliteChunks(activeDates, (slice) =>
+      db
+        .select({ local_date: workoutSessions.local_date })
+        .from(workoutSessions)
+        .where(
+          and(
+            inArray(workoutSessions.local_date, slice),
+            sql`LOWER(${workoutSessions.notes}) LIKE ${pattern} ESCAPE '\\'`,
+          ),
+        )
+        .all(),
+    )) {
+      termHits.add(row.local_date);
+    }
+
+    // 種目メモ
+    for (const row of queryInSqliteChunks(activeDates, (slice) =>
+      db
+        .selectDistinct({ local_date: workoutSessions.local_date })
+        .from(workoutExercises)
+        .innerJoin(
+          workoutSessions,
+          eq(workoutSessions.id, workoutExercises.session_id),
+        )
+        .where(
+          and(
+            inArray(workoutSessions.local_date, slice),
+            sql`LOWER(${workoutExercises.notes}) LIKE ${pattern} ESCAPE '\\'`,
+          ),
+        )
+        .all(),
+    )) {
+      termHits.add(row.local_date);
+    }
+
+    // 筋力セットメモ
+    for (const row of queryInSqliteChunks(activeDates, (slice) =>
+      db
+        .selectDistinct({ local_date: workoutSessions.local_date })
+        .from(strengthSets)
+        .innerJoin(
+          workoutExercises,
+          eq(workoutExercises.id, strengthSets.workout_exercise_id),
+        )
+        .innerJoin(
+          workoutSessions,
+          eq(workoutSessions.id, workoutExercises.session_id),
+        )
+        .where(
+          and(
+            inArray(workoutSessions.local_date, slice),
+            sql`LOWER(${strengthSets.notes}) LIKE ${pattern} ESCAPE '\\'`,
+          ),
+        )
+        .all(),
+    )) {
+      termHits.add(row.local_date);
+    }
+
+    // 有酸素セットメモ
+    for (const row of queryInSqliteChunks(activeDates, (slice) =>
+      db
+        .selectDistinct({ local_date: workoutSessions.local_date })
+        .from(cardioSets)
+        .innerJoin(
+          workoutExercises,
+          eq(workoutExercises.id, cardioSets.workout_exercise_id),
+        )
+        .innerJoin(
+          workoutSessions,
+          eq(workoutSessions.id, workoutExercises.session_id),
+        )
+        .where(
+          and(
+            inArray(workoutSessions.local_date, slice),
+            sql`LOWER(${cardioSets.notes}) LIKE ${pattern} ESCAPE '\\'`,
+          ),
+        )
+        .all(),
+    )) {
+      termHits.add(row.local_date);
+    }
+
+    matchedDates = termHits;
+  }
+
+  return candidateDates.filter((date) => matchedDates.has(date));
+}
 
 type PreviousLinkRef = { linkId: string; date: string };
 
@@ -407,6 +522,7 @@ export function readHistoryPage(
   const exerciseId = options.exercise_id || '';
   const muscle = options.muscle || '';
   const completion = options.completion || 'all';
+  const searchTerms = parseNoteSearchTerms(options.query);
   const limit = Math.max(
     1,
     Math.min(options.limit ?? DEFAULT_HISTORY_LIMIT, MAX_HISTORY_LIMIT),
@@ -414,9 +530,14 @@ export function readHistoryPage(
   const allSets = completion === 'all';
   const wantCompleted = Number(completion === 'completed');
 
-  const unfiltered = range.isOpenEnded() && !exerciseId && !muscle && allSets;
+  const unfiltered =
+    range.isOpenEnded() &&
+    !exerciseId &&
+    !muscle &&
+    allSets &&
+    searchTerms.length === 0;
 
-  const dates = queryMatchingHistoryDates(
+  const matchedDates = queryMatchingHistoryDates(
     orm,
     rangeStart,
     rangeEnd,
@@ -425,6 +546,10 @@ export function readHistoryPage(
     allSets,
     wantCompleted,
   );
+  const dates =
+    searchTerms.length > 0
+      ? filterDatesByNoteTerms(orm, matchedDates, searchTerms)
+      : matchedDates;
   const totalRecordedDays = unfiltered
     ? dates.length
     : (orm

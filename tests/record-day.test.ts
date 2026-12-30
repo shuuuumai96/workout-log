@@ -5,6 +5,7 @@ import type { ExercisePreviousData } from '../shared/schemas';
 import { REST_SECONDS } from '../shared/setFields';
 import { emptyState } from '../shared/state';
 import { readSupersetPairs, toggleSupersetPair } from '../shared/superset';
+import { buildWarmupSets, resolveWarmupTargetWeight } from '../shared/warmup';
 import { groupRecordDisplayBlocks } from '../frontend/src/features/record/displayBlocks';
 import {
   indexScopedRecordDay,
@@ -15,8 +16,10 @@ import {
   deleteSetFromDraft,
   deleteWorkoutExercise,
   deleteWorkoutSession,
+  prependWarmupSets,
   reorderExerciseSets,
   reorderWorkoutExercises,
+  replaceWorkoutExercise,
   restoreDeletedSet,
   saveExerciseSettingNote,
   stepSetReps,
@@ -26,8 +29,16 @@ import {
 import {
   clonedSet,
   copyableSetValues,
+  copyDayMenuToDate,
   selectExerciseOnDate,
 } from '../frontend/src/journal/recordState';
+import {
+  BACKUP_STALE_DAYS,
+  evaluateBackupStatus,
+  recordBackupCompleted,
+} from '../frontend/src/lib/backupReminder';
+import { daysAgoLabel } from '../frontend/src/lib/dates';
+import { formatSetSummary } from '../frontend/src/lib/setSummary';
 import { buildExerciseContext } from '../frontend/src/lib/localQueries';
 import { summarizeTemplates } from '../frontend/src/lib/templateCatalog';
 import { fixture } from './helpers/fixture';
@@ -481,4 +492,176 @@ test('personalBestKinds は重量・推定1RM・同重量最多回数・自重�
   // saveExerciseSettingNote は前後空白をトリムして保存する
   saveExerciseSettingNote(data, weighted.id, '  ラック高さ4  ');
   assert.equal(data.exercises[0].setting_note, 'ラック高さ4');
+});
+
+test('ウォームアップ生成・種目差し替え・過去日メニュー複製・バックアップ鮮度判定が正しく動作する', () => {
+  // 1. ウォームアップセット生成（kg / lbs）
+  assert.deepEqual(buildWarmupSets(100, 'kg'), [
+    { weight_kg: 40, reps: 8 },
+    { weight_kg: 60, reps: 5 },
+    { weight_kg: 80, reps: 3 },
+  ]);
+  assert.deepEqual(buildWarmupSets(0, 'kg'), []);
+  const lbsSteps = buildWarmupSets(100, 'lbs');
+
+  assert.equal(lbsSteps.length, 3);
+  assert.ok(lbsSteps[0].weight_kg < lbsSteps[1].weight_kg);
+  assert.ok(lbsSteps[1].weight_kg < lbsSteps[2].weight_kg);
+
+  const data = fixture();
+  const [bench] = data.exercises;
+  const dumbbellBench = {
+    ...bench,
+    id: '44444444-4444-4444-8444-444444444444',
+    name: 'ダンベルベンチプレス',
+    equipment: 'dumbbell' as const,
+  };
+  const run = {
+    ...bench,
+    id: '55555555-5555-4555-8555-555555555555',
+    name: 'ランニング',
+    muscle_group: '有酸素',
+    equipment: 'cardio' as const,
+    tracking_type: 'cardio' as const,
+  };
+
+  data.exercises.push(dumbbellBench, run);
+  const linkId = data.workout_exercises[0].id;
+  const targetWeight = resolveWarmupTargetWeight(data.sets, [], null);
+
+  assert.equal(targetWeight, 42.5);
+  const inserted = prependWarmupSets(
+    data,
+    linkId,
+    bench,
+    buildWarmupSets(targetWeight!, 'kg'),
+  );
+
+  assert.equal(inserted, 3);
+  const ordered = data.sets
+    .filter((row) => row.workout_exercise_id === linkId)
+    .sort((a, b) => a.set_index - b.set_index);
+
+  assert.equal(ordered.length, 4);
+  assert.equal(ordered[0].set_type, 'warmup');
+  assert.equal(ordered[3].set_type, 'normal');
+  assert.equal(ordered[3].set_index, 3);
+
+  // 2. 種目差し替え：同区分（weighted → weighted）はセット保持、異区分（weighted → cardio）は空1セットへ初期化
+  assert.equal(replaceWorkoutExercise(data, linkId, dumbbellBench), true);
+  assert.equal(data.workout_exercises[0].exercise_id, dumbbellBench.id);
+  assert.equal(
+    data.sets.filter((row) => row.workout_exercise_id === linkId).length,
+    4,
+  );
+
+  assert.equal(replaceWorkoutExercise(data, linkId, run), true);
+  const afterCardioSwap = data.sets.filter(
+    (row) => row.workout_exercise_id === linkId,
+  );
+
+  assert.equal(afterCardioSwap.length, 1);
+  assert.equal(afterCardioSwap[0].is_completed, false);
+  assert.equal(afterCardioSwap[0].weight_kg, null);
+
+  // 3. 過去日の構成を今日へコピー
+  const copiedFirst = copyDayMenuToDate(
+    data,
+    [
+      { exerciseId: bench.id, setCount: 3 },
+      { exerciseId: dumbbellBench.id, setCount: 2 },
+    ],
+    '2026-12-30',
+  );
+
+  assert.ok(copiedFirst);
+  const copiedWorkout = data.workouts.find(
+    (row) => row.local_date === '2026-12-30',
+  );
+
+  assert.ok(copiedWorkout);
+  const copiedLinks = data.workout_exercises
+    .filter((row) => row.session_id === copiedWorkout.id)
+    .sort((a, b) => a.order_index - b.order_index);
+
+  assert.equal(copiedLinks.length, 2);
+  assert.equal(
+    data.sets.filter((row) => row.workout_exercise_id === copiedLinks[0].id)
+      .length,
+    3,
+  );
+  assert.equal(
+    data.sets.filter((row) => row.workout_exercise_id === copiedLinks[1].id)
+      .length,
+    2,
+  );
+
+  // 4. 経過日数ラベル
+  assert.equal(daysAgoLabel('2026-12-30', '2026-12-30'), '今日');
+  assert.equal(daysAgoLabel('2026-12-29', '2026-12-30'), '昨日');
+  assert.equal(daysAgoLabel('2026-12-25', '2026-12-30'), '5日前');
+
+  // 5. バックアップ鮮度判定（純粋関数）
+  const baseDate = new Date('2026-11-01T00:00:00.000Z');
+
+  assert.equal(evaluateBackupStatus(null, 5, baseDate).stale, false);
+  const savedRecord = recordBackupCompleted(5, baseDate, {
+    getItem: () => null,
+    setItem: () => undefined,
+  } as unknown as Storage);
+
+  const after29Days = new Date(
+    baseDate.getTime() + (BACKUP_STALE_DAYS - 1) * 86_400_000,
+  );
+  const after31Days = new Date(
+    baseDate.getTime() + (BACKUP_STALE_DAYS + 1) * 86_400_000,
+  );
+
+  assert.equal(evaluateBackupStatus(savedRecord, 6, after29Days).stale, false);
+  // 30日以上経過しても変更（revision増加）がなければ stale にならない
+  assert.equal(evaluateBackupStatus(savedRecord, 5, after31Days).stale, false);
+  // 30日以上経過かつ未退避の変更があるときのみ stale: true
+  const staleStatus = evaluateBackupStatus(savedRecord, 6, after31Days);
+
+  assert.equal(staleStatus.stale, true);
+  assert.equal(staleStatus.daysSinceBackup, BACKUP_STALE_DAYS + 1);
+
+  // 6. formatSetSummary: アシスト・加重自重・有酸素傾斜・lbs の正確な整形
+  const [sampleSet] = data.sets;
+
+  assert.equal(
+    formatSetSummary(
+      { ...sampleSet, assistance_kg: 20, reps: 10 },
+      {
+        tracking_type: 'strength',
+        equipment: 'assisted',
+        uses_assistance: true,
+      },
+    ),
+    '補助 20 kg × 10回',
+  );
+  assert.equal(
+    formatSetSummary(
+      { ...sampleSet, weight_kg: 10, reps: 8 },
+      {
+        tracking_type: 'strength',
+        equipment: 'bodyweight',
+        uses_assistance: false,
+      },
+    ),
+    '8回 · 加重 10 kg',
+  );
+  assert.equal(
+    formatSetSummary(
+      {
+        ...sampleSet,
+        distance_km: 3,
+        duration_seconds: 1205,
+        incline_value: 2,
+        incline_unit: '%',
+      },
+      { tracking_type: 'cardio', equipment: 'cardio', uses_assistance: false },
+    ),
+    '3 km · 20分5秒 · 傾斜2%',
+  );
 });

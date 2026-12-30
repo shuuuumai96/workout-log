@@ -262,6 +262,7 @@ export const HomeOverviewResponse = T.Object(
     cardioSeconds: T.Integer({ minimum: 0 }),
     week: T.Array(HomeMetricPoint),
     totals: T.Array(HomeMetricPoint),
+    muscleLastUsed: T.Record(T.String(), T.String({ format: 'date' })),
   },
   { additionalProperties: false },
 );

@@ -192,7 +192,7 @@ export const RecordControls = memo(function RecordControls({
             <button
               type="button"
               aria-label="メニュー表を開く"
-              className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-app-ink/[0.06] px-2 text-xs font-medium text-app-ink/80 active:bg-app-ink/12"
+              className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-app-ink/6 px-2 text-xs font-medium text-app-ink/80 active:bg-app-ink/12"
               onClick={onOpenMenuBoard}
             >
               <svg
@@ -214,9 +214,7 @@ export const RecordControls = memo(function RecordControls({
           {(hasStrength || !hasCardio) && (
             <Segmented
               strong
-              className={
-                hasCardio ? 'unit-switch w-[4.75rem]' : 'unit-switch w-24'
-              }
+              className={hasCardio ? 'unit-switch w-19' : 'unit-switch w-24'}
               aria-label="重量の表示単位"
             >
               <SegmentedButton
@@ -238,7 +236,7 @@ export const RecordControls = memo(function RecordControls({
           {hasCardio && (
             <Segmented
               strong
-              className="time-unit-switch w-[4.25rem]"
+              className="time-unit-switch w-17"
               aria-label="時間の入力単位"
             >
               <SegmentedButton

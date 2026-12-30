@@ -67,11 +67,13 @@ export {
   applyTemplateToDate,
   clonedSet,
   copyableSetValues,
+  copyDayMenuToDate,
   deleteTemplate,
   freshSet,
   saveSessionAsTemplate,
   saveTemplate,
   selectExerciseOnDate,
+  type DayMenuCopyEntry,
 } from './recordState';
 
 export {
@@ -89,6 +91,7 @@ export { useStoredDrafts, useViewResource } from './useCachedResource';
 export {
   analyticsExerciseDetailResource,
   analyticsOverviewResource,
+  EMPTY_HISTORY_PAGE,
   historyPageResource,
   homeOverviewResource,
   scheduleIdleTask,

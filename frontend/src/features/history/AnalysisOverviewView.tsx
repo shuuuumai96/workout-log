@@ -228,7 +228,7 @@ function ExerciseHighlightsCard({
               className="flex min-h-14 w-full items-center justify-between gap-3 rounded-xl px-2 py-3 text-left hover:bg-app-ink/4"
             >
               <div className="min-w-0">
-                <span className="block text-base font-semibold [overflow-wrap:anywhere]">
+                <span className="block text-base font-semibold wrap-anywhere">
                   {exercise.name}
                 </span>
                 <span className="block text-xs text-app-ink/55 tabular-nums">

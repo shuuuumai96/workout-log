@@ -15,7 +15,7 @@ const SETTINGS_ITEM_PROPS = {
 type IconTone = 'blue' | 'indigo' | 'emerald' | 'amber' | 'slate';
 
 const TONE_CLASS: Record<IconTone, string> = {
-  blue: 'bg-[#007AFF]',
+  blue: 'bg-brand-primary',
   indigo: 'bg-[#5856D6]',
   emerald: 'bg-[#34C759]',
   amber: 'bg-[#FF9500]',

@@ -11,7 +11,7 @@
     "dev:web": "vite --host 127.0.0.1",
     "start": "bun backend/server.ts",
     "typecheck": "tsc --noEmit",
-    "lint": "bun run lint:correctness && bun run lint:readability && bun run lint:deps",
+    "lint": "bun run lint:correctness && bun run lint:readability && bun run lint:deps && bun run lint:tailwind",
     "lint:fix": "oxlint --type-aware --deny-warnings --report-unused-disable-directives --fix . && eslint . --fix --max-warnings 0 && prettier --write .",
     "build": "bun run typecheck && vite build && bun tools/compress-web-assets.mjs && bun run openapi",
     "build:pages": "bun run typecheck && bun tools/build-pages.mjs",
@@ -28,6 +28,7 @@
     "lint:correctness": "oxlint --type-aware --deny-warnings --report-unused-disable-directives .",
     "lint:readability": "eslint . --cache --cache-location node_modules/.cache/eslint --max-warnings 0",
     "lint:deps": "depcruise backend frontend/src shared --config .dependency-cruiser.mjs",
+    "lint:tailwind": "bun tools/check-tailwind-classes.mjs",
     "skills:install": "bunx skills install --frozen-lockfile",
     "check": "bun tools/run-check.mjs"
   },

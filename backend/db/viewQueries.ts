@@ -175,7 +175,7 @@ export function readHomeOverview(
   const recentSessions = db
     .select()
     .from(workoutSessions)
-    .where(SESSION_RECORDED)
+    .where(and(lte(workoutSessions.local_date, todayValue), SESSION_RECORDED))
     .orderBy(desc(workoutSessions.local_date))
     .limit(RECENT_RECORD_LIMIT)
     .all();
@@ -254,6 +254,30 @@ export function readHomeOverview(
     };
   });
 
+  const muscleLastUsedRows = db
+    .select({
+      muscle_group: exercises.muscle_group,
+      last_date: sql<string>`MAX(${linkMetrics.local_date})`,
+    })
+    .from(linkMetrics)
+    .innerJoin(exercises, eq(exercises.id, linkMetrics.exercise_id))
+    .where(
+      and(
+        gt(linkMetrics.completed_sets, 0),
+        lte(linkMetrics.local_date, todayValue),
+      ),
+    )
+    .groupBy(exercises.muscle_group)
+    .all();
+
+  const muscleLastUsed: Record<string, string> = {};
+
+  for (const row of muscleLastUsedRows) {
+    if (row.last_date) {
+      muscleLastUsed[row.muscle_group] = row.last_date;
+    }
+  }
+
   return {
     revision: new RevisionLedger(db).read().value,
     completedDaysCount: completedCounts?.completedDaysCount ?? 0,
@@ -270,6 +294,7 @@ export function readHomeOverview(
     cardioSeconds: totalsByDate.get(todayValue)?.duration_seconds ?? 0,
     week,
     totals: metricRows,
+    muscleLastUsed,
   };
 }
 

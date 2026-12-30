@@ -134,7 +134,7 @@ export function ExercisePickerSheet({
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-base font-medium [overflow-wrap:anywhere]">
+                      <span className="text-base font-medium wrap-anywhere">
                         {exercise.name}
                       </span>
                       {exercise.is_favorite && (

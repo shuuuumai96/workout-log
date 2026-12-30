@@ -31,7 +31,7 @@ backend/
 ├── db/                     SQLite初期化・読込・保存・トランザクション（services/からStore経由のみ）
 └── domain/                 状態・参照整合性の純粋ドメイン検証・リポジトリポート定義
 
-shared/                     TypeBoxスキーマ・型・計算・記録判定・プレート計算・スーパーセット・方針メモ
+shared/                     TypeBoxスキーマ・型・計算・記録判定・プレート計算・ウォームアップ・スーパーセット・履歴検索・方針メモ
 tests/
 ├── *.test.ts               API・DB・計算・記録判定
 ├── helpers/                テスト用データ
@@ -43,7 +43,7 @@ tests/
 - フロントエンドとバックエンドは `shared/` のスキーマと業務計算を使う。`shared/` から画面やバックエンドへ依存させない。
 - フロントエンドは `main.tsx` → `app/`（`app/Root.tsx` 経由で起動）→ `features/`（各 `features/<name>/index.ts` 経由のみ）→ `components/`（`lib/`・`shared/`・状態/ルーター非依存）・`journal/`（`journal/index.ts` 経由のみ）・`lib/`（トランスポート内部は `lib/api.ts` 経由のみ、Jotai/UI非依存）の一方向に保ち、`features/<name>/` 間の横方向依存を禁止する。
 - バックエンドは `server.ts` / `openapi.ts` → `app.ts` → `routes/`（`routes/index.ts` 経由のみ）・`services/`（`services/index.ts` 経由のみ）→ `db/`（`app.ts` で構成し `domain/repositories.ts` のポート経由で注入）・`domain/`・`errors.ts` の一方向に厳格に分離する。`entry` や `routes/` から `db/`・`domain/` への直接依存、および `services/`・`db/`・`domain/`・`errors.ts` から HTTP/Fastify/TypeBox/`shared/httpStatus.ts` への依存を禁止し、フロントエンド・バックエンド双方の全制約を `.dependency-cruiser.mjs` で機械検証する。
-- 記録画面は `Record` が日別の構成と `RecordEditorContext`（React 19 Context + `use()`）および単一の `SetDetailSheet` / `PlateCalculatorSheet` を担当し、`RecordExerciseList`・`RecordEmptyState`（`RecordLoadErrorState`）・`RecordDayFooter` が領域別の描画、`ExercisePanel` が種目、`SetRow` がセット行、`SetNumberInput` が入力途中の文字列を担当する。レコード更新ロジックは純粋関数群 `recordMutations.ts` に集約する。
+- 記録画面は `Record` が日別の構成と `RecordEditorContext`（React 19 Context + `use()`）を担当し、各種ボトムシート（`SetDetailSheet` / `PlateCalculatorSheet` / `ExerciseHistorySheet` / `SwapExerciseSheet`）は `RecordSheetHost` へ集約する。`RecordExerciseList`・`RecordEmptyState`（`RecordLoadErrorState`）・`RecordDayFooter` が領域別の描画、`ExercisePanel` が種目、`SetRow` がセット行、`SetNumberInput` が入力途中の文字列を担当する。レコード更新ロジックは純粋関数群 `recordMutations.ts` に集約する。
 - アプリのJotai `Provider` に、記録データ、保存状態、入力プレビュー、表示テーマを保持する。ヘッダーは保存状態を、各画面は細粒度セレクタ（`exercisesAtom` 等）で必要なデータだけを購読する。入力途中の文字列やフォーカスは各コンポーネントで管理する。
 - `recordPreviewAtoms.ts` は空フォームと保存対象の入力を区別し、競合解決・強制再読込時はプレビューを原子的に破棄する。`journal/` 内は `journalCoreAtoms.ts`（基底/派生Atomとプレビュー基底）・`snapshotSlices.ts`（スライス合成）・`draftStorage.ts`（構造検証付き下書き保存と遅延書き込みキュー）・`recordDayAtoms.ts`（日別取得とLRU管理）・`journalAtoms.ts`（保存と競合解決）・`viewResource.ts` / `viewCache.ts` / `useCachedResource.ts`（読み取りビューキャッシュ・`useViewResource`・`useStoredDrafts`）・`journalPersistence.ts`（API読み書き）・`JournalLifecycle.tsx`（自動保存予約と離脱監視）へ責務別に分離し、`journal/index.ts` のみを公開する。
 - 履歴・分析画面は `AnalysisContext`（React 19 Context）で期間・単位・タブ状態を共有し、`HistoryChart.tsx` は用途別の `OverviewBarChart` / `ExerciseTrendChart` を遅延読込チャンクとして公開する。テンプレート一覧の集約は `lib/templateCatalog.ts`、ローカル/デモ状態の整合性検証は `lib/snapshotIntegrity.ts`、保存先切替の安全確認フローは `features/settings/connectionWorkflow.ts` に集約し、フロントエンドの設計原則は [ADR-0003](adr/0003-frontend-composition-and-data-integrity.md) に記録する。

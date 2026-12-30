@@ -1,16 +1,26 @@
 import { Button, Segmented, SegmentedButton } from 'konsta/react';
-import { useAtomValue } from 'jotai';
-import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
+import { useAtomValue, useSetAtom } from 'jotai';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { localDate, OPEN_DATE_END } from '../../../../shared/domain';
 import { DisclosureChevron } from '../../components/Icons';
 import { PageHeading } from '../../components/PageHeading';
 import { RetryAlert } from '../../components/RetryAlert';
 import {
+  copyDayMenuToDate,
   exercisesAtom,
   fetchHistoryPage,
   historyPageResource,
   journalRevisionAtom,
+  stageRecordAtom,
   useViewResource,
+  type DayMenuCopyEntry,
 } from '../../journal';
 import { DEFAULT_HISTORY_LIMIT } from '../../lib/earlyFetch';
 import { isExpectedRequestError, logClassifiedError } from '../../lib/logger';
@@ -71,6 +81,7 @@ export default function History({
 }: Props) {
   const exercises = useAtomValue(exercisesAtom);
   const revision = useAtomValue(journalRevisionAtom);
+  const stageRecord = useSetAtom(stageRecordAtom);
   const [view, setView] = useState<View>(initialView);
   const [period, setPeriod] = useState<HistoryPeriod>('all');
   const [month, setMonth] = useState(() => localDate().slice(0, 7));
@@ -79,7 +90,25 @@ export default function History({
   const [exerciseId, setExerciseId] = useState('');
   const [muscle, setMuscle] = useState('');
   const [historyCompletion, setHistoryCompletion] = useState('all');
+  const [noteQuery, setNoteQuery] = useState('');
+  const [debouncedNoteQuery, setDebouncedNoteQuery] = useState('');
   const [loadingMore, setLoadingMore] = useState(false);
+
+  useEffect(() => {
+    const trimmed = noteQuery.trim();
+
+    if (!trimmed) {
+      setDebouncedNoteQuery('');
+
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setDebouncedNoteQuery(trimmed);
+    }, 250);
+
+    return () => window.clearTimeout(timer);
+  }, [noteQuery]);
 
   const { start: rangeStart, end: rangeEnd } = HISTORY_RANGE_RESOLVERS[period]({
     month,
@@ -96,9 +125,17 @@ export default function History({
       exercise_id: exerciseId || undefined,
       muscle: muscle || undefined,
       completion: historyCompletion,
+      q: debouncedNoteQuery || undefined,
       limit: DEFAULT_HISTORY_LIMIT,
     }),
-    [rangeStart, rangeEnd, exerciseId, muscle, historyCompletion],
+    [
+      rangeStart,
+      rangeEnd,
+      exerciseId,
+      muscle,
+      historyCompletion,
+      debouncedNoteQuery,
+    ],
   );
 
   const historyResource = useViewResource(historyPageResource, historyParams, {
@@ -174,7 +211,11 @@ export default function History({
   );
 
   const activeFilters = Boolean(
-    period !== 'all' || exerciseId || muscle || historyCompletion !== 'all',
+    period !== 'all' ||
+    exerciseId ||
+    muscle ||
+    historyCompletion !== 'all' ||
+    debouncedNoteQuery,
   );
 
   function reset() {
@@ -182,9 +223,26 @@ export default function History({
     setExerciseId('');
     setMuscle('');
     setHistoryCompletion('all');
+    setNoteQuery('');
+    setDebouncedNoteQuery('');
     setStart('');
     setEnd('');
   }
+
+  const copyDayToToday = useCallback(
+    (entries: readonly DayMenuCopyEntry[]) => {
+      const today = localDate();
+      let firstLinkId: string | undefined;
+
+      stageRecord(today, (draft) => {
+        firstLinkId = copyDayMenuToDate(draft, entries, today);
+      });
+      if (firstLinkId) {
+        onSelectDate(today);
+      }
+    },
+    [onSelectDate, stageRecord],
+  );
 
   return (
     <div className="history-page">
@@ -236,6 +294,16 @@ export default function History({
               <DisclosureChevron />
             </summary>
             <div className="history-filters mb-5 space-y-3 rounded-2xl border border-app-ink/[0.07] bg-app-panel p-4">
+              <label className="block">
+                メモを検索
+                <input
+                  type="search"
+                  aria-label="メモをキーワード検索"
+                  placeholder="日別メモ・種目メモ・セットメモから検索"
+                  value={noteQuery}
+                  onChange={(event) => setNoteQuery(event.target.value)}
+                />
+              </label>
               <div className="history-basic-filters grid grid-cols-2 gap-3">
                 <label>
                   期間
@@ -389,6 +457,7 @@ export default function History({
                 loadingMore={loadingMore}
                 onLoadMore={loadMore}
                 onSelectDate={onSelectDate}
+                onCopyToToday={copyDayToToday}
               />
             )}
           </div>

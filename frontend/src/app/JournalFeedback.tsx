@@ -42,7 +42,7 @@ function ConflictFeedback() {
               {diffItems.map((item) => (
                 <li
                   key={item.id}
-                  className="rounded-xl bg-app-panel px-3 py-2.5 text-xs text-app-ink ring-1 ring-app-ink/[0.08]"
+                  className="rounded-xl bg-app-panel px-3 py-2.5 text-xs text-app-ink ring-1 ring-app-ink/8"
                 >
                   <div className="mb-1.5 font-semibold text-app-ink">
                     {item.title}
@@ -50,13 +50,15 @@ function ConflictFeedback() {
                   <div className="grid gap-1 tabular-nums">
                     <div className="flex items-baseline gap-2">
                       <span className="shrink-0 text-app-ink/50">サーバー</span>
-                      <span className="min-w-0 break-words">{item.server}</span>
+                      <span className="min-w-0 wrap-break-word">
+                        {item.server}
+                      </span>
                     </div>
                     <div className="flex items-baseline gap-2">
                       <span className="shrink-0 font-semibold text-primary">
                         自分
                       </span>
-                      <span className="min-w-0 break-words font-medium">
+                      <span className="min-w-0 wrap-break-word font-medium">
                         {item.mine}
                       </span>
                     </div>

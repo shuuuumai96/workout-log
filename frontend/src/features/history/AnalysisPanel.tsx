@@ -317,7 +317,7 @@ export function AnalysisPanel({
             aria-label="分析の対象"
             className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5"
           >
-            <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto py-0.5 scrollbar-none [&::-webkit-scrollbar]:hidden">
               <button
                 type="button"
                 aria-pressed={selectedExerciseId === ''}

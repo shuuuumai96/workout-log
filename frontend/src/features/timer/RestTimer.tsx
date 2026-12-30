@@ -93,7 +93,7 @@ function RestTimerRow({
           <button
             type="button"
             aria-label={`休憩時間を編集 ${time}`}
-            className="flex h-10 min-w-14 cursor-pointer items-center justify-center gap-1 rounded-lg bg-app-ink/[0.06] px-2.5 text-lg leading-none font-semibold text-app-ink tabular-nums active:bg-app-ink/12"
+            className="flex h-10 min-w-14 cursor-pointer items-center justify-center gap-1 rounded-lg bg-app-ink/6 px-2.5 text-lg leading-none font-semibold text-app-ink tabular-nums active:bg-app-ink/12"
             onClick={() => setEditing(true)}
           >
             <span>{time}</span>
@@ -119,7 +119,7 @@ function RestTimerRow({
           large
           inline
           clear
-          className="timer-toggle w-[4.5rem]! whitespace-nowrap"
+          className="timer-toggle w-18! whitespace-nowrap"
           colors={{ textIos: 'text-app-action' }}
           onClick={timer.toggle}
         >

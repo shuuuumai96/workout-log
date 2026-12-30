@@ -126,6 +126,7 @@ test('overlayTodayDraft は未保存の当日作業データだけをサーバ�
       { date: TODAY, volume: 0, duration_seconds: 0 },
     ],
     totals: [{ date: '2026-10-31', volume: 500, duration_seconds: 0 }],
+    muscleLastUsed: {},
   };
 
   // 当日のローカル記録がない場合はサーバー概要をそのまま返す
@@ -143,4 +144,5 @@ test('overlayTodayDraft は未保存の当日作業データだけをサーバ�
   assert.equal(merged.week[0].volume, 500);
   assert.equal(merged.week[1].volume, 425);
   assert.equal(merged.totals.length, 2);
+  assert.equal(merged.muscleLastUsed[data.exercises[0].muscle_group], TODAY);
 });

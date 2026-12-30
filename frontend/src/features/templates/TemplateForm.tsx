@@ -208,13 +208,13 @@ export function TemplateForm({
           {items.length === 0 ? (
             <button
               type="button"
-              className="flex w-full cursor-pointer items-center justify-center rounded-2xl border border-dashed border-app-ink/15 py-6 text-sm font-medium text-app-ink/60 active:bg-app-ink/[0.04]"
+              className="flex w-full cursor-pointer items-center justify-center rounded-2xl border border-dashed border-app-ink/15 py-6 text-sm font-medium text-app-ink/60 active:bg-app-ink/4"
               onClick={() => setPickerOpen(true)}
             >
               ＋ 種目を選んで追加
             </button>
           ) : (
-            <ul className="m-0 list-none divide-y divide-app-ink/[0.06] overflow-hidden rounded-2xl bg-app-surface p-0 ring-1 ring-app-ink/[0.07]">
+            <ul className="m-0 list-none divide-y divide-app-ink/6 overflow-hidden rounded-2xl bg-app-surface p-0 ring-1 ring-app-ink/[0.07]">
               {items.map((item, index) => (
                 <li key={item.key} className="space-y-2 px-3.5 py-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -228,11 +228,11 @@ export function TemplateForm({
                       </small>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <div className="inline-flex h-8 items-center divide-x divide-app-ink/10 overflow-hidden rounded-lg bg-app-panel ring-1 ring-app-ink/[0.08]">
+                      <div className="inline-flex h-8 items-center divide-x divide-app-ink/10 overflow-hidden rounded-lg bg-app-panel ring-1 ring-app-ink/8">
                         <button
                           type="button"
                           aria-label={`${item.choice.name}のセット数を減らす`}
-                          className="grid h-full w-8 cursor-pointer place-items-center text-sm font-semibold active:bg-app-ink/[0.08]"
+                          className="grid h-full w-8 cursor-pointer place-items-center text-sm font-semibold active:bg-app-ink/8"
                           onClick={() => stepSets(index, -1)}
                         >
                           −
@@ -243,18 +243,18 @@ export function TemplateForm({
                         <button
                           type="button"
                           aria-label={`${item.choice.name}のセット数を増やす`}
-                          className="grid h-full w-8 cursor-pointer place-items-center text-sm font-semibold active:bg-app-ink/[0.08]"
+                          className="grid h-full w-8 cursor-pointer place-items-center text-sm font-semibold active:bg-app-ink/8"
                           onClick={() => stepSets(index, 1)}
                         >
                           ＋
                         </button>
                       </div>
-                      <div className="inline-flex h-8 items-center divide-x divide-app-ink/10 overflow-hidden rounded-lg bg-app-panel ring-1 ring-app-ink/[0.08]">
+                      <div className="inline-flex h-8 items-center divide-x divide-app-ink/10 overflow-hidden rounded-lg bg-app-panel ring-1 ring-app-ink/8">
                         <button
                           type="button"
                           aria-label="上へ"
                           disabled={index === 0}
-                          className="grid h-full w-8 cursor-pointer place-items-center text-app-ink/70 active:bg-app-ink/[0.08] disabled:cursor-default disabled:opacity-25"
+                          className="grid h-full w-8 cursor-pointer place-items-center text-app-ink/70 active:bg-app-ink/8 disabled:cursor-default disabled:opacity-25"
                           onClick={() => moveItem(index, -1)}
                         >
                           <ChevronIcon direction="up" className="size-4" />
@@ -263,7 +263,7 @@ export function TemplateForm({
                           type="button"
                           aria-label="下へ"
                           disabled={index === items.length - 1}
-                          className="grid h-full w-8 cursor-pointer place-items-center text-app-ink/70 active:bg-app-ink/[0.08] disabled:cursor-default disabled:opacity-25"
+                          className="grid h-full w-8 cursor-pointer place-items-center text-app-ink/70 active:bg-app-ink/8 disabled:cursor-default disabled:opacity-25"
                           onClick={() => moveItem(index, 1)}
                         >
                           <ChevronIcon direction="down" className="size-4" />
@@ -390,7 +390,7 @@ function TemplateExercisePickerSheet({
         <div
           role="group"
           aria-label="部位で絞り込み"
-          className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-1 scrollbar-none [&::-webkit-scrollbar]:hidden"
         >
           <button
             type="button"
@@ -421,7 +421,7 @@ function TemplateExercisePickerSheet({
           ))}
         </div>
 
-        <ul className="m-0 max-h-[48dvh] list-none divide-y divide-app-ink/[0.06] overflow-y-auto rounded-2xl bg-app-panel p-0 ring-1 ring-app-ink/[0.06]">
+        <ul className="m-0 max-h-[48dvh] list-none divide-y divide-app-ink/6 overflow-y-auto rounded-2xl bg-app-panel p-0 ring-1 ring-app-ink/6">
           {filtered.length === 0 ? (
             <li className="px-4 py-6 text-center text-sm text-app-ink/55">
               一致する種目がありません
@@ -434,7 +434,7 @@ function TemplateExercisePickerSheet({
                 <li key={choice.key}>
                   <button
                     type="button"
-                    className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left active:bg-app-ink/[0.06]"
+                    className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left active:bg-app-ink/6"
                     onClick={() => onAdd(choice)}
                   >
                     <span className="min-w-0 flex-1">

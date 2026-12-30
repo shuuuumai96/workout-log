@@ -17,6 +17,7 @@ import { dateLabel, shiftDate } from '../../lib/dates';
 import { isExpectedRequestError, logClassifiedError } from '../../lib/logger';
 import { HomeCalendar } from './HomeCalendar';
 import { overlayTodayDraft, OVERVIEW_DAYS } from './homeOverview';
+import { MuscleRecoveryStrip } from './MuscleRecoveryStrip';
 import { TodayOverview } from './TodayOverview';
 
 const MONTH_PREFIX_LENGTH = 7;
@@ -44,6 +45,7 @@ function emptyOverview(today: string): HomeOverviewData {
     cardioSeconds: 0,
     week,
     totals: [],
+    muscleLastUsed: {},
   };
 }
 
@@ -162,6 +164,11 @@ export default function Home({
 
       {menuBoard}
 
+      <MuscleRecoveryStrip
+        today={today}
+        muscleLastUsed={overview.muscleLastUsed}
+      />
+
       <HomeCalendar
         today={today}
         month={month}
@@ -177,7 +184,7 @@ export default function Home({
         component="section"
         strong
         inset
-        className="home-recent-section mx-0! my-6! rounded-2xl! border-0 p-4! ring-1 ring-app-ink/[0.06]"
+        className="home-recent-section mx-0! my-6! rounded-2xl! border-0 p-4! ring-1 ring-app-ink/6"
       >
         <h2>直近の記録</h2>
         {overview.recent.length ? (

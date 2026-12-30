@@ -2,6 +2,7 @@ const TASKS = [
   { name: 'lint:correctness', args: ['bun', 'run', 'lint:correctness'] },
   { name: 'lint:readability', args: ['bun', 'run', 'lint:readability'] },
   { name: 'lint:deps', args: ['bun', 'run', 'lint:deps'] },
+  { name: 'lint:tailwind', args: ['bun', 'run', 'lint:tailwind'] },
   { name: 'format:check', args: ['bun', 'run', 'format:check'] },
   { name: 'typecheck', args: ['bun', 'run', 'typecheck'] },
   { name: 'test', args: ['bun', 'run', 'test'] },

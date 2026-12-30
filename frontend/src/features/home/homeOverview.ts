@@ -216,6 +216,71 @@ export function overlayTodayDraft(
       ]
     : otherTotals;
 
+  const muscleLastUsed = { ...serverOverview.muscleLastUsed };
+  const todayWorkout = workingData.workouts.find(
+    (row) => row.local_date === today,
+  );
+  const exercisesById = new Map(
+    workingData.exercises.map((exercise) => [exercise.id, exercise]),
+  );
+  const completedLinkIds = new Set(
+    workingData.sets
+      .filter((set) => set.is_completed)
+      .map((set) => set.workout_exercise_id),
+  );
+  const todayCompletedMuscles = new Set<string>();
+
+  if (todayWorkout) {
+    for (const link of workingData.workout_exercises) {
+      if (
+        link.session_id === todayWorkout.id &&
+        completedLinkIds.has(link.id)
+      ) {
+        const muscle = exercisesById.get(link.exercise_id)?.muscle_group;
+
+        if (muscle) {
+          todayCompletedMuscles.add(muscle);
+          muscleLastUsed[muscle] = today;
+        }
+      }
+    }
+  }
+
+  // 当日下書きで完了セットを取り消した部位は、サーバー値に today が残らないよう過去日から巻き戻す
+  const workoutsById = new Map(
+    workingData.workouts.map((workout) => [workout.id, workout]),
+  );
+
+  for (const [muscle, lastDate] of Object.entries(muscleLastUsed)) {
+    if (lastDate !== today || todayCompletedMuscles.has(muscle)) {
+      continue;
+    }
+
+    let fallbackDate = '';
+
+    for (const link of workingData.workout_exercises) {
+      if (!completedLinkIds.has(link.id)) {
+        continue;
+      }
+
+      if (exercisesById.get(link.exercise_id)?.muscle_group !== muscle) {
+        continue;
+      }
+
+      const date = workoutsById.get(link.session_id)?.local_date;
+
+      if (date && date < today && date > fallbackDate) {
+        fallbackDate = date;
+      }
+    }
+
+    if (fallbackDate) {
+      muscleLastUsed[muscle] = fallbackDate;
+    } else {
+      delete muscleLastUsed[muscle];
+    }
+  }
+
   return {
     ...serverOverview,
     today: localToday,
@@ -223,6 +288,7 @@ export function overlayTodayDraft(
     cardioSeconds: local.cardioSeconds,
     week,
     totals,
+    muscleLastUsed,
   };
 }
 

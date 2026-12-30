@@ -132,7 +132,7 @@ export function RestDurationEditor({
             </span>
           </p>
         )}
-        <label className="m-0 flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-app-panel px-4 py-3 text-sm font-medium text-app-ink ring-1 ring-app-ink/[0.06]">
+        <label className="m-0 flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-app-panel px-4 py-3 text-sm font-medium text-app-ink ring-1 ring-app-ink/6">
           <span className="min-w-0">
             セット完了時に自動開始
             <small className="mt-0.5 block text-xs font-normal text-app-ink/55">
@@ -148,11 +148,11 @@ export function RestDurationEditor({
             />
             <span
               aria-hidden="true"
-              className="h-[31px] w-[51px] rounded-full bg-app-ink/15 transition-[background-color] duration-200 ease-[var(--motion-ease-out)] peer-checked:bg-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"
+              className="h-[31px] w-[51px] rounded-full bg-app-ink/15 transition-[background-color] duration-200 ease-(--motion-ease-out) peer-checked:bg-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"
             />
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute top-[2px] left-[2px] size-[27px] rounded-full bg-white shadow-sm transition-[translate] duration-200 ease-[var(--motion-ease-out)] peer-checked:translate-x-5"
+              className="pointer-events-none absolute top-[2px] left-[2px] size-[27px] rounded-full bg-white shadow-sm transition-[translate] duration-200 ease-(--motion-ease-out) peer-checked:translate-x-5"
             />
           </span>
         </label>

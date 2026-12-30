@@ -1,7 +1,7 @@
 import { Button, Segmented, SegmentedButton } from 'konsta/react';
 import { useState } from 'react';
 import { localDate, shiftDate } from '../../../../shared/domain';
-import { useWorkoutExport } from './useWorkoutExport';
+import { useAnalysisCopy, useWorkoutExport } from './useWorkoutExport';
 
 const FOUR_WEEKS_DAYS = 28;
 const TWELVE_WEEKS_DAYS = 84;
@@ -41,15 +41,24 @@ export function AnalysisExportSheet() {
   const [end, setEnd] = useState('');
   const {
     exporting,
-    copying,
-    copied,
-    error,
+    error: exportError,
     prepared,
     runExport,
-    runCopy,
     sharePrepared,
     clearPrepared,
   } = useWorkoutExport('analysis');
+  const {
+    copying,
+    copied,
+    error: copyError,
+    runCopy,
+    resetCopy,
+  } = useAnalysisCopy();
+  const error = copyError || exportError;
+  const resetFeedback = () => {
+    clearPrepared();
+    resetCopy();
+  };
   const today = localDate();
   const invalidPeriod = Boolean(start && end && start > end);
   const busy = exporting || copying;
@@ -68,7 +77,7 @@ export function AnalysisExportSheet() {
 
     setStart(range.start);
     setEnd(range.end);
-    clearPrepared();
+    resetFeedback();
   }
 
   return (
@@ -95,7 +104,7 @@ export function AnalysisExportSheet() {
             disabled={busy}
             onChange={(event) => {
               setStart(event.target.value);
-              clearPrepared();
+              resetFeedback();
             }}
           />
         </label>
@@ -108,7 +117,7 @@ export function AnalysisExportSheet() {
             disabled={busy}
             onChange={(event) => {
               setEnd(event.target.value);
-              clearPrepared();
+              resetFeedback();
             }}
           />
         </label>
@@ -129,7 +138,10 @@ export function AnalysisExportSheet() {
           rounded
           large
           disabled={invalidPeriod || busy}
-          onClick={() => void runCopy(periodOptions)}
+          onClick={() => {
+            clearPrepared();
+            void runCopy(periodOptions);
+          }}
         >
           {copying ? 'コピー中…' : copied ? 'コピー済み' : '分析用JSONをコピー'}
         </Button>
@@ -138,7 +150,10 @@ export function AnalysisExportSheet() {
           large
           outline
           disabled={invalidPeriod || busy}
-          onClick={() => void runExport(periodOptions)}
+          onClick={() => {
+            resetCopy();
+            void runExport(periodOptions);
+          }}
         >
           {exporting ? '準備中…' : '分析用JSONを書き出す'}
         </Button>

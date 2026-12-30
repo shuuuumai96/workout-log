@@ -17,7 +17,7 @@ export function RecordDayFooter({
           <span className="min-w-0">
             {hasNotes ? 'この日のメモ' : '＋ この日のメモ'}
             {hasNotes && (
-              <span className="mt-1 block text-sm leading-relaxed font-normal whitespace-pre-wrap text-app-ink/75 [overflow-wrap:anywhere]">
+              <span className="mt-1 block text-sm leading-relaxed font-normal whitespace-pre-wrap text-app-ink/75 wrap-anywhere">
                 {workout.notes}
               </span>
             )}

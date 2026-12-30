@@ -39,7 +39,7 @@ function WeeklyMetricCard({
       strong
       inset
       aria-label={ariaLabel}
-      className={`${className} relative mx-0! my-0! min-w-0 rounded-2xl! border-0 bg-app-panel! p-4! ring-1 ring-app-ink/[0.06] transition-transform duration-100 motion-safe:has-[button:active]:scale-[0.98]`}
+      className={`${className} relative mx-0! my-0! min-w-0 rounded-2xl! border-0 bg-app-panel! p-4! ring-1 ring-app-ink/6 transition-transform duration-100 motion-safe:has-[button:active]:scale-[0.98]`}
     >
       <h2 className="text-sm! font-medium! text-app-ink/60">
         {onOpenAnalytics ? (
@@ -101,7 +101,7 @@ export function TodayOverview({
         strong
         inset
         aria-label="今日のトレーニング"
-        className="home-today mx-0! my-0! rounded-2xl! border-0 bg-app-panel! p-5! ring-1 ring-app-ink/[0.06]"
+        className="home-today mx-0! my-0! rounded-2xl! border-0 bg-app-panel! p-5! ring-1 ring-app-ink/6"
       >
         <h2 className="text-sm! font-medium! text-app-ink/55">
           今日のトレーニング

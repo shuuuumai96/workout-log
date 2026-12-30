@@ -12,15 +12,27 @@ export type RecordEditorMeta = {
   factor: number;
 };
 
+export type ActiveRecordSheet =
+  | { kind: 'menuBoard' }
+  | { kind: 'moveWorkout' }
+  | { kind: 'saveTemplate' }
+  | { kind: 'deleteWorkout' }
+  | { kind: 'setDetail'; setId: string }
+  | { kind: 'plateCalc'; setId: string }
+  | { kind: 'swapExercise'; linkId: string }
+  | { kind: 'exerciseHistory'; exercise: ExerciseRecord }
+  | { kind: 'exerciseNote'; linkId: string }
+  | { kind: 'deleteExercise'; linkId: string };
+
 export type RecordEditorActions = {
   update: UpdateJournal;
   updateSet: UpdateSet;
   copySet: (linkId: string, index: number, source?: SetData) => void;
   deleteSet: (set: SetData, exercise: ExerciseRecord) => void;
   setActiveSetId: (setId: string | null) => void;
-  setExpandedSetId: (setId: string | null) => void;
   setSwipedSetId: (setId: string | null) => void;
-  openPlateCalc: (setId: string) => void;
+  openSheet: (sheet: ActiveRecordSheet) => void;
+  closeSheet: () => void;
 };
 
 export type RecordEditorContextValue = {

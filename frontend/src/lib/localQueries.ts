@@ -7,6 +7,7 @@ import {
   shiftDate,
 } from '../../../shared/domain';
 import { exerciseKind, type ExerciseKind } from '../../../shared/exerciseRules';
+import { parseNoteSearchTerms } from '../../../shared/historySearch';
 import { repsBucketKey } from '../../../shared/personalBest';
 import { hasSetInput } from '../../../shared/recordContent';
 import { groupBy } from '../../../shared/recordIndex';
@@ -151,6 +152,7 @@ export function buildHomeOverview(
 
   const summaries: HomeDaySummaryData[] = [];
   const metricsByDate = new Map<string, typeof HomeMetricPoint.static>();
+  const muscleLastUsed: Record<string, string> = {};
 
   for (const workout of state.workouts) {
     const links = linksByWorkout.get(workout.id) ?? [];
@@ -158,6 +160,30 @@ export function buildHomeOverview(
 
     if (summary) {
       summaries.push(summary);
+    }
+
+    if (workout.local_date <= today) {
+      for (const link of links) {
+        const hasCompleted = (setsByLink.get(link.id) ?? []).some(
+          (set) => set.is_completed,
+        );
+
+        if (!hasCompleted) {
+          continue;
+        }
+
+        const muscle = exercisesById.get(link.exercise_id)?.muscle_group;
+
+        if (!muscle) {
+          continue;
+        }
+
+        const current = muscleLastUsed[muscle];
+
+        if (!current || workout.local_date > current) {
+          muscleLastUsed[muscle] = workout.local_date;
+        }
+      }
     }
 
     metricsByDate.set(
@@ -213,6 +239,7 @@ export function buildHomeOverview(
     cardioSeconds: todayMetric.duration_seconds,
     week,
     totals,
+    muscleLastUsed,
   };
 }
 
@@ -392,7 +419,15 @@ export function buildRecordDay(
   for (const link of state.workout_exercises) {
     const session = workoutsById.get(link.session_id);
 
-    if (!session) {
+    if (!session || session.local_date > date) {
+      continue;
+    }
+
+    const hasCompleted = (setsByLink.get(link.id) ?? []).some(
+      (set) => set.is_completed,
+    );
+
+    if (!hasCompleted) {
       continue;
     }
 
@@ -489,6 +524,7 @@ export function buildHistoryPage(
   const exerciseId = query.get('exercise_id') || '';
   const muscle = query.get('muscle') || '';
   const completion = query.get('completion') || 'all';
+  const searchTerms = parseNoteSearchTerms(query.get('q') || undefined);
   const cursor = query.get('cursor') || '';
   const untilDate = query.get('until_date') || '';
   const limit = Number(query.get('limit')) || DEFAULT_HISTORY_PAGE_LIMIT;
@@ -500,13 +536,26 @@ export function buildHistoryPage(
   );
   const setsByLink = groupBy(state.sets, (item) => item.workout_exercise_id);
 
+  const totalRecordedDays = state.workouts.filter((workout) => {
+    if (workout.notes.trim().length > 0) {
+      return true;
+    }
+
+    return (linksByWorkout.get(workout.id) ?? []).some(
+      (link) =>
+        link.notes.trim().length > 0 ||
+        (setsByLink.get(link.id) ?? []).some(hasSetInput),
+    );
+  }).length;
+
   const matchingWorkouts = state.workouts
     .filter((workout) => {
       if (workout.local_date < start || workout.local_date > end) {
         return false;
       }
 
-      const links = (linksByWorkout.get(workout.id) ?? []).filter((link) => {
+      const allDayLinks = linksByWorkout.get(workout.id) ?? [];
+      const links = allDayLinks.filter((link) => {
         if (exerciseId && link.exercise_id !== exerciseId) {
           return false;
         }
@@ -522,11 +571,30 @@ export function buildHistoryPage(
         return matchesCompletion(completion, inputSets, link.notes);
       });
 
-      if (exerciseId || muscle || completion !== 'all') {
-        return links.length > 0;
+      const matchesBase =
+        exerciseId || muscle || completion !== 'all'
+          ? links.length > 0
+          : links.length > 0 || workout.notes.trim().length > 0;
+
+      if (!matchesBase) {
+        return false;
       }
 
-      return links.length > 0 || workout.notes.trim().length > 0;
+      if (searchTerms.length === 0) {
+        return true;
+      }
+
+      const notesPool = [
+        workout.notes,
+        ...allDayLinks.map((link) => link.notes),
+        ...allDayLinks.flatMap((link) =>
+          (setsByLink.get(link.id) ?? []).map((set) => set.notes),
+        ),
+      ]
+        .join('\n')
+        .toLowerCase();
+
+      return searchTerms.every((term) => notesPool.includes(term));
     })
     .sort((a, b) => b.local_date.localeCompare(a.local_date));
 
@@ -544,14 +612,44 @@ export function buildHistoryPage(
       ? (pageWorkouts.at(-1)?.local_date ?? null)
       : null;
 
-  const pageWorkoutIds = new Set(pageWorkouts.map((item) => item.id));
-  const pageLinks = state.workout_exercises
-    .filter((item) => pageWorkoutIds.has(item.session_id))
-    .sort((a, b) => a.order_index - b.order_index);
-  const pageLinkIds = new Set(pageLinks.map((item) => item.id));
-  const pageSets = state.sets
-    .filter((item) => pageLinkIds.has(item.workout_exercise_id))
-    .sort((a, b) => a.set_index - b.set_index);
+  const allSets = completion === 'all';
+  const wantCompleted = completion === 'completed';
+  const pageLinks: WorkoutExerciseRecord[] = [];
+  const pageSets: SetData[] = [];
+
+  for (const workout of pageWorkouts) {
+    const dayLinks = [...(linksByWorkout.get(workout.id) ?? [])].sort(
+      (a, b) => a.order_index - b.order_index,
+    );
+
+    for (const link of dayLinks) {
+      if (exerciseId && link.exercise_id !== exerciseId) {
+        continue;
+      }
+
+      if (
+        muscle &&
+        exercisesById.get(link.exercise_id)?.muscle_group !== muscle
+      ) {
+        continue;
+      }
+
+      const inputSets = (setsByLink.get(link.id) ?? []).filter(hasSetInput);
+
+      if (!link.notes.trim() && inputSets.length === 0) {
+        continue;
+      }
+
+      const matched = allSets
+        ? inputSets
+        : inputSets.filter((set) => set.is_completed === wantCompleted);
+
+      if (link.notes.trim() || matched.length > 0) {
+        pageLinks.push(link);
+        pageSets.push(...matched.sort((a, b) => a.set_index - b.set_index));
+      }
+    }
+  }
 
   const previousByLink: HistoryPageData['previousByLink'] = {};
   const workoutsById = new Map(matchingWorkouts.map((item) => [item.id, item]));
@@ -589,7 +687,7 @@ export function buildHistoryPage(
 
   return {
     revision,
-    totalRecordedDays: matchingWorkouts.length,
+    totalRecordedDays,
     dates,
     nextCursor,
     workouts: pageWorkouts,

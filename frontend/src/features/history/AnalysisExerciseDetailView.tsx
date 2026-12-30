@@ -100,9 +100,7 @@ export function AnalysisExerciseDetailView() {
             <ChevronIcon direction="left" className="size-3.5" />
             <span>全体サマリーに戻る</span>
           </button>
-          <h2 className="text-xl font-bold [overflow-wrap:anywhere]">
-            {exercise.name}
-          </h2>
+          <h2 className="text-xl font-bold wrap-anywhere">{exercise.name}</h2>
           <p className="my-0.5! text-xs text-app-ink/60">
             {exercise.muscle_group} · {equipmentNames[exercise.equipment]}
             {allSessionsCount > 0 ? ` · 通算 ${allSessionsCount}日実施` : ''}

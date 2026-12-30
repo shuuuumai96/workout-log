@@ -1,6 +1,14 @@
 import { Button } from 'konsta/react';
-import { useState } from 'react';
+import { useAtomValue } from 'jotai';
+import { useCallback, useState } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
+import { journalRevisionAtom } from '../../journal';
+import {
+  BACKUP_STALE_DAYS,
+  evaluateBackupStatus,
+  readLastBackupRecord,
+  recordBackupCompleted,
+} from '../../lib/backupReminder';
 import {
   ANDROID_APP,
   formatConnectionSummary,
@@ -19,14 +27,46 @@ import { useWorkoutExport } from './useWorkoutExport';
 
 type ActiveSheet = 'connection' | 'analysis' | 'restore' | null;
 
+function formatBackupShortDate(iso: string): string {
+  const parsed = new Date(iso);
+
+  if (Number.isNaN(parsed.getTime())) {
+    return '';
+  }
+
+  return `${parsed.getMonth() + 1}/${parsed.getDate()}`;
+}
+
 export default function DataManagement() {
   const [activeSheet, setActiveSheet] = useState<ActiveSheet>(null);
-  const backupExport = useWorkoutExport('backup');
+  const revision = useAtomValue(journalRevisionAtom);
+  const [lastBackup, setLastBackup] = useState(() => readLastBackupRecord());
+  const handleBackupExported = useCallback(() => {
+    setLastBackup(recordBackupCompleted(revision));
+  }, [revision]);
+  const backupExport = useWorkoutExport('backup', {
+    onExported: handleBackupExported,
+  });
+
+  const backupStatus = evaluateBackupStatus(lastBackup, revision);
+  const backupSubLabel = backupExport.exporting
+    ? '準備中…'
+    : backupStatus.stale && backupStatus.daysSinceBackup !== null
+      ? `${backupStatus.daysSinceBackup}日未保存`
+      : backupStatus.lastExportedAt
+        ? `最終 ${formatBackupShortDate(backupStatus.lastExportedAt)}`
+        : undefined;
 
   const connectionLabel = ANDROID_APP
     ? formatConnectionSummary(readConnectionConfig())
     : '';
   const localMode = isLocalStorageMode();
+  const baseFooter = localMode
+    ? '記録はこの端末内に保存されます。'
+    : 'オフライン中の入力は端末に下書き保存されます。';
+  const sectionFooter = backupStatus.stale
+    ? `${baseFooter} ${BACKUP_STALE_DAYS}日以上バックアップされていません。`
+    : baseFooter;
 
   return (
     <>
@@ -55,11 +95,7 @@ export default function DataManagement() {
             </div>
           )
         }
-        footer={
-          localMode
-            ? '記録はこの端末内に保存されます。'
-            : 'オフライン中の入力は端末に下書き保存されます。'
-        }
+        footer={sectionFooter}
       >
         {ANDROID_APP && (
           <SettingsActionRow
@@ -100,8 +136,16 @@ export default function DataManagement() {
             </SettingsIcon>
           }
           after={
-            backupExport.exporting ? (
-              <span className="text-sm text-app-ink/50">準備中…</span>
+            backupSubLabel ? (
+              <span
+                className={`text-xs tabular-nums ${
+                  backupStatus.stale && !backupExport.exporting
+                    ? 'text-amber-700/80 dark:text-amber-300/80'
+                    : 'text-app-ink/45'
+                }`}
+              >
+                {backupSubLabel}
+              </span>
             ) : undefined
           }
           onClick={() => void backupExport.runExport()}

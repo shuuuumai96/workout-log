@@ -105,7 +105,7 @@ function MenuBoardBody({
           <div
             role="tablist"
             aria-label="トレーニングメニュー"
-            className="-mx-1 flex items-center gap-1 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="-mx-1 flex items-center gap-1 overflow-x-auto px-1 pb-0.5 scrollbar-none [&::-webkit-scrollbar]:hidden"
           >
             {templates.map((template) => {
               const selected = template.id === activeTemplate?.id;
@@ -136,7 +136,7 @@ function MenuBoardBody({
           )}
 
           {activeItems.length > 0 && (
-            <div className="-mx-1 flex snap-x snap-mandatory gap-6 overflow-x-auto px-1 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="-mx-1 flex snap-x snap-mandatory gap-6 overflow-x-auto px-1 pb-2 scrollbar-none [&::-webkit-scrollbar]:hidden">
               {activeItems.map((item) => {
                 const exercise = exercisesById.get(item.exercise_id);
                 const fallbackTarget = `${Math.max(1, item.target_sets)}セット`;
@@ -144,12 +144,12 @@ function MenuBoardBody({
                 return (
                   <div
                     key={item.id}
-                    className="menu-board-item max-w-[16rem] min-w-[12.5rem] shrink-0 snap-start space-y-1"
+                    className="menu-board-item max-w-[16rem] min-w-50 shrink-0 snap-start space-y-1"
                   >
                     <div className="text-[15px] leading-snug font-bold tracking-tight text-app-ink">
                       {exercise?.name ?? '不明な種目'}
                     </div>
-                    <p className="m-0 text-xs leading-relaxed whitespace-pre-wrap text-app-ink/65 [overflow-wrap:anywhere]">
+                    <p className="m-0 text-xs leading-relaxed whitespace-pre-wrap text-app-ink/65 wrap-anywhere">
                       {item.notes.trim() || fallbackTarget}
                     </p>
                   </div>
@@ -188,7 +188,7 @@ export function HomeMenuBoard({
   return (
     <section
       aria-label="メニュー表"
-      className="home-menu-board my-6 rounded-2xl bg-app-panel p-5 ring-1 ring-app-ink/[0.06]"
+      className="home-menu-board my-6 rounded-2xl bg-app-panel p-5 ring-1 ring-app-ink/6"
     >
       <MenuBoardBody
         date={date}
@@ -228,7 +228,7 @@ export function RecordMenuBoardSheet({
       onManageTemplates={onManageTemplates}
       footer={
         onManageTemplates ? (
-          <div className="border-t border-app-ink/[0.08] pt-3 text-right">
+          <div className="border-t border-app-ink/8 pt-3 text-right">
             <button
               type="button"
               className="inline-flex cursor-pointer items-center gap-1 text-sm font-medium text-app-action"
@@ -263,7 +263,7 @@ function ProgramNoteCard({
   }
 
   return (
-    <div className="border-t border-app-ink/[0.08] pt-4">
+    <div className="border-t border-app-ink/8 pt-4">
       {editing ? (
         <form
           className="space-y-3"
@@ -328,7 +328,7 @@ function ProgramNoteCard({
             </button>
           </div>
           {note.body.trim() && (
-            <p className="m-0 text-xs leading-relaxed whitespace-pre-wrap text-app-ink/75 [overflow-wrap:anywhere]">
+            <p className="m-0 text-xs leading-relaxed whitespace-pre-wrap text-app-ink/75 wrap-anywhere">
               {note.body}
             </p>
           )}

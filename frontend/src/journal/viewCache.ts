@@ -32,6 +32,17 @@ import {
 
 export { scheduleIdleTask } from './viewResource';
 
+export const EMPTY_HISTORY_PAGE: HistoryPageData = {
+  revision: 0,
+  totalRecordedDays: 0,
+  dates: [],
+  nextCursor: null,
+  workouts: [],
+  workout_exercises: [],
+  sets: [],
+  previousByLink: {},
+};
+
 const HOME_STORAGE_KEY = CACHE_STORAGE_KEYS.home;
 const HISTORY_STORAGE_KEY = CACHE_STORAGE_KEYS.history;
 const RECORD_DAY_STORAGE_KEY = CACHE_STORAGE_KEYS.recordDay;
