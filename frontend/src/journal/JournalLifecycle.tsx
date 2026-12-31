@@ -4,11 +4,8 @@ import { localDate } from '../../../shared/domain';
 import { DEFAULT_HISTORY_LIMIT } from '../lib/earlyFetch';
 import { isExpectedRequestError, logClassifiedError } from '../lib/logger';
 import { DRAFT_SAVE_WARNING_MESSAGE } from './draftStorage';
-import {
-  loadJournalAtom,
-  retryJournalAtom,
-  saveJournalAtom,
-} from './journalAtoms';
+import { retryJournalAtom, saveJournalAtom } from './journalAtoms';
+import { loadJournalAtom } from './journalBootstrapAtoms';
 import {
   draftWriteQueue,
   flushSnapshotCache,

@@ -2,8 +2,6 @@ import { atom } from 'jotai/vanilla';
 import { localDate } from '../../../shared/domain';
 import { HTTP_STATUS } from '../../../shared/httpStatus';
 import {
-  applyJournalChanges,
-  collectChangesScope,
   hasJournalChanges,
   journalChanges,
   type JournalPatch,
@@ -14,57 +12,39 @@ import type {
   RecordCollection,
   SetData,
 } from '../../../shared/schemas';
-import { cloneState, draftState, emptyState } from '../../../shared/state';
-import {
-  MERGED_NOTES_TOO_LONG,
-  reconcileReapply,
-} from '../../../shared/workoutMerge';
+import { draftState } from '../../../shared/state';
 import { ApiError } from '../lib/api';
-import { stamp } from '../lib/identity';
 import {
   isExpectedRequestError,
   isStorageConstraintError,
   logClassifiedError,
-  logRecoverable,
 } from '../lib/logger';
-import {
-  DRAFT_SAVE_WARNING_MESSAGE,
-  parseDraft,
-  resumeDraft,
-  type StoredDraft,
-} from './draftStorage';
+import { DRAFT_SAVE_WARNING_MESSAGE, type StoredDraft } from './draftStorage';
+import { loadJournalAtom } from './journalBootstrapAtoms';
 import {
   bootstrapCache,
   currentData,
   dayContextsBaseAtom,
-  dayLoadErrorsBaseAtom,
   draftWriteQueue,
   errorMessage,
   journalAtom,
   journalDataAtom,
   loadedDaysAtom,
-  loadingAtom,
-  previewBaseAtom,
   type Edit,
   type Journal,
 } from './journalCoreAtoms';
-import {
-  fetchBootstrap,
-  inspectMutationScope,
-  saveMutationBatch,
-} from './journalPersistence';
+import { saveMutationBatch } from './journalPersistence';
 import { findRow, replaceRow, withRowEdit } from './setEdits';
 import {
   extractBootstrap,
   extractRecordDaySlice,
-  mergeServerScope,
-  retainDaySlices,
   type WorkingSnapshot,
 } from './snapshotSlices';
 import type { UpdateJournal } from './types';
-import { clearViewCaches, writeCachedRecordDay } from './viewCache';
+import { writeCachedRecordDay } from './viewCache';
 
-function finishEdit(state: Journal, restored?: StoredDraft): Journal {
+/** 未保存編集とエラー・競合レビュー状態を終了し、端末内下書きも削除する。 */
+export function finishEdit(state: Journal, restored?: StoredDraft): Journal {
   const clean = {
     ...state,
     edit: undefined,
@@ -93,7 +73,7 @@ function finishEdit(state: Journal, restored?: StoredDraft): Journal {
  * 送信中（`state.sending`）に追加入力があった場合は先行送信の差分も下書きへ併記し、
  * 応答受信前にタブを閉じても再開時に先行分と後続分を整合復元できるようにする。
  */
-function queueEdit(
+export function queueEdit(
   state: Journal,
   editInput: { data: AppState; changes: JournalPatch; mutationId?: string },
   restored?: StoredDraft,
@@ -192,166 +172,6 @@ function replaceExistingRow<K extends RecordCollection>(
 export const clearJournalErrorAtom = atom(null, (_get, set) => {
   set(journalAtom, (state) => ({ ...state, error: '' }));
 });
-
-function collectRetainedLoadedDays(
-  loadedDays: ReadonlyMap<string, number>,
-  minRevision: number,
-) {
-  const nextLoaded = new Map<string, number>();
-  const retainedDates = new Set<string>();
-
-  for (const [date, dayRevision] of loadedDays) {
-    if (dayRevision < minRevision) {
-      continue;
-    }
-
-    nextLoaded.set(date, dayRevision);
-    retainedDates.add(date);
-  }
-
-  return { nextLoaded, retainedDates };
-}
-
-function filterMapByKeys<V>(
-  source: ReadonlyMap<string, V>,
-  keys: ReadonlySet<string>,
-) {
-  const filtered = new Map<string, V>();
-
-  for (const [key, value] of source) {
-    if (!keys.has(key)) {
-      continue;
-    }
-
-    filtered.set(key, value);
-  }
-
-  return filtered;
-}
-
-function resolvePreservedSlices(
-  revisionChanged: boolean,
-  startSaved: WorkingSnapshot | undefined,
-  currentSaved: WorkingSnapshot | undefined,
-  retainedDates: ReadonlySet<string>,
-) {
-  if (!revisionChanged) {
-    return (currentSaved ?? startSaved)?.data ?? emptyState();
-  }
-
-  return currentSaved
-    ? retainDaySlices(currentSaved.data, retainedDates)
-    : emptyState();
-}
-
-/**
- * マスターデータ（bootstrap）を読み込み、必要に応じてキャッシュ済み日別スライスを同期する。
- * 通信中に未保存編集が始まった場合や、すでに新しい revision を保持している場合は古い応答を捨てる。
- */
-export const loadJournalAtom = atom(
-  null,
-  async (get, set, forceReloadSlices = false) => {
-    const start = get(journalAtom);
-
-    if (start.edit || get(loadingAtom)) {
-      return;
-    }
-
-    set(loadingAtom, true);
-    const cachedBootstrap = start.saved
-      ? extractBootstrap(start.saved)
-      : undefined;
-    const result = await fetchBootstrap(
-      forceReloadSlices ? undefined : cachedBootstrap,
-    ).catch((error: unknown) => {
-      logClassifiedError(
-        '初期データの読み込みに失敗しました',
-        error,
-        isExpectedRequestError,
-      );
-
-      return errorMessage(error);
-    });
-
-    set(loadingAtom, false);
-    const current = get(journalAtom);
-
-    if (typeof result === 'string') {
-      if (!current.edit && current.saved === start.saved) {
-        set(journalAtom, { ...current, failure: 'loadFailed', error: result });
-      }
-
-      return;
-    }
-
-    if (
-      current.edit ||
-      (current.saved &&
-        current.saved !== start.saved &&
-        current.saved.revision > result.revision)
-    ) {
-      return;
-    }
-
-    const revisionChanged: boolean =
-      Boolean(forceReloadSlices) || result.revision !== start.saved?.revision;
-
-    if (!revisionChanged && start.saved && result === cachedBootstrap) {
-      if (current.failure || current.error) {
-        set(journalAtom, { ...current, failure: undefined, error: '' });
-      }
-
-      return;
-    }
-
-    const retained =
-      revisionChanged && !forceReloadSlices
-        ? collectRetainedLoadedDays(get(loadedDaysAtom), result.revision)
-        : {
-            nextLoaded: new Map<string, number>(),
-            retainedDates: new Set<string>(),
-          };
-
-    if (forceReloadSlices) {
-      clearViewCaches();
-      set(previewBaseAtom, null);
-    }
-
-    if (revisionChanged) {
-      bootstrapCache.write(result);
-      set(loadedDaysAtom, retained.nextLoaded);
-      set(dayLoadErrorsBaseAtom, new Map());
-      set(dayContextsBaseAtom, (prev) =>
-        retained.retainedDates.size > 0
-          ? filterMapByKeys(prev, retained.retainedDates)
-          : new Map(),
-      );
-    }
-
-    const preservedSlices = resolvePreservedSlices(
-      revisionChanged,
-      start.saved,
-      current.saved,
-      retained.retainedDates,
-    );
-
-    set(journalAtom, {
-      ...current,
-      saved: {
-        revision: result.revision,
-        data: {
-          ...preservedSlices,
-          exercises: result.exercises,
-          workout_templates: result.workout_templates,
-          template_exercises: result.template_exercises,
-          settings: result.settings,
-        },
-      },
-      failure: undefined,
-      error: '',
-    });
-  },
-);
 
 /**
  * `draftState` 上でアプリ状態を変更し、種目属性の変更に伴う過去セットの再判定も同時に適用する。
@@ -533,218 +353,3 @@ export const retryJournalAtom = atom(null, (get, set) => {
 
   return set(saveJournalAtom);
 });
-
-/**
- * 競合した変更スコープの最新値をサーバーから取得し、再適用時の整合処理（`reconcileReapply`）を
- * 通した提案状態（`review`）を組み立てて比較UIへ渡す。
- */
-export const reviewConflictAtom = atom(null, async (get, set) => {
-  const { edit, saved, failure } = get(journalAtom);
-
-  if (!edit || !saved || failure !== 'conflict') {
-    return;
-  }
-
-  const scope = collectChangesScope(edit.changes);
-  const result = await inspectMutationScope(scope).catch((error: unknown) => {
-    logClassifiedError(
-      '競合確認のための最新データ取得に失敗しました',
-      error,
-      isExpectedRequestError,
-    );
-
-    return errorMessage(error);
-  });
-  const current = get(journalAtom);
-
-  if (
-    current.edit !== edit ||
-    current.failure !== 'conflict' ||
-    !current.saved
-  ) {
-    return;
-  }
-
-  if (typeof result === 'string') {
-    set(journalAtom, { ...current, error: result });
-
-    return;
-  }
-
-  const latest = mergeServerScope(
-    current.saved.data,
-    scope.dates,
-    result.current,
-  );
-  const proposed = cloneState(latest);
-
-  applyJournalChanges(proposed, edit.changes, true);
-  try {
-    reconcileReapply(proposed, edit.data, stamp());
-  } catch (error) {
-    logClassifiedError(
-      '競合マージの計算に失敗しました',
-      error,
-      (cause) =>
-        cause instanceof Error && cause.message === MERGED_NOTES_TOO_LONG,
-    );
-    set(journalAtom, { ...current, error: errorMessage(error) });
-
-    return;
-  }
-
-  set(journalAtom, {
-    ...current,
-    review: { latest, revision: result.revision, proposed },
-  });
-});
-
-/** 競合解決を実行する。`reapply: true` で自分の変更を再適用キューへ積み、`false` でサーバー値を採用する。 */
-export const resolveConflictAtom = atom(null, (get, set, reapply: boolean) => {
-  const state = get(journalAtom);
-  const { review } = state;
-
-  if (!review) {
-    return;
-  }
-
-  const { latest, revision, proposed } = review;
-  const saved: WorkingSnapshot = { data: latest, revision };
-  const next = {
-    ...state,
-    saved,
-    failure: undefined,
-  };
-
-  bootstrapCache.write(extractBootstrap(saved));
-  // 競合解決時に古い未入力プレビューを原子的に破棄し、呼び出し側の順序制約をなくす。
-  set(previewBaseAtom, null);
-
-  set(
-    journalAtom,
-    reapply
-      ? queueEdit(next, {
-          data: proposed,
-          changes: journalChanges(latest, proposed),
-          mutationId: crypto.randomUUID(),
-        })
-      : finishEdit(next),
-  );
-});
-
-/**
- * 端末に残った下書きを再開する。
- * 適用前に対象スコープの最新サーバー状態を照会し、別端末で既に更新済みなら上書きせず警告する。
- */
-export const resumeDraftAtom = atom(
-  null,
-  async (get, set, draft: StoredDraft) => {
-    const start = get(journalAtom);
-
-    if (!start.saved || start.edit) {
-      return;
-    }
-
-    let parsed: ReturnType<typeof parseDraft>;
-
-    try {
-      parsed = parseDraft(draft.text);
-    } catch (error) {
-      if (error instanceof SyntaxError) {
-        logRecoverable('下書きJSONの形式が不正でした', error);
-      } else {
-        logClassifiedError(
-          '下書きの事前解析に失敗しました',
-          error,
-          isStorageConstraintError,
-        );
-      }
-
-      set(journalAtom, {
-        ...start,
-        error:
-          '下書きを読み取れません。ファイルに保存して内容を確認してください。',
-      });
-
-      return;
-    }
-
-    if (!parsed) {
-      set(journalAtom, {
-        ...start,
-        error:
-          '下書きを読み取れません。ファイルに保存して内容を確認してください。',
-      });
-
-      return;
-    }
-
-    const scope = collectChangesScope(parsed.changes, parsed.sent);
-    const inspected = await inspectMutationScope(scope).catch((error) => {
-      logClassifiedError(
-        '下書き再開前の最新状態照会に失敗しました',
-        error,
-        isExpectedRequestError,
-      );
-
-      return null;
-    });
-    const state = get(journalAtom);
-
-    if (!state.saved || state.edit) {
-      return;
-    }
-
-    const baselineData = inspected
-      ? mergeServerScope(state.saved.data, scope.dates, inspected.current)
-      : state.saved.data;
-    const baseline: WorkingSnapshot = {
-      revision: inspected?.revision ?? state.saved.revision,
-      data: baselineData,
-    };
-
-    try {
-      const resumed = resumeDraft(draft.text, baseline.data);
-
-      if (resumed) {
-        const changes = journalChanges(baseline.data, resumed.data);
-
-        set(
-          journalAtom,
-          queueEdit(
-            { ...state, saved: baseline },
-            {
-              data: resumed.data,
-              changes,
-              mutationId: resumed.mutationId,
-            },
-            draft,
-          ),
-        );
-      } else {
-        set(journalAtom, {
-          ...state,
-          saved: baseline,
-          error:
-            '別の端末で記録が更新されています。下書きを保存して、現在の記録と内容を確認してください。',
-        });
-      }
-    } catch (error) {
-      if (error instanceof SyntaxError) {
-        logRecoverable('下書きの復元に失敗しました', error);
-      } else {
-        logClassifiedError(
-          '下書きの復元に失敗しました',
-          error,
-          isStorageConstraintError,
-        );
-      }
-
-      set(journalAtom, {
-        ...state,
-        error:
-          '下書きを読み取れません。ファイルに保存して内容を確認してください。',
-      });
-    }
-  },
-);

@@ -5,12 +5,14 @@ import { HTTP_STATUS } from '../shared/httpStatus';
 import { emptyState } from '../shared/state';
 import { parseDraft, readDrafts } from '../frontend/src/journal/draftStorage';
 import {
-  loadJournalAtom,
-  resolveConflictAtom,
-  reviewConflictAtom,
   saveJournalAtom,
   updateJournalAtom,
 } from '../frontend/src/journal/journalAtoms';
+import { loadJournalAtom } from '../frontend/src/journal/journalBootstrapAtoms';
+import {
+  resolveConflictAtom,
+  reviewConflictAtom,
+} from '../frontend/src/journal/journalRecoveryAtoms';
 import {
   dayContextsAtom,
   draftWriteQueue,

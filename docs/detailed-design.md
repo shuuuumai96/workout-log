@@ -63,13 +63,13 @@ flowchart TB
 
 ### 1.2 フロントエンド状態管理と端末ストレージ
 
-| 領域           | 実装モジュール                               | 責務・保持方針                                                                                                                            |
-| -------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| 記録・保存状態 | `frontend/src/journal/journalAtoms.ts`       | マスターデータ、作業用スライス、送信キュー、保存状態（8種）、競合・エラー状態を Jotai Atom で管理。                                       |
-| 入力プレビュー | `frontend/src/journal/recordPreviewAtoms.ts` | 新規追加された空の実施種目・空セットをメモリ上のみに保持し、`withoutNewEmptyRecords` で空データの永続化を防ぐ。                           |
-| 自動保存監視   | `frontend/src/journal/JournalLifecycle.tsx`  | 起動時の `/bootstrap` 取得、700ms デバウンス自動保存、`visibilitychange` 即時送信、`beforeunload` 離脱警告、`online` 自動再試行を担当。   |
-| 画面固有状態   | 各 `features/*` コンポーネント               | 入力途中の文字列・フォーカス（`NumberInput`）、重量/時間表示単位（`Record`）、検索文字列・フィルタ等はコンポーネント内に閉じる。          |
-| 記録画面常駐   | `frontend/src/app/App.tsx`                   | `/record` を初回表示後に `<div hidden={!recordVisible}>` でマウント維持し、画面遷移中も `RestTimer` / `useRestTimer` の計測を継続させる。 |
+| 領域           | 実装モジュール                                                                                                          | 責務・保持方針                                                                                                                            |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 記録・保存状態 | `frontend/src/journal/journalCoreAtoms.ts` / `journalBootstrapAtoms.ts` / `journalAtoms.ts` / `journalRecoveryAtoms.ts` | マスターデータ、作業用スライス、送信キュー、保存状態（8種）、初期読込、競合解決・下書き再開・エラー状態を Jotai Atom で責務別に管理。     |
+| 入力プレビュー | `frontend/src/journal/recordPreviewAtoms.ts`                                                                            | 新規追加された空の実施種目・空セットをメモリ上のみに保持し、`withoutNewEmptyRecords` で空データの永続化を防ぐ。                           |
+| 自動保存監視   | `frontend/src/journal/JournalLifecycle.tsx`                                                                             | 起動時の `/bootstrap` 取得、700ms デバウンス自動保存、`visibilitychange` 即時送信、`beforeunload` 離脱警告、`online` 自動再試行を担当。   |
+| 画面固有状態   | 各 `features/*` コンポーネント                                                                                          | 入力途中の文字列・フォーカス（`NumberInput`）、重量/時間表示単位（`Record`）、検索文字列・フィルタ等はコンポーネント内に閉じる。          |
+| 記録画面常駐   | `frontend/src/app/App.tsx`                                                                                              | `/record` を初回表示後に `<div hidden={!recordVisible}>` でマウント維持し、画面遷移中も `RestTimer` / `useRestTimer` の計測を継続させる。 |
 
 #### 端末ストレージキー一覧（`localStorage` / `sessionStorage` / `IndexedDB`）
 
@@ -482,7 +482,7 @@ sequenceDiagram
 | FR-02          | FN-06, FN-09 / SCR-03, SCR-06        | `exercises` CRUD, `exerciseCatalog.ts`, `ExerciseLibrary.tsx`, `exerciseRules.ts`                                                      | `tests/exercise-catalog.test.ts`, `tests/api.test.ts`                                                                                              |
 | FR-03, FR-04   | FN-02, FN-05 / SCR-02                | `GET /record-day`, `GET /exercise-context`, `Record.tsx`, `recordContent.ts`, `domain.ts`                                              | `tests/record-content.test.ts`, `tests/record-day.test.ts`, `tests/set-validation.test.ts`, `tests/domain.test.ts`, `tests/browser/record.spec.ts` |
 | FR-05          | FN-04 / SCR-02, IF-02                | `/push/*`, `useRestTimer.ts`, `pushTimer.ts`, `frontend/public/sw.js`                                                                  | `tests/push-timer.test.ts`, `tests/service-worker.test.ts`                                                                                         |
-| FR-06, NFR-02  | FN-14 / 全画面共通                   | `POST /mutations`, `POST /mutations/inspect`, `mutations.ts`, `journalAtoms.ts`, `draftStorage.ts`                                     | `tests/journal-changes.test.ts`, `tests/draft-storage.test.ts`, `tests/store.test.ts`, `tests/api.test.ts`, `tests/browser/record.spec.ts`         |
+| FR-06, NFR-02  | FN-14 / 全画面共通                   | `POST /mutations`, `POST /mutations/inspect`, `mutations.ts`, `journalAtoms.ts`, `journalRecoveryAtoms.ts`, `draftStorage.ts`          | `tests/journal-changes.test.ts`, `tests/draft-storage.test.ts`, `tests/store.test.ts`, `tests/api.test.ts`, `tests/browser/record.spec.ts`         |
 | FR-07          | FN-03 / SCR-02                       | `shared/workoutMerge.ts`, `MoveWorkoutSheet.tsx`                                                                                       | `tests/move-workout.test.ts`                                                                                                                       |
 | FR-08          | FN-07, FN-08 / SCR-04                | `GET /history`, `GET /analytics/overview`, `GET /analytics/exercise-detail`, `History.tsx`, `AnalysisPanel.tsx`, `shared/analytics.ts` | `tests/notebook.test.ts`, `tests/analytics-insights.test.ts`, `tests/browser/notebook.spec.ts`                                                     |
 | FR-10, NFR-01  | FN-11, FN-13, FN-15 / SCR-05, BAT-01 | `/export/backup.json`, `/import/backup`, `backend/backup.ts`, `mutations.ts`                                                           | `tests/backup.test.ts`, `tests/api.test.ts`, `tests/browser/settings.spec.ts`                                                                      |

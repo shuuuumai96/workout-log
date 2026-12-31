@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createStore } from 'jotai/vanilla';
 import { localDate, shiftDate } from '../shared/domain';
 import { parseRouteLocation } from '../frontend/src/app/routeParams';
-import { loadJournalAtom } from '../frontend/src/journal/journalAtoms';
+import { loadJournalAtom } from '../frontend/src/journal/journalBootstrapAtoms';
 import {
   journalAtom,
   loadedDaysAtom,

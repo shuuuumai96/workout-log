@@ -34,13 +34,17 @@ export {
 
 export {
   clearJournalErrorAtom,
-  loadJournalAtom,
-  resolveConflictAtom,
-  resumeDraftAtom,
   retryJournalAtom,
-  reviewConflictAtom,
   updateJournalAtom,
 } from './journalAtoms';
+
+export { loadJournalAtom } from './journalBootstrapAtoms';
+
+export {
+  resolveConflictAtom,
+  resumeDraftAtom,
+  reviewConflictAtom,
+} from './journalRecoveryAtoms';
 
 export {
   ensureExerciseContextAtom,
