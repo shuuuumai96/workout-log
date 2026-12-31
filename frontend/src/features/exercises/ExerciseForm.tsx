@@ -30,7 +30,7 @@ export function ExerciseForm({
   return (
     <>
       <form
-        className="exercise-form"
+        className="exercise-form space-y-5"
         onSubmit={(e) => {
           e.preventDefault();
           const fields = new FormData(e.currentTarget);
@@ -65,7 +65,7 @@ export function ExerciseForm({
           onSubmit(nextRecord);
         }}
       >
-        <List strong className="m-0!">
+        <List strong className="-mx-4! my-0!">
           <ListInput
             label={<label htmlFor={inputId + '-name'}>種目名</label>}
             inputId={inputId + '-name'}
@@ -114,11 +114,25 @@ export function ExerciseForm({
             maxLength={TEXT_MAX_LENGTH}
           />
         </List>
-        <div className="actions flex flex-wrap items-center gap-2">
-          <Button rounded large inline clear type="button" onClick={onCancel}>
-            戻る
+        <div className="actions flex items-center justify-end gap-2.5 border-t border-app-ink/8 pt-4">
+          <Button
+            rounded
+            large
+            inline
+            clear
+            type="button"
+            className="px-4!"
+            onClick={onCancel}
+          >
+            キャンセル
           </Button>
-          <Button rounded large inline className="primary" type="submit">
+          <Button
+            rounded
+            large
+            inline
+            className="primary min-w-32 px-6!"
+            type="submit"
+          >
             {submitLabel ?? (initial ? '変更を保存' : '登録')}
           </Button>
         </div>

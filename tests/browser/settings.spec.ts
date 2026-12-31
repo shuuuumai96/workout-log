@@ -651,3 +651,95 @@ test('画面消灯防止のON/OFFが保存され、再読み込み後も維持�
   await toggleRow.locator('label').click();
   await expect(checkbox).not.toBeChecked();
 });
+
+test('種目の管理で操作メニューが見切れず、編集画面では一覧を隠して右寄せアクションで保存できる', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/exercises');
+
+  // 新規種目を1件作成して検索で1件に絞る
+  await page.getByRole('button', { name: '＋ 新しい種目' }).click();
+  await expect(page.getByRole('heading', { name: '新しい種目' })).toBeVisible();
+  await expect(page.getByLabel('種目検索')).toHaveCount(0);
+  await expect(page.locator('.exercise-library')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '＋ 新しい種目' })).toHaveCount(
+    0,
+  );
+
+  await page.getByLabel('種目名').fill('ライジングエクステンション');
+  await page.getByLabel('部位').selectOption('腕');
+  await page.getByLabel('器具').selectOption('barbell');
+  await page.getByRole('button', { name: '登録', exact: true }).click();
+  await expect(page.getByText('保存済み')).toBeVisible();
+
+  await page.getByLabel('種目検索').fill('ライジング');
+  await expect(page.locator('.library-item')).toHaveCount(1);
+
+  // 1件表示の状態でも操作メニューがカードのoverflowで切り取られないこと
+  const librarySection = page.locator('.exercise-library');
+  await expect(librarySection).toHaveCSS('overflow', 'visible');
+
+  await page
+    .locator('summary[aria-label="ライジングエクステンションの操作"]')
+    .click();
+  const editButton = page.getByRole('button', { name: '編集', exact: true });
+  const archiveButton = page.getByRole('button', {
+    name: '非表示',
+    exact: true,
+  });
+  await expect(editButton).toBeVisible();
+  await expect(archiveButton).toBeVisible();
+
+  const editBox = await editButton.boundingBox();
+  const archiveBox = await archiveButton.boundingBox();
+  expect(editBox).not.toBeNull();
+  expect(archiveBox).not.toBeNull();
+  expect(editBox!.height).toBeGreaterThanOrEqual(40);
+  expect(archiveBox!.height).toBeGreaterThanOrEqual(40);
+
+  // 編集画面では下の検索・一覧が非表示で、ボタンは右寄せ配置される
+  await editButton.click();
+  await expect(page.getByRole('heading', { name: '種目を編集' })).toBeVisible();
+  await expect(page.getByLabel('種目検索')).toHaveCount(0);
+  await expect(page.locator('.exercise-library')).toHaveCount(0);
+
+  const formBox = await page.locator('.exercise-form').boundingBox();
+  const saveButton = page.getByRole('button', {
+    name: '変更を保存',
+    exact: true,
+  });
+  const cancelButton = page.getByRole('button', {
+    name: 'キャンセル',
+    exact: true,
+  });
+  const saveBox = await saveButton.boundingBox();
+  const cancelBox = await cancelButton.boundingBox();
+  expect(formBox).not.toBeNull();
+  expect(saveBox).not.toBeNull();
+  expect(cancelBox).not.toBeNull();
+  expect(saveBox!.x).toBeGreaterThan(cancelBox!.x);
+  expect(saveBox!.x + saveBox!.width).toBeGreaterThan(
+    formBox!.x + formBox!.width * 0.75,
+  );
+
+  // 320px幅でも横はみ出ししないこと
+  await page.setViewportSize({ width: 320, height: 667 });
+  const hasHorizontalOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth,
+  );
+  expect(hasHorizontalOverflow).toBe(false);
+
+  // 変更を保存して再読み込み後も永続化すること
+  await page
+    .getByLabel('セッティングメモ（任意）')
+    .fill('EZバー・ベンチフラット');
+  await saveButton.click();
+  await expect(page.getByRole('heading', { name: '種目の管理' })).toBeVisible();
+  await expect(page.getByText('EZバー・ベンチフラット')).toBeVisible();
+  await expect(page.getByText('保存済み')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByText('ライジングエクステンション')).toBeVisible();
+  await expect(page.getByText('EZバー・ベンチフラット')).toBeVisible();
+});
