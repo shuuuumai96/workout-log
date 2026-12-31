@@ -116,7 +116,7 @@ Workout Log は、個人用の筋力トレーニング・有酸素運動記録�
   - **プラットフォーム境界**：Web Share / Notification / Clipboard / Capacitor 等は「モバイル PWA（`pointer: coarse`）」「PC PWA（`pointer: fine`）」「実行時拒否（`NotAllowedError` 等）」「Android ネイティブ（`isNativeApp`）」の分岐を実装と同一コミットでテストする。
   - **二重実装パリティ**：SQLite 側（`backend/db/`）またはローカル側（`frontend/src/lib/inMemoryApiEngine.ts` / `localQueries.ts`）を変更した際は、`tests/query-adapter-parity.test.ts` で両者の出力一致を必ず検証する。
   - **UI クリップ・最小件数・通常モーション**：ポップオーバー／メニュー・スワイプ・シートは「0件・1件（最小カード高さ）・末尾要素」「320px / 390px 幅」で親の `overflow-hidden` や `content-visibility` に切り取られず実際にタップ可能（`elementFromPoint` ヒット）であることを確認し、アニメーションに関わる変更は `reducedMotion: 'no-preference'` でも動作と終了後 DOM 状態を検証する。
-- **ブラウザ E2E**：Microsoft Edge、テスト用 DB `data/browser-test.db`（通常 DB と分離）、既定ポート 3100（競合時は変更）。実行前に接続先と DB パスを確認し、テスト用 DB 以外を初期化しない。`data/`・`backups/` の既存ファイルを整理目的で削除しない。新規ルート追加時は `ROUTE_PATHS` 巡回と主要 CRUD の E2E を同時に追加する（PC のモバイル表示を実機 Safari 検証と同一視しない）。
+- **ブラウザ E2E**：Google Chrome、テスト用 DB `data/browser-test.db`（通常 DB と分離）、既定ポート 3100（競合時は変更）。実行前に接続先と DB パスを確認し、テスト用 DB 以外を初期化しない。`data/`・`backups/` の既存ファイルを整理目的で削除しない。新規ルート追加時は `ROUTE_PATHS` 巡回と主要 CRUD の E2E を同時に追加する（PC のモバイル表示を実機 Safari 検証と同一視しない）。
 - **完了基準**：正常系・主要異常系・回帰なし・再読み込み後の永続化を確認し、未確認事項を明示する。未実行テストを成功と報告しない。
 
 ---
