@@ -29,17 +29,14 @@ import {
 } from '../features/templates';
 import { RestTimer } from '../features/timer';
 import {
-  analyticsOverviewResource,
   clearRecordPreviewAtom,
   ensureRecordDayAtom,
-  historyPageResource,
-  homeOverviewResource,
   journalReadyAtom,
   journalRevisionAtom,
   keepAwakeAtom,
+  prefetchRouteView,
   restTimerRunningAtom,
 } from '../journal';
-import { DEFAULT_HISTORY_LIMIT, defaultAnalysisRange } from '../lib/earlyFetch';
 import { registerAndroidBackHandler } from '../lib/nativeBridge';
 import { prefersReducedMotion } from '../lib/useReducedMotion';
 import { AppHeader } from './AppHeader';
@@ -66,38 +63,6 @@ const TAB_SCROLL_KEYS = new Set<string>([
   ROUTE_PATHS.analysis,
   ROUTE_PATHS.settings,
 ]);
-
-type RoutePrefetchContext = {
-  revision: number;
-  date: string;
-  ensureRecordDay: (date: string) => Promise<void>;
-};
-
-type RoutePrefetcher = (context: RoutePrefetchContext) => void;
-
-const ROUTE_PREFETCHERS: Record<string, RoutePrefetcher> = {
-  [ROUTE_PATHS.home]: ({ revision }) => {
-    const today = localDate();
-
-    void homeOverviewResource
-      .load({ today, month: today.slice(0, 7) }, revision)
-      .catch(() => undefined);
-  },
-  [ROUTE_PATHS.record]: ({ date, ensureRecordDay }) => {
-    void ensureRecordDay(date);
-  },
-  [ROUTE_PATHS.history]: ({ revision }) => {
-    void historyPageResource
-      .load({ completion: 'all', limit: DEFAULT_HISTORY_LIMIT }, revision)
-      .catch(() => undefined);
-  },
-  [ROUTE_PATHS.analysis]: ({ revision }) => {
-    preloadAnalysisChunks();
-    void analyticsOverviewResource
-      .load(defaultAnalysisRange(localDate()), revision)
-      .catch(() => undefined);
-  },
-};
 
 const renderRestTimer = (props: {
   shown: boolean;
@@ -176,11 +141,21 @@ export default function App() {
 
   const prefetchRoute = useCallback(
     (path: string) => {
-      if (!ready || !Object.hasOwn(ROUTE_PREFETCHERS, path)) {
+      if (!ready) {
         return;
       }
 
-      ROUTE_PREFETCHERS[path]({ revision, date, ensureRecordDay });
+      if (path === ROUTE_PATHS.record) {
+        void ensureRecordDay(date);
+
+        return;
+      }
+
+      if (path === ROUTE_PATHS.analysis) {
+        preloadAnalysisChunks();
+      }
+
+      prefetchRouteView(path, { revision });
     },
     [ready, revision, date, ensureRecordDay],
   );

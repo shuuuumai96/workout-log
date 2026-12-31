@@ -20,6 +20,7 @@ import {
   analyticsOverviewResource,
   clearViewCaches,
   consumePreloadedRecordDay,
+  prefetchRouteView,
   preloadInitialRoute,
 } from '../frontend/src/journal/viewCache';
 import { createViewResource } from '../frontend/src/journal/viewResource';
@@ -156,6 +157,73 @@ test('createViewResourceはリビジョン一致キャッシュ・進行中重�
 
   resource.clear();
   assert.equal(resource.getCached('a'), undefined);
+});
+
+test('createViewResource.clearは進行中fetchの世代を無効化し古い解決結果の書き戻しを防ぐ', async (context) => {
+  const storage = new Map<string, string>();
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    },
+  });
+  context.after(() => {
+    if (original) {
+      Object.defineProperty(globalThis, 'localStorage', original);
+    } else {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+  });
+
+  type Entry = { id: string; revision: number; value: string };
+  const resolvers: Array<(value: Entry) => void> = [];
+  const resource = createViewResource<string, Entry>({
+    maxEntries: 2,
+    cacheKey: (id) => id,
+    getRevision: (data) => data.revision,
+    fetch: () =>
+      new Promise<Entry>((resolve) => {
+        resolvers.push(resolve);
+      }),
+    storage: {
+      key: 'test-view-resource-gen',
+      label: '世代ガードテストキャッシュ',
+      shouldPersist: () => true,
+      isValid: (value): value is Entry =>
+        typeof value === 'object' &&
+        value !== null &&
+        typeof (value as Entry).revision === 'number',
+      match: (stored, id) => (stored.id === id ? stored : undefined),
+      serialize: (_id, data) => data,
+    },
+  });
+
+  // clear() 前に開始したリクエストが後追いで解決してもキャッシュや永続化へ書き戻さない
+  const stalePromise = resource.load('persisted', 1);
+
+  assert.equal(resolvers.length, 1);
+  resource.clear();
+
+  // clear() 直後の新規リクエストは古い inflight と重複排除されず新規 fetch を開始する
+  const freshPromise = resource.load('persisted', 2);
+
+  assert.equal(resolvers.length, 2);
+
+  resolvers[0]({ id: 'persisted', revision: 1, value: 'stale' });
+  await stalePromise;
+  assert.equal(resource.getCached('persisted'), undefined);
+
+  resolvers[1]({ id: 'persisted', revision: 2, value: 'fresh' });
+  const fresh = await freshPromise;
+
+  assert.equal(fresh.value, 'fresh');
+  assert.equal(resource.getCached('persisted')?.revision, 2);
+  assert.equal(resource.getCached('persisted')?.data.value, 'fresh');
+  resource.clear();
 });
 
 test('snapshotSlicesは日別スライスの合成・プレビュー上書き・初期ハイドレートを純粋に実行する', () => {
@@ -480,6 +548,25 @@ test('分析概要キャッシュは既定3か月以外でlocalStorageを上書�
   await preloaded;
   assert.equal(
     requestedUrls.includes('/api/v1/record-day?date=2026-12-23'),
+    true,
+  );
+
+  // prefetchRouteView は既定クエリ条件で分析ルートを先読みし、未登録ルートは無視する
+  const urlsBeforePrefetch = requestedUrls.length;
+
+  prefetchRouteView('/unknown-route', { today: '2026-12-23', revision: 8 });
+  assert.equal(requestedUrls.length, urlsBeforePrefetch);
+
+  prefetchRouteView('/analysis', { today: '2026-12-23', revision: 8 });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  const expectedRange = defaultAnalysisRange('2026-12-23');
+
+  assert.equal(
+    requestedUrls.some((url) =>
+      url.includes(
+        `/api/v1/analytics/overview?start=${expectedRange.start}&end=${expectedRange.end}`,
+      ),
+    ),
     true,
   );
 });

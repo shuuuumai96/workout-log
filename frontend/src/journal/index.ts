@@ -104,6 +104,7 @@ export {
   EMPTY_HISTORY_PAGE,
   historyPageResource,
   homeOverviewResource,
+  prefetchRouteView,
   scheduleIdleTask,
 } from './viewCache';
 

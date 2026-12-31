@@ -1,10 +1,8 @@
 import { atom } from 'jotai/vanilla';
-import { localDate } from '../../../shared/domain';
 import { HTTP_STATUS } from '../../../shared/httpStatus';
 import {
   hasJournalChanges,
   journalChanges,
-  type JournalPatch,
 } from '../../../shared/journalChanges';
 import { markChangedExerciseSets } from '../../../shared/recordContent';
 import type {
@@ -19,116 +17,24 @@ import {
   isStorageConstraintError,
   logClassifiedError,
 } from '../lib/logger';
-import { DRAFT_SAVE_WARNING_MESSAGE, type StoredDraft } from './draftStorage';
+import type { StoredDraft } from './draftStorage';
 import { loadJournalAtom } from './journalBootstrapAtoms';
 import {
-  bootstrapCache,
   currentData,
-  dayContextsBaseAtom,
   draftWriteQueue,
   errorMessage,
   journalAtom,
   journalDataAtom,
-  loadedDaysAtom,
-  type Edit,
   type Journal,
 } from './journalCoreAtoms';
 import { saveMutationBatch } from './journalPersistence';
-import { findRow, replaceRow, withRowEdit } from './setEdits';
 import {
-  extractBootstrap,
-  extractRecordDaySlice,
-  type WorkingSnapshot,
-} from './snapshotSlices';
+  commitSavedEditAtom,
+  finishEdit,
+  queueEdit,
+} from './journalTransitions';
+import { findRow, replaceRow, withRowEdit } from './setEdits';
 import type { UpdateJournal } from './types';
-import { writeCachedRecordDay } from './viewCache';
-
-/** 未保存編集とエラー・競合レビュー状態を終了し、端末内下書きも削除する。 */
-export function finishEdit(state: Journal, restored?: StoredDraft): Journal {
-  const clean = {
-    ...state,
-    edit: undefined,
-    failure: undefined,
-    review: undefined,
-    error: '',
-  };
-
-  try {
-    draftWriteQueue.clear(state.draft, restored);
-
-    return { ...clean, draft: undefined };
-  } catch (error) {
-    logClassifiedError(
-      '端末内の下書き削除に失敗しました',
-      error,
-      isStorageConstraintError,
-    );
-
-    return { ...clean, error: '端末から下書きを削除できませんでした。' };
-  }
-}
-
-/**
- * 編集内容を未保存キューへ積み、端末内下書きの永続化を手配する。
- * 送信中（`state.sending`）に追加入力があった場合は先行送信の差分も下書きへ併記し、
- * 応答受信前にタブを閉じても再開時に先行分と後続分を整合復元できるようにする。
- */
-export function queueEdit(
-  state: Journal,
-  editInput: { data: AppState; changes: JournalPatch; mutationId?: string },
-  restored?: StoredDraft,
-): Journal {
-  const conflict = state.failure === 'conflict';
-
-  if (!state.sending && !conflict && !hasJournalChanges(editInput.changes)) {
-    return state.edit || restored ? finishEdit(state, restored) : state;
-  }
-
-  const mutationId =
-    editInput.mutationId ?? state.edit?.mutationId ?? crypto.randomUUID();
-  const edit: Edit = {
-    mutationId,
-    data: editInput.data,
-    changes: editInput.changes,
-  };
-  const next: Journal = {
-    ...state,
-    edit,
-    failure: conflict ? 'conflict' : undefined,
-    review: undefined,
-    error: conflict ? state.error : '',
-  };
-  const sent = state.sending
-    ? {
-        changes: state.sending.changes,
-        mutationId: state.sending.mutationId,
-      }
-    : undefined;
-
-  if (restored || conflict) {
-    try {
-      next.draft = draftWriteQueue.writeImmediately(
-        { changes: edit.changes, mutationId, sent },
-        state.draft,
-        restored,
-      );
-    } catch (error) {
-      logClassifiedError(
-        '端末への下書き保存に失敗しました',
-        error,
-        isStorageConstraintError,
-      );
-      next.error = DRAFT_SAVE_WARNING_MESSAGE;
-    }
-  } else {
-    next.draft = draftWriteQueue.scheduleEdit(
-      { changes: edit.changes, mutationId, sent },
-      state.draft,
-    );
-  }
-
-  return next;
-}
 
 /**
  * 既存1行（セット数値やメモ等）の高速な差分更新。
@@ -299,43 +205,7 @@ export const saveJournalAtom = atom(null, async (get, set) => {
     return;
   }
 
-  const current = get(journalAtom);
-  const saved: WorkingSnapshot = { data: edit.data, revision };
-  const state = { ...current, saved, sending: undefined };
-
-  bootstrapCache.write(extractBootstrap(saved));
-  const today = localDate();
-  const todayContext = get(dayContextsBaseAtom).get(today);
-
-  if (todayContext && get(loadedDaysAtom).has(today)) {
-    writeCachedRecordDay(extractRecordDaySlice(saved, today, todayContext));
-  }
-
-  set(loadedDaysAtom, (prev) => {
-    const next = new Map(prev);
-
-    // 自端末の保存成功時はキャッシュ済みの全日付（休養日含む）のrevisionを進め、不要な再取得を防ぐ
-    for (const cachedDate of next.keys()) {
-      next.set(cachedDate, revision);
-    }
-
-    return next;
-  });
-
-  if (current.edit && current.edit !== edit) {
-    const { data } = current.edit;
-
-    set(
-      journalAtom,
-      queueEdit(state, {
-        data,
-        changes: journalChanges(saved.data, data),
-        mutationId: crypto.randomUUID(),
-      }),
-    );
-  } else {
-    set(journalAtom, finishEdit(state));
-  }
+  set(commitSavedEditAtom, { edit, revision });
 });
 
 export const retryJournalAtom = atom(null, (get, set) => {

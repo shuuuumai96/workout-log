@@ -5,26 +5,23 @@ import {
   type RefObject,
 } from 'react';
 import {
+  createSpringAnimator,
+  createVelocitySampler,
   DEFAULT_SPRING,
   MOMENTUM_SPRING,
+  prefersReducedMotion,
   projectMomentum,
   rubberband,
-  stepSpring,
+  type SpringAnimator,
   type SpringParams,
+  type VelocitySampler,
 } from './springPhysics';
 
 const DRAG_HYSTERESIS_PX = 8;
-const VELOCITY_WINDOW_MS = 90;
 const DISMISS_RATIO = 0.34;
 const SHEET_HEIGHT_FALLBACK = 360;
 const FLICK_VELOCITY_THRESHOLD = 350;
 const BACKDROP_MAX_ALPHA = 0.4;
-const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
-
-type PointerSample = {
-  y: number;
-  time: number;
-};
 
 type DragSession = {
   pointerId: number;
@@ -32,44 +29,8 @@ type DragSession = {
   baseOffsetY: number;
   active: boolean;
   fromBody: boolean;
-  samples: PointerSample[];
+  sampler: VelocitySampler;
 };
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    window.matchMedia(REDUCED_MOTION_QUERY).matches
-  );
-}
-
-function computeReleaseVelocity(
-  samples: PointerSample[],
-  releaseTime: number,
-): number {
-  if (samples.length < 2) {
-    return 0;
-  }
-
-  const latest = samples[samples.length - 1];
-
-  if (releaseTime - latest.time > VELOCITY_WINDOW_MS) {
-    return 0;
-  }
-
-  const cutoff = latest.time - VELOCITY_WINDOW_MS;
-  let oldest = samples[0];
-
-  for (let index = samples.length - 2; index >= 0; index -= 1) {
-    oldest = samples[index];
-    if (oldest.time <= cutoff) {
-      break;
-    }
-  }
-
-  const dtMs = latest.time - oldest.time;
-
-  return dtMs > 0 ? ((latest.y - oldest.y) / dtMs) * 1000 : 0;
-}
 
 /**
  * ボトムシートの1:1ドラッグ追従・ラバーバンド・慣性投影・割り込み可能スプリングを管理する。
@@ -79,9 +40,14 @@ export function useSheetDrag(
   onClose: () => void,
 ) {
   const offsetYRef = useRef(0);
-  const velocityRef = useRef(0);
-  const rafRef = useRef<number | null>(null);
+  const animatorRef = useRef<SpringAnimator | null>(null);
   const dragRef = useRef<DragSession | null>(null);
+
+  const getAnimator = useCallback(() => {
+    animatorRef.current ??= createSpringAnimator();
+
+    return animatorRef.current;
+  }, []);
 
   const applyPresentation = useCallback(
     (offsetY: number) => {
@@ -108,10 +74,7 @@ export function useSheetDrag(
   );
 
   const stopAnimation = useCallback(() => {
-    if (rafRef.current !== null) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
+    animatorRef.current?.stop();
   }, []);
 
   const animateTo = useCallback(
@@ -121,47 +84,16 @@ export function useSheetDrag(
       params: SpringParams,
       onComplete?: () => void,
     ) => {
-      stopAnimation();
-
-      if (prefersReducedMotion()) {
-        applyPresentation(targetY);
-        velocityRef.current = 0;
-        onComplete?.();
-
-        return;
-      }
-
-      velocityRef.current = initialVelocity;
-      let lastTime = performance.now();
-
-      const tick = (now: number) => {
-        const dt = (now - lastTime) / 1000;
-
-        lastTime = now;
-        const next = stepSpring(
-          offsetYRef.current,
-          targetY,
-          velocityRef.current,
-          dt,
-          params,
-        );
-
-        velocityRef.current = next.velocity;
-        applyPresentation(next.value);
-
-        if (next.settled) {
-          rafRef.current = null;
-          onComplete?.();
-
-          return;
-        }
-
-        rafRef.current = requestAnimationFrame(tick);
-      };
-
-      rafRef.current = requestAnimationFrame(tick);
+      getAnimator().animateTo({
+        from: offsetYRef.current,
+        target: targetY,
+        initialVelocity,
+        params,
+        onFrame: applyPresentation,
+        onComplete,
+      });
     },
-    [applyPresentation, stopAnimation],
+    [applyPresentation, getAnimator],
   );
 
   const dismiss = useCallback(
@@ -227,13 +159,16 @@ export function useSheetDrag(
       event.currentTarget.setPointerCapture(event.pointerId);
     }
 
+    const sampler = createVelocitySampler();
+
+    sampler.reset(event.clientY);
     dragRef.current = {
       pointerId: event.pointerId,
       startY: event.clientY,
       baseOffsetY: offsetYRef.current,
       active: false,
       fromBody,
-      samples: [{ y: event.clientY, time: performance.now() }],
+      sampler,
     };
   };
 
@@ -273,10 +208,7 @@ export function useSheetDrag(
       session.active = true;
     }
 
-    session.samples.push({ y: event.clientY, time: performance.now() });
-    if (session.samples.length > 10) {
-      session.samples.shift();
-    }
+    session.sampler.record(event.clientY);
 
     const rawOffset = session.baseOffsetY + rawDelta;
     const height =
@@ -308,7 +240,7 @@ export function useSheetDrag(
       return;
     }
 
-    const velocity = computeReleaseVelocity(session.samples, performance.now());
+    const velocity = session.sampler.velocity();
     const height =
       dialogRef.current?.getBoundingClientRect().height ||
       SHEET_HEIGHT_FALLBACK;

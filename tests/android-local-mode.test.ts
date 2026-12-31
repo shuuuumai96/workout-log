@@ -9,6 +9,8 @@ import type {
 } from '../shared/schemas';
 import { emptyState } from '../shared/state';
 import {
+  createSpringAnimator,
+  createVelocitySampler,
   DEFAULT_SPRING,
   MOMENTUM_SPRING,
   projectMomentum,
@@ -187,6 +189,133 @@ describe('springPhysics', () => {
     const momentumStep = stepSpring(0, 100, 1200, 1 / 60, MOMENTUM_SPRING);
 
     expect(momentumStep.value).toBeGreaterThan(0);
+  });
+
+  test('createVelocitySamplerは直近ウィンドウ内の速度を算出し静止後リリースでは0を返す', () => {
+    const sampler = createVelocitySampler(90, 10);
+
+    expect(sampler.velocity(100)).toBe(0);
+    sampler.reset(0, 100);
+    expect(sampler.velocity(110)).toBe(0);
+
+    // 100ms〜160ms で +60px 移動 -> 1000 px/s
+    sampler.record(30, 130);
+    sampler.record(60, 160);
+    expect(sampler.velocity(170)).toBeCloseTo(1000, 0);
+
+    // ウィンドウ（90ms）を超えてから指を離した場合は誤フリック防止で 0 を返す
+    expect(sampler.velocity(260)).toBe(0);
+
+    // 上限件数を超える古いサンプルは自動で破棄される
+    const bounded = createVelocitySampler(90, 3);
+
+    bounded.reset(0, 0);
+    bounded.record(10, 20);
+    bounded.record(20, 40);
+    bounded.record(50, 60);
+    expect(bounded.velocity(65)).toBeCloseTo(1000, 0);
+  });
+
+  test('createSpringAnimatorはrAF駆動・途中割り込み・reducedMotion即時完了を制御する', () => {
+    let clock = 0;
+    let nextId = 1;
+    const frames = new Map<number, FrameRequestCallback>();
+    const cancelled: number[] = [];
+
+    const animator = createSpringAnimator({
+      now: () => clock,
+      requestFrame: (cb) => {
+        const id = nextId;
+
+        nextId += 1;
+        frames.set(id, cb);
+
+        return id;
+      },
+      cancelFrame: (id) => {
+        cancelled.push(id);
+        frames.delete(id);
+      },
+      isReducedMotion: () => false,
+    });
+
+    const recorded: number[] = [];
+    let completed = 0;
+
+    animator.animateTo({
+      from: 100,
+      target: 0,
+      initialVelocity: -400,
+      onFrame: (value) => recorded.push(value),
+      onComplete: () => {
+        completed += 1;
+      },
+    });
+
+    // 2フレーム進めたところで別目標へ割り込むと既存フレームがキャンセルされる
+    for (let step = 0; step < 2; step += 1) {
+      const [id, cb] = [...frames.entries()][0]!;
+
+      frames.delete(id);
+      clock += 16;
+      cb(clock);
+    }
+
+    expect(recorded.length).toBe(2);
+    expect(completed).toBe(0);
+
+    animator.animateTo({
+      from: recorded[recorded.length - 1]!,
+      target: 80,
+      initialVelocity: animator.getVelocity(),
+      onFrame: (value) => recorded.push(value),
+      onComplete: () => {
+        completed += 1;
+      },
+    });
+    expect(cancelled.length).toBe(1);
+
+    let guard = 0;
+
+    while (frames.size > 0 && guard < 240) {
+      const [id, cb] = [...frames.entries()][0]!;
+
+      frames.delete(id);
+      clock += 16;
+      cb(clock);
+      guard += 1;
+    }
+
+    expect(completed).toBe(1);
+    expect(recorded[recorded.length - 1]).toBe(80);
+    expect(animator.getVelocity()).toBe(0);
+
+    // reduced-motion 有効時は rAF を予約せず即時目標値へ到達する
+    let scheduled = 0;
+    const reducedFrames: number[] = [];
+    let reducedDone = false;
+    const reducedAnimator = createSpringAnimator({
+      requestFrame: () => {
+        scheduled += 1;
+
+        return 1;
+      },
+      isReducedMotion: () => true,
+    });
+
+    reducedAnimator.animateTo({
+      from: 120,
+      target: 0,
+      initialVelocity: -500,
+      onFrame: (value) => reducedFrames.push(value),
+      onComplete: () => {
+        reducedDone = true;
+      },
+    });
+    expect(scheduled).toBe(0);
+    expect(reducedFrames).toEqual([0]);
+    expect(reducedDone).toBe(true);
+    expect(reducedAnimator.getVelocity()).toBe(0);
   });
 });
 

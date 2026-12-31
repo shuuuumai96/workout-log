@@ -17,6 +17,8 @@ import {
   CACHE_STORAGE_KEYS,
   DEFAULT_HISTORY_LIMIT,
   defaultAnalysisRange,
+  defaultHistoryParams,
+  defaultHomeParams,
   parseValidIsoDate,
 } from '../lib/earlyFetch';
 import { isExpectedRequestError, logClassifiedError } from '../lib/logger';
@@ -350,64 +352,64 @@ export function consumePreloadedRecordDay(
   return preloaded;
 }
 
-type RoutePreloader = (search: string, today: string) => void;
-
-const preloadRecordRoute: RoutePreloader = (search, today) => {
-  const date =
-    parseValidIsoDate(new URLSearchParams(search).get('date')) ?? today;
-
-  preloadRecordDay(date);
+type RouteViewPrefetcher = {
+  errorLabel: string;
+  load: (today: string, revision?: number) => Promise<unknown>;
 };
 
-const ROUTE_PRELOADERS: Record<string, RoutePreloader> = {
-  '/': (_search, today) => {
-    void homeOverviewResource
-      .load({ today, month: today.slice(0, 7) })
-      .catch((error) => {
-        logClassifiedError(
-          '初期ルートのホーム概要プリロードに失敗しました',
-          error,
-          isExpectedRequestError,
-        );
-      });
+const ROUTE_VIEW_PREFETCHERS: Record<string, RouteViewPrefetcher> = {
+  '/': {
+    errorLabel: 'ホーム概要の事前読み込みに失敗しました',
+    load: (today, revision) =>
+      homeOverviewResource.load(defaultHomeParams(today), revision),
   },
-  '/record': preloadRecordRoute,
-  '/record/exercises': preloadRecordRoute,
-  '/history': () => {
-    void historyPageResource
-      .load({
-        completion: 'all',
-        limit: DEFAULT_HISTORY_LIMIT,
-      })
-      .catch((error) => {
-        logClassifiedError(
-          '初期ルートの履歴一覧プリロードに失敗しました',
-          error,
-          isExpectedRequestError,
-        );
-      });
+  '/history': {
+    errorLabel: '履歴一覧の事前読み込みに失敗しました',
+    load: (_today, revision) =>
+      historyPageResource.load(defaultHistoryParams(), revision),
   },
-  '/analysis': (_search, today) => {
-    void analyticsOverviewResource
-      .load(defaultAnalysisRange(today))
-      .catch((error) => {
-        logClassifiedError(
-          '初期ルートの分析概要プリロードに失敗しました',
-          error,
-          isExpectedRequestError,
-        );
-      });
+  '/analysis': {
+    errorLabel: '分析概要の事前読み込みに失敗しました',
+    load: (today, revision) =>
+      analyticsOverviewResource.load(defaultAnalysisRange(today), revision),
   },
 };
+
+/**
+ * 指定ルートに対応する既定クエリ条件の読み取りキャッシュを先読みする。
+ * 初期プリロード・アイドルウォームアップ・タブ遷移先読みの条件を1か所へ揃える。
+ */
+export function prefetchRouteView(
+  pathname: string,
+  options: { today?: string; revision?: number } = {},
+) {
+  if (!Object.hasOwn(ROUTE_VIEW_PREFETCHERS, pathname)) {
+    return;
+  }
+
+  const { errorLabel, load } = ROUTE_VIEW_PREFETCHERS[pathname];
+  const today = options.today ?? localDate();
+
+  void load(today, options.revision).catch((error) => {
+    logClassifiedError(errorLabel, error, isExpectedRequestError);
+  });
+}
 
 export function preloadInitialRoute(
   pathname: string,
   search: string,
   today: string,
 ) {
-  if (Object.hasOwn(ROUTE_PRELOADERS, pathname)) {
-    ROUTE_PRELOADERS[pathname](search, today);
+  if (pathname === '/record' || pathname === '/record/exercises') {
+    const date =
+      parseValidIsoDate(new URLSearchParams(search).get('date')) ?? today;
+
+    preloadRecordDay(date);
+
+    return;
   }
+
+  prefetchRouteView(pathname, { today });
 }
 
 export function clearViewCaches() {

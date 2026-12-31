@@ -81,6 +81,22 @@ export function parseValidIsoDate(value: string | null): string | null {
   return value;
 }
 
+/** ホーム概要の既定クエリ条件（当日と当月）を算出する。 */
+export function defaultHomeParams(today: string) {
+  return {
+    today,
+    month: today.slice(0, 7),
+  };
+}
+
+/** 履歴一覧の既定クエリ条件（全件・初期件数上限）を返す。 */
+export function defaultHistoryParams() {
+  return {
+    completion: 'all',
+    limit: DEFAULT_HISTORY_LIMIT,
+  };
+}
+
 /** 分析概要の既定表示期間（直近3か月）を算出する。 */
 export function defaultAnalysisRange(today: string) {
   return {
@@ -124,14 +140,15 @@ function readDataRevisionEtag(
 }
 
 const resolveHomeTarget: RouteTargetResolver = (_search, today) => {
-  const month = today.slice(0, 7);
+  const params = defaultHomeParams(today);
   const stored = readStoredJson(CACHE_STORAGE_KEYS.home);
 
   return {
-    path: buildApiQueryPath(API_PATHS.home, { today, month }),
+    path: buildApiQueryPath(API_PATHS.home, params),
     etag: readDataRevisionEtag(
       stored,
-      (record) => record.today === today && record.month === month,
+      (record) =>
+        record.today === params.today && record.month === params.month,
     ),
   };
 };
@@ -172,10 +189,7 @@ const resolveHistoryListTarget: RouteTargetResolver = () => {
   const etag = isRecord(stored) ? toEtag(stored.revision, 1) : undefined;
 
   return {
-    path: buildApiQueryPath(API_PATHS.history, {
-      completion: 'all',
-      limit: DEFAULT_HISTORY_LIMIT,
-    }),
+    path: buildApiQueryPath(API_PATHS.history, defaultHistoryParams()),
     etag,
   };
 };

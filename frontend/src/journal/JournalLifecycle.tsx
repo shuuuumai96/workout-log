@@ -1,27 +1,20 @@
 import { useStore } from 'jotai';
 import { useEffect } from 'react';
 import { localDate } from '../../../shared/domain';
-import { DEFAULT_HISTORY_LIMIT } from '../lib/earlyFetch';
-import { isExpectedRequestError, logClassifiedError } from '../lib/logger';
-import { DRAFT_SAVE_WARNING_MESSAGE } from './draftStorage';
 import { retryJournalAtom, saveJournalAtom } from './journalAtoms';
 import { loadJournalAtom } from './journalBootstrapAtoms';
 import {
   draftWriteQueue,
   flushSnapshotCache,
-  journalAtom,
   journalAutosaveAtom,
   journalDirtyAtom,
   journalReadyAtom,
   journalRevisionAtom,
   journalStatusAtom,
 } from './journalCoreAtoms';
+import { markDraftWriteErrorAtom } from './journalTransitions';
 import { ensureRecordDayAtom } from './recordDayAtoms';
-import {
-  historyPageResource,
-  homeOverviewResource,
-  scheduleIdleTask,
-} from './viewCache';
+import { prefetchRouteView, scheduleIdleTask } from './viewCache';
 import type { JournalStatus } from './status';
 
 const DEFAULT_AUTOSAVE_DELAY_MS = 700;
@@ -109,46 +102,23 @@ export function JournalLifecycle({
 
     const unsubscribe = store.sub(journalAutosaveAtom, scheduleSave);
     const unsubscribeDraftError = draftWriteQueue.onWriteError(() => {
-      store.set(journalAtom, (current) =>
-        current.edit && !current.error
-          ? { ...current, error: DRAFT_SAVE_WARNING_MESSAGE }
-          : current,
-      );
+      store.set(markDraftWriteErrorAtom);
     });
     let cancelWarmup: (() => void) | undefined;
     let cancelSecondaryWarmup: (() => void) | undefined;
     let warmedOnce = false;
 
     function runSecondaryWarmup() {
-      const latestRevision = store.get(journalRevisionAtom);
-
-      void historyPageResource
-        .load(
-          { completion: 'all', limit: DEFAULT_HISTORY_LIMIT },
-          latestRevision,
-        )
-        .catch((error) => {
-          logClassifiedError(
-            '履歴一覧の事前読み込みに失敗しました',
-            error,
-            isExpectedRequestError,
-          );
-        });
+      prefetchRouteView('/history', {
+        revision: store.get(journalRevisionAtom),
+      });
     }
 
     function runPrimaryWarmup() {
       const latestRevision = store.get(journalRevisionAtom);
       const today = localDate();
 
-      void homeOverviewResource
-        .load({ today, month: today.slice(0, 7) }, latestRevision)
-        .catch((error) => {
-          logClassifiedError(
-            'ホーム概要の事前読み込みに失敗しました',
-            error,
-            isExpectedRequestError,
-          );
-        });
+      prefetchRouteView('/', { today, revision: latestRevision });
       void store.set(ensureRecordDayAtom, today);
 
       // 履歴一覧はデータ量が大きいため、初期表示と軽いスライスが落ち着いてから温める

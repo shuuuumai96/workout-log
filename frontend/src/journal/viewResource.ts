@@ -170,6 +170,7 @@ export function createViewResource<Params, Data, Stored = Data>(
 ): ViewResource<Params, Data> {
   const memory = new Map<string, CacheEntry<Data>>();
   const inflight = new Map<string, Promise<Data>>();
+  let generation = 0;
   let cancelPersist: (() => void) | undefined;
 
   function schedulePersist(params: Params, data: Data) {
@@ -253,10 +254,16 @@ export function createViewResource<Params, Data, Stored = Data>(
       return existing;
     }
 
+    const requestGeneration = generation;
     const request = config
       .fetch(params, cached?.revision)
       .then((result) => {
         const resolved = result ?? cached!.data;
+
+        // clear() 実行前に開始した古いリクエストの解決結果がメモリ・localStorage へ書き戻るのを防ぐ
+        if (requestGeneration !== generation) {
+          return resolved;
+        }
 
         setBounded(
           memory,
@@ -269,7 +276,9 @@ export function createViewResource<Params, Data, Stored = Data>(
         return resolved;
       })
       .finally(() => {
-        inflight.delete(key);
+        if (inflight.get(key) === request) {
+          inflight.delete(key);
+        }
       });
 
     inflight.set(key, request);
@@ -278,6 +287,8 @@ export function createViewResource<Params, Data, Stored = Data>(
   }
 
   function clear() {
+    generation += 1;
+    inflight.clear();
     cancelPersist?.();
     cancelPersist = undefined;
     memory.clear();

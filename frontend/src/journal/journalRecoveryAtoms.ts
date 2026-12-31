@@ -17,19 +17,10 @@ import {
   logRecoverable,
 } from '../lib/logger';
 import { parseDraft, resumeDraft, type StoredDraft } from './draftStorage';
-import { finishEdit, queueEdit } from './journalAtoms';
-import {
-  bootstrapCache,
-  errorMessage,
-  journalAtom,
-  previewBaseAtom,
-} from './journalCoreAtoms';
+import { errorMessage, journalAtom } from './journalCoreAtoms';
 import { inspectMutationScope } from './journalPersistence';
-import {
-  extractBootstrap,
-  mergeServerScope,
-  type WorkingSnapshot,
-} from './snapshotSlices';
+import { commitConflictResolutionAtom, queueEdit } from './journalTransitions';
+import { mergeServerScope, type WorkingSnapshot } from './snapshotSlices';
 
 /**
  * 競合した変更スコープの最新値をサーバーから取得し、再適用時の整合処理（`reconcileReapply`）を
@@ -98,35 +89,13 @@ export const reviewConflictAtom = atom(null, async (get, set) => {
 
 /** 競合解決を実行する。`reapply: true` で自分の変更を再適用キューへ積み、`false` でサーバー値を採用する。 */
 export const resolveConflictAtom = atom(null, (get, set, reapply: boolean) => {
-  const state = get(journalAtom);
-  const { review } = state;
+  const { review } = get(journalAtom);
 
   if (!review) {
     return;
   }
 
-  const { latest, revision, proposed } = review;
-  const saved: WorkingSnapshot = { data: latest, revision };
-  const next = {
-    ...state,
-    saved,
-    failure: undefined,
-  };
-
-  bootstrapCache.write(extractBootstrap(saved));
-  // 競合解決時に古い未入力プレビューを原子的に破棄し、呼び出し側の順序制約をなくす。
-  set(previewBaseAtom, null);
-
-  set(
-    journalAtom,
-    reapply
-      ? queueEdit(next, {
-          data: proposed,
-          changes: journalChanges(latest, proposed),
-          mutationId: crypto.randomUUID(),
-        })
-      : finishEdit(next),
-  );
+  set(commitConflictResolutionAtom, { ...review, reapply });
 });
 
 /**

@@ -7,57 +7,24 @@ import {
   type PointerEvent,
 } from 'react';
 import {
+  createSpringAnimator,
+  createVelocitySampler,
   DEFAULT_SPRING,
   MOMENTUM_SPRING,
   projectMomentum,
   rubberband,
-  stepSpring,
+  type SpringAnimator,
+  type VelocitySampler,
 } from '../../components/springPhysics';
-import { prefersReducedMotion } from '../../lib/useReducedMotion';
 
 export const SET_SWIPE_ACTION_WIDTH = 80;
 const SWIPE_START_PX = 8;
 const SWIPE_OPEN_THRESHOLD = SET_SWIPE_ACTION_WIDTH / 2;
-const VELOCITY_WINDOW_MS = 90;
 const FLICK_VELOCITY_THRESHOLD = 280;
 const TOUCH_POINTER_TYPE = 'touch';
 const FOCUSED_INPUT_SELECTOR = 'input:focus';
 const DRAGGING_TRUE = 'true';
 const DRAGGING_FALSE = 'false';
-
-type PointerSample = {
-  x: number;
-  time: number;
-};
-
-function computeReleaseVelocityX(
-  samples: PointerSample[],
-  releaseTime: number,
-): number {
-  if (samples.length < 2) {
-    return 0;
-  }
-
-  const latest = samples[samples.length - 1];
-
-  if (releaseTime - latest.time > VELOCITY_WINDOW_MS) {
-    return 0;
-  }
-
-  const cutoff = latest.time - VELOCITY_WINDOW_MS;
-  let oldest = samples[0];
-
-  for (let index = samples.length - 2; index >= 0; index -= 1) {
-    oldest = samples[index];
-    if (oldest.time <= cutoff) {
-      break;
-    }
-  }
-
-  const dtMs = latest.time - oldest.time;
-
-  return dtMs > 0 ? ((oldest.x - latest.x) / dtMs) * 1000 : 0;
-}
 
 /**
  * セット行の左スワイプ（2段階削除）を1:1追従＋割り込み可能スプリングで制御する。
@@ -67,24 +34,26 @@ export function useSetSwipe(open: boolean, setOpen: (open: boolean) => void) {
   const contentRef = useRef<HTMLDivElement>(null);
   const actionRef = useRef<HTMLDivElement>(null);
   const offsetRef = useRef(open ? SET_SWIPE_ACTION_WIDTH : 0);
-  const velocityRef = useRef(0);
-  const rafRef = useRef<number | null>(null);
+  const animatorRef = useRef<SpringAnimator | null>(null);
   const start = useRef<{
     id: number;
     x: number;
     y: number;
     baseOffset: number;
     horizontal: boolean;
-    samples: PointerSample[];
+    sampler: VelocitySampler;
   } | null>(null);
   const suppressClick = useRef(false);
   const restingOffset = open ? SET_SWIPE_ACTION_WIDTH : 0;
 
+  const getAnimator = useCallback(() => {
+    animatorRef.current ??= createSpringAnimator();
+
+    return animatorRef.current;
+  }, []);
+
   const stopAnimation = useCallback(() => {
-    if (rafRef.current !== null) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
+    animatorRef.current?.stop();
   }, []);
 
   const applySwipeDom = useCallback(
@@ -116,51 +85,22 @@ export function useSetSwipe(open: boolean, setOpen: (open: boolean) => void) {
 
   const animateTo = useCallback(
     (targetOffset: number, initialVelocity: number, actionOpen: boolean) => {
-      stopAnimation();
-
-      if (prefersReducedMotion()) {
-        velocityRef.current = 0;
-        applySwipeDom(targetOffset, false, actionOpen);
-
-        return;
-      }
-
       const params =
         Math.abs(initialVelocity) > FLICK_VELOCITY_THRESHOLD
           ? MOMENTUM_SPRING
           : DEFAULT_SPRING;
 
-      velocityRef.current = initialVelocity;
-      let lastTime = performance.now();
-
-      const tick = (now: number) => {
-        const dt = (now - lastTime) / 1000;
-
-        lastTime = now;
-        const next = stepSpring(
-          offsetRef.current,
-          targetOffset,
-          velocityRef.current,
-          dt,
-          params,
-        );
-
-        velocityRef.current = next.velocity;
-        applySwipeDom(Math.max(0, next.value), false, actionOpen);
-
-        if (next.settled) {
-          rafRef.current = null;
-          applySwipeDom(targetOffset, false, actionOpen);
-
-          return;
-        }
-
-        rafRef.current = requestAnimationFrame(tick);
-      };
-
-      rafRef.current = requestAnimationFrame(tick);
+      getAnimator().animateTo({
+        from: offsetRef.current,
+        target: targetOffset,
+        initialVelocity,
+        params,
+        onFrame: (value) =>
+          applySwipeDom(Math.max(0, value), false, actionOpen),
+        onComplete: () => applySwipeDom(targetOffset, false, actionOpen),
+      });
     },
-    [applySwipeDom, stopAnimation],
+    [applySwipeDom, getAnimator],
   );
 
   useEffect(() => () => stopAnimation(), [stopAnimation]);
@@ -173,7 +113,7 @@ export function useSetSwipe(open: boolean, setOpen: (open: boolean) => void) {
     if (Math.abs(offsetRef.current - restingOffset) < 0.5) {
       applySwipeDom(restingOffset, false, open);
     } else {
-      animateTo(restingOffset, velocityRef.current, open);
+      animateTo(restingOffset, animatorRef.current?.getVelocity() ?? 0, open);
     }
   }, [restingOffset, open, applySwipeDom, animateTo]);
 
@@ -209,13 +149,17 @@ export function useSetSwipe(open: boolean, setOpen: (open: boolean) => void) {
       }
 
       stopAnimation();
+      const sampler = createVelocitySampler();
+
+      // 左ドラッグを正方向の速度として計測する
+      sampler.reset(-clientX);
       start.current = {
         id: pointerId,
         x: clientX,
         y: clientY,
         baseOffset: offsetRef.current,
         horizontal: false,
-        samples: [{ x: clientX, time: performance.now() }],
+        sampler,
       };
     },
     onPointerMove(event: PointerEvent<HTMLDivElement>) {
@@ -246,11 +190,7 @@ export function useSetSwipe(open: boolean, setOpen: (open: boolean) => void) {
         event.currentTarget.setPointerCapture(event.pointerId);
       }
 
-      origin.samples.push({ x: event.clientX, time: performance.now() });
-      if (origin.samples.length > 10) {
-        origin.samples.shift();
-      }
-
+      origin.sampler.record(-event.clientX);
       applySwipeDom(revealOffset(origin.baseOffset, dx), true, open);
     },
     onPointerUp(event: PointerEvent<HTMLDivElement>) {
@@ -274,10 +214,7 @@ export function useSetSwipe(open: boolean, setOpen: (open: boolean) => void) {
       }
 
       suppressClick.current = true;
-      const velocity = computeReleaseVelocityX(
-        origin.samples,
-        performance.now(),
-      );
+      const velocity = origin.sampler.velocity();
       const projected = offsetRef.current + projectMomentum(velocity, 0.992);
       const shouldOpen = projected >= SWIPE_OPEN_THRESHOLD;
 

@@ -57,7 +57,7 @@ export type AnalysisContextValue = {
 };
 
 /**
- * 分析タブ全体の状態と操作を React 19 Context で提供し、
+ * 分析画面全体の状態と操作を React 19 Context で提供し、
  * `AnalysisOverviewView` / `AnalysisExerciseDetailView` への多段 prop drilling を解消する。
  */
 export const AnalysisContext = createContext<AnalysisContextValue | null>(null);
