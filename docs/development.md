@@ -90,6 +90,31 @@ React / Vite、Konsta UI / Tailwind CSSで画面を作り、Fastify 5 / TypeBox�
 
 `bun run check:release` は、`bun run check`・`bun run build`・`docs/openapi.json` 差分検査・バージョン表記一致検査（`package.json` / `README.md` / `android/app/build.gradle` / `docs/openapi.json`）・`bun run test:ui` を一括実行します。リポジトリ直下の `.githooks/pre-push` を有効化すると、push 前に自動で `bun run check:release` が走ります（初回のみ `bun run hooks:install` を実行）。
 
+### GitHub Release ノートの作成・更新（文字化け防止）
+
+Windows PowerShell のダブルクォート文字列ではバッククォート（`` ` ``）がエスケープ文字として解釈されるため、`gh release create` / `edit` の `--notes "..."` へ Markdown を直接渡すと `` `bun` `` がバックスペース制御文字へ化けるなどの事故が起きます。リリースノートは必ず UTF-8 ファイル経由（`--notes-file`）で渡し、反映後に本文を読み戻して確認します。
+
+```powershell
+# PowerShell: 変数・バッククォート展開されないヒア文字列（@' ... '@）で UTF-8 ファイルを作成
+@'
+### 主な変更点
+- ...
+'@ | Set-Content -Path release-notes.md -Encoding utf8NoBOM
+
+gh release create vX.Y.Z --title "vX.Y.Z" --notes-file release-notes.md
+gh release view vX.Y.Z --json body
+Remove-Item release-notes.md
+```
+
+```sh
+# macOS / Linux (zsh / bash): シングルクォート終端のヒアドキュメントで標準入力から渡す
+gh release create vX.Y.Z --title "vX.Y.Z" --notes-file - <<'EOF'
+### 主な変更点
+- ...
+EOF
+gh release view vX.Y.Z --json body
+```
+
 ### テスト設計チェックリスト（再発防止の基準）
 
 純粋関数の単体テストが充実していても、過去のリリース（v1.5.0〜v1.8.0）では**外部境界や実ブラウザ結合部のテスト漏れ**から不具合や手戻りが発生しました。機能追加・リファクタリング時は、同じミスを繰り返さないよう以下を実装と同一コミットで検証します。
