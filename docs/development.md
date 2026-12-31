@@ -88,7 +88,7 @@ React / Vite、Konsta UI / Tailwind CSSで画面を作り、Fastify 5 / TypeBox�
 
 `bun run check` はLint・整形・型チェック・単体/APIテストをまとめて実行します。Oxlintはコードの誤りとReact Hooks、ESLint＋Stylisticは可読性、Prettierは整形を担当します。`bun run lint:fix` はこの順で自動修正するため、実行後に差分を確認してください。
 
-`bun run check:release` は、`bun run check`・`bun run build`・`docs/openapi.json` 差分検査・バージョン表記一致検査（`package.json` / `README.md` / `android/app/build.gradle` / `docs/openapi.json`）・`bun run test:ui` を一括実行します。リポジトリ直下の `.githooks/pre-push` を有効化すると、push 前に自動で `bun run check:release` が走ります（初回のみ `bun run hooks:install` を実行）。
+`bun run check:release` は、`bun run check`・`bun run build`・`docs/openapi.json` 差分検査・バージョン表記一致検査（`package.json` / `README.md` / `android/app/build.gradle` / `docs/openapi.json`）・`bun run test:ui` を一括実行します。GitHub Actions（`.github/workflows/ci.yml`）でも `main` 向け PR・リリースタグ（`v*`）の push・手動実行時に同じ検証が実行されます。
 
 ### GitHub Release ノートの作成・更新（文字化け防止）
 
