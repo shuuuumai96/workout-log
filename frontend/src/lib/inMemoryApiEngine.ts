@@ -89,7 +89,10 @@ function buildConflictSnapshot(
     (item) =>
       setIds.has(item.id) || matchedLinkIds.has(item.workout_exercise_id),
   );
-  const exerciseIds = new Set(scope.exercises);
+  const exerciseIds = new Set([
+    ...scope.exercises,
+    ...workoutExercises.map((item) => item.exercise_id),
+  ]);
   const exercises = state.exercises.filter((item) => exerciseIds.has(item.id));
   const templateIds = new Set(scope.workout_templates);
   const workoutTemplates = state.workout_templates.filter((item) =>

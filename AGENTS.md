@@ -109,9 +109,14 @@ Workout Log は、個人用の筋力トレーニング・有酸素運動記録�
 
 ## 8. テストと品質保証
 
-- 変更内容に応じて `bun run check`（Lint・整形・型・単体/API テスト）、`bun run build`（型・Web ビルド・OpenAPI 生成）、`bun run test:ui`（E2E）を実行する（最新コマンドは `package.json` 確認）。UI 変更では原則 E2E も実行し、失敗時は原因修正して再実行する（無意味な反復をしない）。
+- 変更内容に応じて `bun run check`（Lint・整形・型・単体/API テスト）、`bun run build`（型・Web ビルド・OpenAPI 生成）、`bun run test:ui`（E2E）、リリースや push 前は `bun run check:release`（上記一括＋OpenAPI・バージョン整合性）を実行する（最新コマンドは `package.json` 確認）。UI・ルーティング・CSS・状態接続部に触れた変更では `bun run check` だけで完了とせず、必ず `bun run test:ui` を実行し、失敗時は原因修正して再実行する（無意味な反復をしない）。
 - 重点検証対象：数値計算・単位変換、日付・タイムゾーン、入力バリデーション、DB 制約・トランザクション、マイグレーション、保存競合・通信障害、JSON バックアップ・復元、API と OpenAPI 整合性、UI の入力保持と永続化。
-- **ブラウザ E2E**：Microsoft Edge、テスト用 DB `data/browser-test.db`（通常 DB と分離）、既定ポート 3100（競合時は変更）。実行前に接続先と DB パスを確認し、テスト用 DB 以外を初期化しない。`data/`・`backups/` の既存ファイルを整理目的で削除しない。UI 変更では 320px / 390px 幅、横スクロール、固定要素の重なり、タップ操作、保存後の再読み込みを確認する（PC のモバイル表示を実機 Safari 検証と同一視しない）。
+- **境界領域の必須テスト（過去の不具合からの教訓、詳細は `docs/development.md`）**：
+  - **ストレージ・I/O 境界**：`QuotaExceededError`・IndexedDB 中断・破損 JSON 読込・壊れた HTTP 応答などの異常注入をテストし、既存データを空で上書きしないこと・保存完了前にキャッシュを先行確定させないこと・想定外エラーを握りつぶさないことを確認する。
+  - **プラットフォーム境界**：Web Share / Notification / Clipboard / Capacitor 等は「モバイル PWA（`pointer: coarse`）」「PC PWA（`pointer: fine`）」「実行時拒否（`NotAllowedError` 等）」「Android ネイティブ（`isNativeApp`）」の分岐を実装と同一コミットでテストする。
+  - **二重実装パリティ**：SQLite 側（`backend/db/`）またはローカル側（`frontend/src/lib/inMemoryApiEngine.ts` / `localQueries.ts`）を変更した際は、`tests/query-adapter-parity.test.ts` で両者の出力一致を必ず検証する。
+  - **UI クリップ・最小件数・通常モーション**：ポップオーバー／メニュー・スワイプ・シートは「0件・1件（最小カード高さ）・末尾要素」「320px / 390px 幅」で親の `overflow-hidden` や `content-visibility` に切り取られず実際にタップ可能（`elementFromPoint` ヒット）であることを確認し、アニメーションに関わる変更は `reducedMotion: 'no-preference'` でも動作と終了後 DOM 状態を検証する。
+- **ブラウザ E2E**：Microsoft Edge、テスト用 DB `data/browser-test.db`（通常 DB と分離）、既定ポート 3100（競合時は変更）。実行前に接続先と DB パスを確認し、テスト用 DB 以外を初期化しない。`data/`・`backups/` の既存ファイルを整理目的で削除しない。新規ルート追加時は `ROUTE_PATHS` 巡回と主要 CRUD の E2E を同時に追加する（PC のモバイル表示を実機 Safari 検証と同一視しない）。
 - **完了基準**：正常系・主要異常系・回帰なし・再読み込み後の永続化を確認し、未確認事項を明示する。未実行テストを成功と報告しない。
 
 ---
@@ -136,5 +141,5 @@ Workout Log は、個人用の筋力トレーニング・有酸素運動記録�
 ## 11. ドキュメントと AGENTS.md の保守
 
 - 仕様書と実装事実を区別する。会話で明示された仕様変更を古い仕様に戻さず、未承認提案を採用済み扱いしない。実装変更時は関連ドキュメントとの整合を確認・反映する。ドキュメント更新だけで機能完成と扱わない。
-- **リリース前の必須確認**：タグ作成・push・デプロイの前に、前回リリース以降の全変更が `README.md`（バージョンバッジおよび本文中の「現在のバージョン」の両方）と `docs/`（`usage.md` / `basic-design.md` / `detailed-design.md` / `architecture.md` / `development.md` / `requirements.md` / `openapi.json`）へ反映されているか確認し、旧バージョン表記が残っていないことをファイル横断検索で検証する。
+- **リリース前の必須確認**：タグ作成・push・デプロイの前に `bun run check:release` を実行し、前回リリース以降の全変更が `README.md`（バージョンバッジおよび本文中の「現在のバージョン」の両方）と `docs/`（`usage.md` / `basic-design.md` / `detailed-design.md` / `architecture.md` / `development.md` / `requirements.md` / `openapi.json`）へ反映されていること、および旧バージョン表記が残っていないことを検証する。
 - 本書には長期的な原則と判断基準のみを残し、一時ログや過去のテスト件数を蓄積しない。具体的な手順や詳細仕様は `docs/` へ配置し、ルールの読み込み上限（24 KB）を超えない簡潔さを維持する。

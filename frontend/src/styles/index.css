@@ -206,7 +206,7 @@ summary:active {
   details[open] > summary .disclosure-chevron {
     transform: rotate(180deg);
   }
-  details:not(.item-menu)[open] > :not(summary) {
+  details[open] > :not(summary) {
     animation: disclosure-enter 200ms var(--motion-ease-out);
   }
   .settings-pane {
@@ -251,10 +251,13 @@ summary:active {
   .rest-timer[data-finished='true'] .timer-display {
     animation: timer-finish 450ms var(--motion-ease-out);
   }
-  .item-menu[open] > div,
+  .item-menu-popover,
   .timer-notifications-popover {
     transform-origin: top right;
     animation: menu-enter 200ms var(--motion-ease-out);
+  }
+  .item-menu-popover[data-placement='top'] {
+    transform-origin: bottom right;
   }
   .undo-toast-surface {
     animation: rise-enter 220ms var(--motion-ease-out);
@@ -376,8 +379,8 @@ summary:active {
 @media (prefers-reduced-motion: reduce) {
   .bottom-sheet[open],
   .bottom-sheet[open]::backdrop,
-  details:not(.item-menu)[open] > :not(summary),
-  .item-menu[open] > div,
+  details[open] > :not(summary),
+  .item-menu-popover,
   .timer-notifications-popover,
   .quick-adjust-bar,
   .undo-toast-surface {

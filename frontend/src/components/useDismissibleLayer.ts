@@ -29,14 +29,20 @@ export function useDismissibleLayer({
 
     const handlePointerDown = (event: PointerEvent) => {
       const container = containerRef.current;
+      const trigger = triggerRef?.current;
+
+      if (!(event.target instanceof Node)) {
+        return;
+      }
 
       if (
-        container &&
-        event.target instanceof Node &&
-        !container.contains(event.target)
+        container?.contains(event.target) ||
+        trigger?.contains(event.target)
       ) {
-        onDismissRef.current();
+        return;
       }
+
+      onDismissRef.current();
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {

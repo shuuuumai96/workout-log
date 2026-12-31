@@ -81,11 +81,32 @@ bun run typecheck
 bun run build
 bun run test:ui
 bun run format:check
+bun run check:release
 ```
 
 React / Vite、Konsta UI / Tailwind CSSで画面を作り、Fastify 5 / TypeBoxでAPI、SQLiteで永続化を担います。TypeScript 7を使い、HTTP/JSONのAPIを `/api/v1/` で提供します。
 
 `bun run check` はLint・整形・型チェック・単体/APIテストをまとめて実行します。Oxlintはコードの誤りとReact Hooks、ESLint＋Stylisticは可読性、Prettierは整形を担当します。`bun run lint:fix` はこの順で自動修正するため、実行後に差分を確認してください。
+
+`bun run check:release` は、`bun run check`・`bun run build`・`docs/openapi.json` 差分検査・バージョン表記一致検査（`package.json` / `README.md` / `android/app/build.gradle` / `docs/openapi.json`）・`bun run test:ui` を一括実行します。リポジトリ直下の `.githooks/pre-push` を有効化すると、push 前に自動で `bun run check:release` が走ります（初回のみ `bun run hooks:install` を実行）。
+
+### テスト設計チェックリスト（再発防止の基準）
+
+純粋関数の単体テストが充実していても、過去のリリース（v1.5.0〜v1.8.0）では**外部境界や実ブラウザ結合部のテスト漏れ**から不具合や手戻りが発生しました。機能追加・リファクタリング時は、同じミスを繰り返さないよう以下を実装と同一コミットで検証します。
+
+1. **プラットフォーム境界の4条件（教訓: v1.5.1 Android通知遅延、v1.6.1 PC PWA 共有失敗）**
+   - Web Share / Notification / Clipboard / Capacitor 等の環境依存処理は、「モバイル PWA（`pointer: coarse`）」「PC PWA（`pointer: fine`）」「実行時拒否（`NotAllowedError` 等）」「Android ネイティブ（`isNativeApp() === true`）」の分岐とペイロード仕様を必ずテストする。
+2. **UI クリップ・最小件数・全ルート網羅（教訓: v1.8.0 種目管理メニュー見切れ）**
+   - ポップオーバーや操作メニュー（`ItemMenu`）は、親要素の `overflow-hidden`（Konsta UI `<Block inset>`）や `content-visibility: auto` で切り取られないポータル構造を維持し、E2E では「0件・1件（最小カード高さ）・320px / 390px 幅」で `assertButtonUnclippedAndTappable`（画面内収まり＋`elementFromPoint` ヒット）を確認する。
+   - 新規画面・サブページ（`/exercises`・`/templates` 等）を追加したら、`ROUTE_PATHS` 巡回テストと主要 CRUD の E2E を同時に追加する。
+3. **通常モーション（`reducedMotion: 'no-preference'`）の確認（教訓: スワイプ削除の赤色滲み）**
+   - Playwright の既定設定は `reducedMotion: 'reduce'` だが、スワイプ・ボトムシート・アニメーション完了タイマーに関わる変更では、`reducedMotion: 'no-preference'` の E2E スモークで遷移後の DOM 状態（`visibility: hidden` 等）を実ブラウザ検証する。
+4. **ストレージ・通信の異常注入（教訓: IndexedDB 破損時の空上書き・SW エラー握りつぶし）**
+   - 正常系モックだけでなく、`QuotaExceededError`・IndexedDB トランザクション中断・破損 JSON・HTTP 200 の壊れた JSON を注入し、「既存データを空で上書きしない」「保存完了前にメモリキャッシュを先行確定しない」「想定外エラーを握りつぶさず記録する」ことをテストする。
+5. **SQLite とローカルエンジンの契約パリティ（教訓: オフラインモードとの仕様乖離）**
+   - `backend/db/` または `frontend/src/lib/inMemoryApiEngine.ts` / `localQueries.ts` を変更した際は、`tests/query-adapter-parity.test.ts` で両アダプタの出力一致を確認し、ローカル保存モードのブラウザ E2E を維持する。
+6. **UI・CSS・ルーティング変更時の E2E 必須化とリリース前ゲート**
+   - UI や状態接続部に触れた変更では `bun run check` のみで完了とせず、必ず `bun run test:ui`（リリース前・push 前は `bun run check:release`）を通過させる。
 
 機能と受入条件は[要件定義書](requirements.md)、画面と外部仕様は[基本設計書](basic-design.md)、内部処理とデータ形式は[詳細設計書](detailed-design.md)を参照してください。モジュールの責務は[ソース構成](architecture.md)、変更時の約束は[開発ガイド](../AGENTS.md)に記載しています。アプリのバージョンは `package.json` を正本とし、APIの `/api/v1/` とバックアップの `schema_version` は別に管理します。
 

@@ -7,7 +7,11 @@ import type { AnalysisExport } from '../../shared/analysisExport';
 import type { AppState, Backup } from '../../shared/schemas';
 import { emptyState } from '../../shared/state';
 import { APPLICATION_VERSION } from '../../backend/version';
-import { readTestDatabase, replaceTestDatabase } from './helpers';
+import {
+  assertButtonUnclippedAndTappable,
+  readTestDatabase,
+  replaceTestDatabase,
+} from './helpers';
 
 test.use({ hasTouch: true });
 
@@ -676,27 +680,18 @@ test('種目の管理で操作メニューが見切れず、編集画面では�
   await page.getByLabel('種目検索').fill('ライジング');
   await expect(page.locator('.library-item')).toHaveCount(1);
 
-  // 1件表示の状態でも操作メニューがカードのoverflowで切り取られないこと
-  const librarySection = page.locator('.exercise-library');
-  await expect(librarySection).toHaveCSS('overflow', 'visible');
-
+  // 1件表示の状態でも操作メニューが親カードのoverflowで切り取られずタップ可能であること
   await page
-    .locator('summary[aria-label="ライジングエクステンションの操作"]')
+    .getByRole('button', { name: 'ライジングエクステンションの操作' })
     .click();
   const editButton = page.getByRole('button', { name: '編集', exact: true });
   const archiveButton = page.getByRole('button', {
     name: '非表示',
     exact: true,
   });
-  await expect(editButton).toBeVisible();
-  await expect(archiveButton).toBeVisible();
 
-  const editBox = await editButton.boundingBox();
-  const archiveBox = await archiveButton.boundingBox();
-  expect(editBox).not.toBeNull();
-  expect(archiveBox).not.toBeNull();
-  expect(editBox!.height).toBeGreaterThanOrEqual(40);
-  expect(archiveBox!.height).toBeGreaterThanOrEqual(40);
+  await assertButtonUnclippedAndTappable(page, editButton);
+  await assertButtonUnclippedAndTappable(page, archiveButton);
 
   // 編集画面では下の検索・一覧が非表示で、ボタンは右寄せ配置される
   await editButton.click();
@@ -715,6 +710,7 @@ test('種目の管理で操作メニューが見切れず、編集画面では�
   });
   const saveBox = await saveButton.boundingBox();
   const cancelBox = await cancelButton.boundingBox();
+
   expect(formBox).not.toBeNull();
   expect(saveBox).not.toBeNull();
   expect(cancelBox).not.toBeNull();
@@ -728,6 +724,7 @@ test('種目の管理で操作メニューが見切れず、編集画面では�
   const hasHorizontalOverflow = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth,
   );
+
   expect(hasHorizontalOverflow).toBe(false);
 
   // 変更を保存して再読み込み後も永続化すること
@@ -742,4 +739,131 @@ test('種目の管理で操作メニューが見切れず、編集画面では�
   await page.reload();
   await expect(page.getByText('ライジングエクステンション')).toBeVisible();
   await expect(page.getByText('EZバー・ベンチフラット')).toBeVisible();
+});
+
+test('テンプレート管理で新規作成・操作メニュー非見切れ・編集・削除が永続化する', async ({
+  page,
+  request,
+}) => {
+  await replace(request, fixture());
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/templates');
+
+  await expect(page.getByText('テンプレートはまだありません')).toBeVisible();
+  await page.getByRole('button', { name: '＋ 新規作成' }).click();
+  await page.getByLabel('テンプレート名').fill('脚の日A');
+  await page.getByLabel('メモ（任意）').fill('フォーム重視');
+  await page.getByRole('button', { name: '＋ 種目を選んで追加' }).click();
+  const picker = page.getByRole('dialog');
+
+  await picker.getByRole('button', { name: /^ベンチプレス / }).click();
+  await picker.getByRole('button', { name: '完了', exact: true }).click();
+  await page.getByRole('button', { name: '保存する', exact: true }).click();
+
+  await expect(page.getByText('脚の日A')).toBeVisible();
+  await expect(page.getByText('保存済み')).toBeVisible();
+
+  // 1件表示でも操作メニューが親カードでクリップされずタップ可能であること
+  await page.getByRole('button', { name: '脚の日Aの操作' }).click();
+  const editButton = page.getByRole('button', { name: '編集', exact: true });
+  const deleteButton = page.getByRole('button', { name: '削除', exact: true });
+
+  await assertButtonUnclippedAndTappable(page, editButton);
+  await assertButtonUnclippedAndTappable(page, deleteButton);
+
+  // 編集して320px幅でも横はみ出しせず永続化すること
+  await editButton.click();
+  await page.getByLabel('テンプレート名').fill('脚の日B');
+  await page.setViewportSize({ width: 320, height: 667 });
+  const hasHorizontalOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth,
+  );
+
+  expect(hasHorizontalOverflow).toBe(false);
+  await page.getByRole('button', { name: '変更を保存', exact: true }).click();
+  await expect(page.getByText('脚の日B')).toBeVisible();
+  await expect(page.getByText('保存済み')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByText('脚の日B')).toBeVisible();
+
+  // メニューから削除確認シート経由で削除し、再読み込み後も消えていること
+  await page.getByRole('button', { name: '脚の日Bの操作' }).click();
+  const deleteAfterReload = page.getByRole('button', {
+    name: '削除',
+    exact: true,
+  });
+
+  await assertButtonUnclippedAndTappable(page, deleteAfterReload);
+  await deleteAfterReload.click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: '削除する', exact: true })
+    .click();
+  await expect(page.getByText('テンプレートはまだありません')).toBeVisible();
+  await expect(page.getByText('保存済み')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByText('テンプレートはまだありません')).toBeVisible();
+});
+
+test('履歴の背の低いカードでも操作メニューがcontent-visibilityやoverflowで切り取られない', async ({
+  page,
+  request,
+}) => {
+  const minimal = fixture();
+
+  minimal.workouts[0].notes = '';
+  minimal.workout_exercises[0].notes = '';
+  minimal.sets[0].notes = '';
+  await replace(request, minimal);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/history');
+
+  await page.getByRole('button', { name: '2026-11-01の操作' }).click();
+  const copyButton = page.getByRole('button', {
+    name: 'この構成で今日記録する',
+    exact: true,
+  });
+
+  await assertButtonUnclippedAndTappable(page, copyButton);
+  await copyButton.click();
+  await expect(page).toHaveURL(/\/record/);
+});
+
+test('ローカル保存モードではサーバー通信なしで記録・再読み込み永続化・設定表示が完結する', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    (
+      window as unknown as {
+        CapacitorCustomPlatform?: {
+          name: string;
+          plugins: Record<string, unknown>;
+        };
+      }
+    ).CapacitorCustomPlatform = { name: 'android', plugins: {} };
+  });
+  await page.route('**/api/**', (route) => route.abort());
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/exercises');
+  await page.getByRole('button', { name: '＋ 新しい種目' }).click();
+  await page.getByLabel('種目名').fill('オフラインスクワット');
+  await page.getByLabel('部位').selectOption('脚');
+  await page.getByLabel('器具').selectOption('barbell');
+  await page.getByRole('button', { name: '登録', exact: true }).click();
+  await expect(page.getByText('端末に保存済み')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByText('オフラインスクワット')).toBeVisible();
+
+  await page.goto('/#/settings');
+  await expect(
+    page.getByRole('button', { name: '保存先 この端末' }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('記録はこの端末内に保存されます。'),
+  ).toBeVisible();
 });

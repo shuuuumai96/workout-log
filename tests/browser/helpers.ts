@@ -1,8 +1,48 @@
-import { expect, type APIRequestContext } from '@playwright/test';
+import {
+  expect,
+  type APIRequestContext,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 import { BACKUP_SCHEMA_VERSION, type AppState } from '../../shared/schemas';
 
 const basePort = Number(process.env.PLAYWRIGHT_PORT || '3100');
 const MAX_WORKER_PORT_OFFSET = 64;
+const MIN_TAPPABLE_HEIGHT_PX = 40;
+
+/**
+ * メニュー項目やボタンがビューポート内に収まり、親要素の overflow-hidden や
+ * content-visibility、固定バーに遮られず実際にヒット（タップ可能）できることを検証する。
+ */
+export async function assertButtonUnclippedAndTappable(
+  page: Page,
+  button: Locator,
+) {
+  await expect(button).toBeVisible();
+  const box = await button.boundingBox();
+  const viewport = page.viewportSize();
+
+  expect(box).not.toBeNull();
+  expect(viewport).not.toBeNull();
+  expect(box!.height).toBeGreaterThanOrEqual(MIN_TAPPABLE_HEIGHT_PX);
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(viewport!.width + 1);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(viewport!.height + 1);
+
+  const hit = await button.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const topElement = document.elementFromPoint(cx, cy);
+
+    return Boolean(
+      topElement && (element === topElement || element.contains(topElement)),
+    );
+  });
+
+  expect(hit).toBe(true);
+}
 
 export async function replaceTestDatabase(
   request: APIRequestContext,

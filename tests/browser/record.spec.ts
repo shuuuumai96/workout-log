@@ -227,6 +227,71 @@ test.describe('タッチ操作', () => {
     });
   }
 
+  test('通常モーション有効時にスワイプ削除を閉じた後、背面ボタンが非表示へ戻りシート開閉も完了する', async ({
+    page,
+    request,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const data = recordedState();
+
+    await replaceTestState(request, data);
+    await page.setViewportSize({ width: MOBILE_WIDTH, height: 844 });
+    await page.goto('/record');
+
+    const row = page.getByRole('group', { name: '1セット目', exact: true });
+    const details = row.getByRole('button', { name: 'セット1の詳細' });
+    const content = page.locator('.set-swipe-content').first();
+    const action = page.locator('.set-swipe-action').first();
+    const remove = page.getByRole('button', { name: 'セット1を削除' });
+    const touch = await page.context().newCDPSession(page);
+
+    await expect(action).toHaveCSS('visibility', 'hidden');
+    await details.scrollIntoViewIfNeeded();
+    const bounds = (await details.boundingBox())!;
+    const x = bounds.x + bounds.width / 2;
+    const y = bounds.y + bounds.height / 2;
+
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x, y }],
+    });
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: x - 64, y }],
+    });
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    });
+    await expect(remove).toBeVisible();
+    await expect(content).toHaveCSS('translate', '-80px');
+    await expect(action).toHaveCSS('visibility', 'visible');
+
+    // スワイプを閉じると、通常モーションのクローズ完了後に visibility: hidden へ戻る
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: x - 80, y }],
+    });
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: x - 35, y }],
+    });
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    });
+    await expect(content).toHaveCSS('translate', '0px');
+    await expect(action).toHaveCSS('visibility', 'hidden');
+
+    // 通常モーション下でボトムシートの開閉も完了する
+    await details.click();
+    const dialog = page.getByRole('dialog');
+
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: '閉じる', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  });
+
   test('記録画面とカレンダーを左右スワイプして日付・月をめくれる', async ({
     page,
     request,

@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import { ROUTE_PATHS } from '../../frontend/src/app/routeParams';
 import { emptyState } from '../../shared/state';
 import { replaceTestDatabase } from './helpers';
 
@@ -411,14 +412,7 @@ test('主要画面の巡回でCSP違反やコンソールエラーが発生し�
     });
   });
 
-  for (const path of [
-    '/',
-    '/record',
-    '/history',
-    '/analysis',
-    '/settings',
-    '/exercises',
-  ]) {
+  for (const path of Object.values(ROUTE_PATHS)) {
     await page.goto(path, { waitUntil: 'load' });
     await expect(page.locator('.app-main h1').first()).toBeVisible();
   }

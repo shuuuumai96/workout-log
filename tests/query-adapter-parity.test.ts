@@ -5,16 +5,30 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Store } from '../backend/db/store.js';
 import { ValidatedAppState } from '../backend/domain/collections/ValidatedAppState.js';
+import { DateRange } from '../backend/domain/values/DateRange.js';
 import { LocalDate } from '../backend/domain/values/LocalDate.js';
 import { Revision } from '../backend/domain/values/Revision.js';
 import { YearMonth } from '../backend/domain/values/YearMonth.js';
+import { AnalyticsService } from '../backend/services/analytics.js';
+import { createLocalApiEngine } from '../frontend/src/lib/inMemoryApiEngine.js';
 import {
   buildHistoryPage,
   buildHomeOverview,
   buildRecordDay,
 } from '../frontend/src/lib/localQueries.js';
-import type { AppState } from '../shared/schemas.js';
+import { API_PATHS } from '../shared/apiPaths.js';
+import type {
+  AnalyticsExerciseDetailData,
+  AnalyticsOverviewData,
+  AnalyticsSummaryRow,
+  AppState,
+  BootstrapData,
+  WorkoutCalendarData,
+} from '../shared/schemas.js';
+import type { ConflictPayload } from '../frontend/src/lib/apiErrors.js';
 import { emptyState } from '../shared/state.js';
+
+type ExerciseContextResult = ReturnType<Store['exerciseContext']>;
 
 function buildParityFixture(): AppState {
   const state = emptyState();
@@ -241,7 +255,7 @@ function buildParityFixture(): AppState {
   return state;
 }
 
-test('SQLite アダプタとローカルアダプタが homeOverview / recordDay / historyPage で同一契約を満たす', () => {
+test('SQLite アダプタとローカルアダプタが全スコープ取得・分析・競合検査エンドポイントで同一契約を満たす', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'workout-log-parity-'));
   const store = new Store(join(folder, 'parity.db'));
 
@@ -252,6 +266,33 @@ test('SQLite アダプタとローカルアダプタが homeOverview / recordDay
       Revision.INITIAL,
     ).value;
     const snapshot = { revision: rev, state };
+    const analyticsService = new AnalyticsService(store);
+    const engine = createLocalApiEngine({
+      load: () => snapshot,
+      save: () => undefined,
+      unsupportedPushMessage: 'unsupported',
+    });
+    const benchId = '11111111-1111-4111-8111-111111111111';
+    const rowId = '22222222-2222-4222-8222-222222222222';
+    const runId = '33333333-3333-4333-8333-333333333333';
+
+    // 0. bootstrap: マスタ・設定・revision の一致
+    const sqlBootstrap = store.bootstrap();
+    const localBootstrap = await engine.transport.request<BootstrapData>(
+      API_PATHS.bootstrap,
+    );
+
+    assert.equal(localBootstrap.revision, sqlBootstrap.revision);
+    assert.deepEqual(localBootstrap.exercises, sqlBootstrap.exercises);
+    assert.deepEqual(
+      localBootstrap.workout_templates,
+      sqlBootstrap.workout_templates,
+    );
+    assert.deepEqual(
+      localBootstrap.template_exercises,
+      sqlBootstrap.template_exercises,
+    );
+    assert.deepEqual(localBootstrap.settings, sqlBootstrap.settings);
 
     // 1. homeOverview: 未来日を recent や muscleLastUsed に含めない
     const sqlHome = store.homeOverview(
@@ -271,12 +312,31 @@ test('SQLite アダプタとローカルアダプタが homeOverview / recordDay
     const localRecord = buildRecordDay(snapshot, '2026-11-10');
 
     assert.deepEqual(localRecord.lastUsed, sqlRecord.lastUsed);
-    assert.equal(
-      '22222222-2222-4222-8222-222222222222' in localRecord.lastUsed,
-      false,
+    assert.equal(rowId in localRecord.lastUsed, false);
+
+    // 3. workoutCalendar: 指定月の記録日一覧・完了フラグの一致
+    const sqlCalendar = store.workoutCalendar(new YearMonth('2026-11'));
+    const localCalendar = await engine.transport.request<WorkoutCalendarData>(
+      `${API_PATHS.workoutCalendar}?month=2026-11`,
     );
 
-    // 3. historyPage: フィルタ付き・0件メモ検索・空セット除外のパリティ
+    assert.deepEqual(localCalendar, sqlCalendar);
+
+    // 4. exerciseContext: 指定日以前の前回記録・ベスト情報の一致
+    for (const exerciseId of [benchId, rowId, runId]) {
+      const sqlContext = store.exerciseContext(
+        new LocalDate('2026-11-10'),
+        exerciseId,
+      );
+      const localContext =
+        await engine.transport.request<ExerciseContextResult>(
+          `${API_PATHS.exerciseContext}?date=2026-11-10&exercise_id=${exerciseId}`,
+        );
+
+      assert.deepEqual(localContext, sqlContext);
+    }
+
+    // 5. historyPage: フィルタ付き・0件メモ検索・空セット除外のパリティ
     const queries: Array<
       [
         Record<string, string>,
@@ -286,10 +346,7 @@ test('SQLite アダプタとローカルアダプタが homeOverview / recordDay
       [{}, {}],
       [{ q: '肩 ベルト' }, { query: '肩 ベルト' }],
       [{ q: '一致しない語' }, { query: '一致しない語' }],
-      [
-        { exercise_id: '11111111-1111-4111-8111-111111111111' },
-        { exercise_id: '11111111-1111-4111-8111-111111111111' },
-      ],
+      [{ exercise_id: benchId }, { exercise_id: benchId }],
       [{ completion: 'completed' }, { completion: 'completed' }],
       [{ completion: 'incomplete' }, { completion: 'incomplete' }],
     ];
@@ -309,6 +366,121 @@ test('SQLite アダプタとローカルアダプタが homeOverview / recordDay
         sqlPage.sets.map((row) => row.id).sort(),
       );
     }
+
+    // 6. analyticsSummary: 期間・部位・種目・完了状態フィルタの一致
+    const summaryCases: Array<
+      [
+        string,
+        {
+          exercise_id?: string;
+          start?: string;
+          end?: string;
+          muscle?: string;
+          completion?: 'all' | 'completed' | 'incomplete';
+        },
+      ]
+    > = [
+      ['', {}],
+      [`?exercise_id=${benchId}`, { exercise_id: benchId }],
+      [
+        '?start=2026-11-05&end=2026-11-10',
+        { start: '2026-11-05', end: '2026-11-10' },
+      ],
+      [
+        '?muscle=胸&completion=completed',
+        { muscle: '胸', completion: 'completed' },
+      ],
+      ['?completion=incomplete', { completion: 'incomplete' }],
+    ];
+
+    for (const [queryString, opts] of summaryCases) {
+      const sqlSummary = store.analyticsSummary({
+        exercise_id: opts.exercise_id,
+        range: DateRange.fromRaw({ start: opts.start, end: opts.end }),
+        muscle: opts.muscle,
+        completion: opts.completion,
+      });
+      const localSummary = await engine.transport.request<
+        AnalyticsSummaryRow[]
+      >(`${API_PATHS.analyticsSummary}${queryString}`);
+
+      assert.deepEqual(localSummary, sqlSummary);
+    }
+
+    // 7. analyticsOverview: 期間・部位絞り込みの一致
+    const overviewCases: Array<
+      [string, { start?: string; end?: string; muscle?: string }]
+    > = [
+      ['', {}],
+      [
+        '?start=2026-11-05&end=2026-11-10',
+        { start: '2026-11-05', end: '2026-11-10' },
+      ],
+      ['?muscle=胸', { muscle: '胸' }],
+    ];
+
+    for (const [queryString, opts] of overviewCases) {
+      const sqlOverview = store.analyticsOverview({
+        range: DateRange.fromRaw({ start: opts.start, end: opts.end }),
+        muscle: opts.muscle,
+      });
+      const localOverview =
+        await engine.transport.request<AnalyticsOverviewData>(
+          `${API_PATHS.analyticsOverview}${queryString}`,
+        );
+
+      assert.deepEqual(localOverview, sqlOverview);
+    }
+
+    // 8. analyticsExerciseDetail: 重量種目・未完了種目・有酸素種目の詳細一致
+    for (const exerciseId of [benchId, rowId, runId]) {
+      const sqlDetail = analyticsService.exerciseDetail(exerciseId);
+      const localDetail =
+        await engine.transport.request<AnalyticsExerciseDetailData>(
+          `${API_PATHS.analyticsExerciseDetail}?exercise_id=${exerciseId}`,
+        );
+
+      assert.deepEqual(localDetail, sqlDetail);
+    }
+
+    // 9. mutations/inspect: 競合検査スナップショットの一致
+    const scope = {
+      exercises: [benchId],
+      workouts: ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'],
+      dates: ['2026-11-08'],
+      workout_exercises: ['bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1'],
+      sets: ['cccccccc-cccc-4ccc-8ccc-ccccccccccc1'],
+      workout_templates: [],
+      template_exercises: [],
+      settings: [],
+    };
+    const sqlInspect = store.inspectScope(scope);
+    const localInspect = await engine.transport.request<ConflictPayload>(
+      API_PATHS.mutationsInspect,
+      scope,
+    );
+
+    assert.equal(localInspect.revision, sqlInspect.revision);
+    assert.deepEqual(
+      localInspect.current.exercises.map((item) => item.id).sort(),
+      sqlInspect.current.exercises.map((item) => item.id).sort(),
+    );
+    assert.deepEqual(
+      localInspect.current.workouts.map((item) => item.id).sort(),
+      sqlInspect.current.workouts.map((item) => item.id).sort(),
+    );
+    assert.deepEqual(
+      localInspect.current.workout_exercises.map((item) => item.id).sort(),
+      sqlInspect.current.workout_exercises.map((item) => item.id).sort(),
+    );
+    assert.deepEqual(
+      localInspect.current.sets.map((item) => item.id).sort(),
+      sqlInspect.current.sets.map((item) => item.id).sort(),
+    );
+    assert.deepEqual(
+      localInspect.current.settings,
+      sqlInspect.current.settings,
+    );
   } finally {
     store.close();
     rmSync(folder, { recursive: true, force: true });

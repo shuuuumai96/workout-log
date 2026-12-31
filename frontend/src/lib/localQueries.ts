@@ -268,13 +268,14 @@ function buildExerciseContextIndexed(
       continue;
     }
 
-    const sets = (setsByLink.get(link.id) ?? []).filter(hasSetInput);
+    const allSets = setsByLink.get(link.id) ?? [];
+    const inputSets = allSets.filter(hasSetInput);
 
-    if (sets.length === 0 && link.notes.trim().length === 0) {
+    if (inputSets.length === 0 && link.notes.trim().length === 0) {
       continue;
     }
 
-    priorLinks.push({ link, workout, sets });
+    priorLinks.push({ link, workout, sets: allSets });
   }
 
   const exercise = exercisesById.get(exerciseId);
@@ -464,17 +465,9 @@ export function buildWorkoutCalendar(
   for (const workout of state.workouts) {
     const links = linksByWorkout.get(workout.id) ?? [];
     const setCount = links.reduce(
-      (sum, link) =>
-        sum + (setsByLink.get(link.id) ?? []).filter(hasSetInput).length,
+      (sum, link) => sum + (setsByLink.get(link.id) ?? []).length,
       0,
     );
-    const hasNotes =
-      workout.notes.trim().length > 0 ||
-      links.some((link) => link.notes.trim().length > 0);
-
-    if (setCount === 0 && !hasNotes) {
-      continue;
-    }
 
     recordedDates.push(workout.local_date);
 
@@ -488,7 +481,7 @@ export function buildWorkoutCalendar(
     }
   }
 
-  recordedDates.sort();
+  recordedDates.sort((a, b) => b.localeCompare(a));
   days.sort((a, b) => a.date.localeCompare(b.date));
 
   return { month, recordedDates, days };
