@@ -3,6 +3,7 @@ services:
     build: .
     environment:
       WORKOUT_ALLOWED_ORIGINS: ${WORKOUT_ALLOWED_ORIGINS:-}
+      WORKOUT_REQUIRE_ALLOWED_ORIGINS: ${WORKOUT_REQUIRE_ALLOWED_ORIGINS:-}
     ports:
       - '127.0.0.1:3000:3000'
     volumes:
@@ -21,13 +22,7 @@ services:
         max-size: '10m'
         max-file: '3'
     healthcheck:
-      test:
-        [
-          'CMD',
-          'bun',
-          '-e',
-          "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
-        ]
+      test: ['CMD', 'bun', 'backend/healthcheck.ts']
       interval: 15s
       timeout: 5s
       retries: 5

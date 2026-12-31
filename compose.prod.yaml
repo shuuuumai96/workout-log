@@ -1,0 +1,5 @@
+services:
+  workout-log:
+    environment:
+      WORKOUT_ALLOWED_ORIGINS: ${WORKOUT_ALLOWED_ORIGINS:?WORKOUT_ALLOWED_ORIGINS must be set}
+      WORKOUT_REQUIRE_ALLOWED_ORIGINS: 'true'

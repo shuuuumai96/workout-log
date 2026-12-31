@@ -12,6 +12,7 @@ import { HTTP_STATUS } from '../shared/httpStatus.js';
 import { APPLICATION_VERSION } from './version.js';
 import { registerErrorHandler } from './errorHandler.js';
 import {
+  isTruthyEnvFlag,
   normalizedRequestPath,
   registerRequestSecurity,
 } from './requestSecurity.js';
@@ -173,10 +174,16 @@ function getCachedSchemaCompilers(): Promise<CachedSchemaCompilers> {
   return cachedCompilersPromise;
 }
 
+export type CreateAppOptions = {
+  /** true の場合、WORKOUT_ALLOWED_ORIGINS が空の状態で起動することを拒否する。 */
+  requireAllowedOrigins?: boolean;
+};
+
 export async function createApp(
   path = process.env.DATABASE_PATH || 'data/workout.db',
   allowedOrigins = process.env.WORKOUT_ALLOWED_ORIGINS || '',
   pushDispatcher?: PushDispatcher,
+  options?: CreateAppOptions,
 ) {
   const app = Fastify({
     ajv: { customOptions: AJV_CUSTOM_OPTIONS },
@@ -196,7 +203,13 @@ export async function createApp(
 
   app.server.headersTimeout = HEADERS_TIMEOUT_MS;
   registerErrorHandler(app);
-  registerRequestSecurity(app, allowedOrigins);
+  const requireAllowedOrigins =
+    options?.requireAllowedOrigins ??
+    isTruthyEnvFlag(process.env.WORKOUT_REQUIRE_ALLOWED_ORIGINS);
+
+  registerRequestSecurity(app, allowedOrigins, {
+    requireNonEmpty: requireAllowedOrigins,
+  });
   const services = createBackendServices({
     databasePath: path,
     pushDispatcher,

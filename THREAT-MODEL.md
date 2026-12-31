@@ -120,9 +120,9 @@ workout-log は個人用の筋力トレーニング・有酸素運動記録ウ�
 
 ### S7 コンテナ・デプロイ・開発/ビルド構成
 
-- paths: `Dockerfile`, `compose.yaml`, `compose.dev.yaml`, `vite.config.ts`, `tools/**`, `.github/workflows/**`
+- paths: `Dockerfile`, `compose.yaml`, `compose.prod.yaml`, `compose.dev.yaml`, `vite.config.ts`, `tools/**`, `.github/workflows/**`
 - reached by: P5
-- input: Docker ビルドコンテキスト、環境変数（`WORKOUT_ALLOWED_ORIGINS`、`HOST`、`PORT`、`DATABASE_PATH`、`BACKUP_DIR`、`VITE_BASE_PATH`）、`bun.lock`。
+- input: Docker ビルドコンテキスト、環境変数（`WORKOUT_ALLOWED_ORIGINS`、`WORKOUT_REQUIRE_ALLOWED_ORIGINS`、`HOST`、`PORT`、`DATABASE_PATH`、`BACKUP_DIR`、`VITE_BASE_PATH`）、`bun.lock`。
 - invariants:
   - I18 本番コンテナはマルチステージビルドで `--production` 依存とビルド成果物のみ同梱し、非 root の `bun` ユーザーで実行する。Enforced: `Dockerfile`。
   - I19 本番 Compose はホスト側ポート公開を `127.0.0.1:3000:3000` に限定し、`read_only: true`・`cap_drop: [ALL]`・`no-new-privileges:true` で最小権限実行する。Enforced: `compose.yaml`。

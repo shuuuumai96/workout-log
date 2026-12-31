@@ -39,6 +39,18 @@ function parseHostUrl(protocol: string, host: string) {
   return HOST_AUTHORITY.test(host) ? URL.parse(`${protocol}://${host}`) : null;
 }
 
+export type RequestOriginPolicyOptions = {
+  /** true の場合、WORKOUT_ALLOWED_ORIGINS が空だと起動時にエラーを送出する。 */
+  requireNonEmpty?: boolean;
+};
+
+/** 環境変数の真偽値フラグ（true / 1）を判定する。 */
+export function isTruthyEnvFlag(value: string | undefined): boolean {
+  const normalized = value?.trim().toLowerCase();
+
+  return normalized === 'true' || normalized === '1';
+}
+
 /**
  * 許可オリジン設定を完全コンストラクタで検証・保持し、
  * Host（DNSリバインディング・Funnel防御）と更新系 CSRF 検証を担う不変ポリシー。
@@ -46,7 +58,7 @@ function parseHostUrl(protocol: string, host: string) {
 export class RequestOriginPolicy {
   private readonly allowedOrigins: ReadonlySet<string>;
 
-  constructor(originList: string) {
+  constructor(originList: string, options: RequestOriginPolicyOptions = {}) {
     const allowed = new Set<string>();
 
     for (const entry of originList.split(',')) {
@@ -68,7 +80,18 @@ export class RequestOriginPolicy {
       allowed.add(url.origin);
     }
 
+    if (options.requireNonEmpty && allowed.size === 0) {
+      throw new Error(
+        'WORKOUT_ALLOWED_ORIGINS が未設定です。外部公開構成では許可オリジンを1件以上指定してください',
+      );
+    }
+
     this.allowedOrigins = allowed;
+  }
+
+  /** 設定済みの許可オリジン一覧を返す。 */
+  origins(): readonly string[] {
+    return [...this.allowedOrigins];
   }
 
   assertAllowed(request: {
@@ -118,8 +141,17 @@ export class RequestOriginPolicy {
 export function registerRequestSecurity(
   app: FastifyInstance,
   originList: string,
+  options: RequestOriginPolicyOptions = {},
 ) {
-  const originPolicy = new RequestOriginPolicy(originList);
+  const originPolicy = new RequestOriginPolicy(originList, options);
+
+  app.log.info(
+    {
+      allowedOrigins: originPolicy.origins(),
+      requireAllowedOrigins: Boolean(options.requireNonEmpty),
+    },
+    'Request origin security policy initialized',
+  );
 
   app.addHook('onRequest', async (request, reply) => {
     reply.header('Content-Security-Policy', DOCUMENT_POLICY);

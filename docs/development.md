@@ -162,12 +162,21 @@ flowchart LR
 
 ### 1. 許可オリジンを設定してコンテナを起動する
 
-Tailnet からアクセスするオリジン（スキーム・ホスト名・ポート）を `WORKOUT_ALLOWED_ORIGINS` に指定し、Docker Compose で起動します。`.env` またはシェルの環境変数で渡せます（複数はカンマ区切り、ループバックは既定で許可）。
+外部からアクセスするオリジン（リバースプロキシ・Tailscale Serve・LAN 等のスキーム・ホスト名・ポート）を `WORKOUT_ALLOWED_ORIGINS` に指定し、Docker Compose で起動します（複数はカンマ区切り、ループバックは既定で許可）。
+
+リリースごとにディレクトリが切り替わる本番運用（例：`/opt/workout-log/releases/<hash>`）では、リリースディレクトリ外の共有 `.env`（例：`/opt/workout-log/.env`、ひな形は `.env.example`）を配置し、`compose.prod.yaml` と `--env-file` を併用して起動します。
 
 ```sh
-WORKOUT_ALLOWED_ORIGINS=https://workout.example-tailnet.ts.net:8443 docker compose up --build -d
+# 本番（外部公開）構成: WORKOUT_ALLOWED_ORIGINS が空だと Compose・アプリ起動の両方で即エラー終了
+docker compose -f compose.yaml -f compose.prod.yaml --env-file /opt/workout-log/.env up --build -d --wait
+
+# 事前チェック・起動・Host ヘッダー付き疎通確認をまとめて実行する場合
+ENV_FILE=/opt/workout-log/.env sh tools/deploy-prod.sh
 ```
 
+- `compose.prod.yaml` は `WORKOUT_ALLOWED_ORIGINS` の必須化と `WORKOUT_REQUIRE_ALLOWED_ORIGINS=true` を有効化し、設定漏れによるサイレント起動（全リクエスト 403）を防ぎます。
+- コンテナの `healthcheck`（`backend/healthcheck.ts`）は、`WORKOUT_ALLOWED_ORIGINS` が設定されている場合、その各オリジンの `Host` ヘッダーで `/api/v1/health` が `200` を返すことを検証します（未設定のローカル単体起動時のみ `127.0.0.1` で検証）。
+- 公開 URL 自体への疎通も確認したい場合は `VERIFY_PUBLIC_ORIGIN=1 ENV_FILE=/opt/workout-log/.env sh tools/deploy-prod.sh` を使用します。
 - 最終イメージには `bun install --frozen-lockfile --production` で実行用依存のみを同梱します。
 - ホストのディレクトリ（例：`/opt/workout-log/data/`）を直接マウントする場合は、事前に所有権と権限を確認して `compose.yaml` を調整してください。
 - `docker compose down -v` はデータボリュームを削除するため実行しないでください。

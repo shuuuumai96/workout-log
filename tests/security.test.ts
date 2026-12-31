@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createApp } from '../backend/app.js';
+import { resolveHealthcheckHosts } from '../backend/healthcheck.js';
 import { HTTP_STATUS } from '../shared/httpStatus.js';
 import { emptyState } from '../shared/state.js';
 
@@ -158,4 +159,60 @@ test('パスやワイルドカードを含む許可オリジンの設定で起�
       /WORKOUT_ALLOWED_ORIGINS/,
     );
   }
+});
+
+test('必須モードでは WORKOUT_ALLOWED_ORIGINS が空の起動を拒否し、設定済みなら許可する', async () => {
+  for (const emptyValue of ['', '   ', ' , ']) {
+    await assert.rejects(
+      createApp(':memory:', emptyValue, undefined, {
+        requireAllowedOrigins: true,
+      }),
+      /WORKOUT_ALLOWED_ORIGINS/,
+    );
+  }
+
+  const prevRequire = process.env.WORKOUT_REQUIRE_ALLOWED_ORIGINS;
+
+  process.env.WORKOUT_REQUIRE_ALLOWED_ORIGINS = 'true';
+
+  try {
+    await assert.rejects(createApp(':memory:', ''), /WORKOUT_ALLOWED_ORIGINS/);
+
+    const app = await createApp(':memory:', SERVE_ORIGIN);
+
+    try {
+      const ok = await app.inject({
+        url: '/api/v1/health',
+        headers: { host: SERVE_HOST },
+      });
+
+      assert.equal(ok.statusCode, HTTP_STATUS.OK);
+    } finally {
+      await app.close();
+    }
+  } finally {
+    if (prevRequire === undefined) {
+      delete process.env.WORKOUT_REQUIRE_ALLOWED_ORIGINS;
+    } else {
+      process.env.WORKOUT_REQUIRE_ALLOWED_ORIGINS = prevRequire;
+    }
+  }
+});
+
+test('ヘルスチェック対象 Host は許可オリジン設定時その Host 群を使い、未設定時はローカルへフォールバックする', () => {
+  assert.deepEqual(resolveHealthcheckHosts('', 3000, false), [
+    '127.0.0.1:3000',
+  ]);
+  assert.deepEqual(
+    resolveHealthcheckHosts(
+      'https://workout.example.com, https://workout.example.ts.net:8443',
+      3000,
+      true,
+    ),
+    ['workout.example.com', 'workout.example.ts.net:8443'],
+  );
+  assert.throws(
+    () => resolveHealthcheckHosts('', 3000, true),
+    /WORKOUT_ALLOWED_ORIGINS/,
+  );
 });
