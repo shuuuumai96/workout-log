@@ -1,4 +1,9 @@
 import { emptyState } from '../../../shared/state';
+import {
+  isStorageConstraintError,
+  logClassifiedError,
+  logUnexpectedError,
+} from './logger';
 import { isValidLocalSnapshot, type LocalSnapshot } from './snapshotIntegrity';
 
 const DB_NAME = 'workout-log-local-v1';
@@ -16,7 +21,13 @@ function openDatabase(): Promise<IDBDatabase | null> {
     return Promise.resolve(null);
   }
 
-  dbPromise ??= new Promise<IDBDatabase | null>((resolve) => {
+  dbPromise ??= new Promise<IDBDatabase | null>((resolve, reject) => {
+    const fail = (cause: unknown) => {
+      dbPromise = null;
+      logUnexpectedError('端末内データベースを開けませんでした', cause);
+      reject(new Error('端末内のデータベースを開けませんでした。', { cause }));
+    };
+
     try {
       const request = indexedDB.open(DB_NAME, DB_VERSION);
 
@@ -28,10 +39,26 @@ function openDatabase(): Promise<IDBDatabase | null> {
         }
       };
 
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => resolve(null);
-    } catch {
-      resolve(null);
+      request.onsuccess = () => {
+        const db = request.result;
+
+        db.onclose = () => {
+          dbPromise = null;
+        };
+
+        db.onversionchange = () => {
+          db.close();
+          dbPromise = null;
+        };
+
+        resolve(db);
+      };
+
+      request.onerror = () =>
+        fail(request.error ?? new Error('IndexedDB open failed'));
+      request.onblocked = () => fail(new Error('IndexedDB open blocked'));
+    } catch (error) {
+      fail(error);
     }
   });
 
@@ -45,7 +72,12 @@ async function readFromIndexedDb(): Promise<LocalSnapshot | null> {
     return null;
   }
 
-  return new Promise<LocalSnapshot | null>((resolve) => {
+  return new Promise<LocalSnapshot | null>((resolve, reject) => {
+    const fail = (cause: unknown) => {
+      logUnexpectedError('端末内データベースの読み取りに失敗しました', cause);
+      reject(new Error('端末内の記録を読み込めませんでした。', { cause }));
+    };
+
     try {
       const tx = db.transaction(STORE_NAME, 'readonly');
       const store = tx.objectStore(STORE_NAME);
@@ -54,12 +86,37 @@ async function readFromIndexedDb(): Promise<LocalSnapshot | null> {
       request.onsuccess = () => {
         const value: unknown = request.result;
 
-        resolve(isValidLocalSnapshot(value) ? value : null);
+        if (value === undefined) {
+          resolve(null);
+
+          return;
+        }
+
+        if (isValidLocalSnapshot(value)) {
+          resolve(value);
+
+          return;
+        }
+
+        logUnexpectedError(
+          '端末内の記録データが破損しています',
+          new Error('Invalid snapshot'),
+        );
+        reject(
+          new Error(
+            '端末内の記録データが破損しているため読み込めませんでした。',
+          ),
+        );
       };
 
-      request.onerror = () => resolve(null);
-    } catch {
-      resolve(null);
+      request.onerror = () =>
+        fail(request.error ?? new Error('IndexedDB read failed'));
+      tx.onerror = () =>
+        fail(tx.error ?? new Error('IndexedDB read transaction failed'));
+      tx.onabort = () =>
+        fail(tx.error ?? new Error('IndexedDB read transaction aborted'));
+    } catch (error) {
+      fail(error);
     }
   });
 }
@@ -72,6 +129,15 @@ async function writeToIndexedDb(snapshot: LocalSnapshot): Promise<void> {
   }
 
   await new Promise<void>((resolve, reject) => {
+    const fail = (cause: unknown) => {
+      logClassifiedError(
+        '端末内データベースへの保存に失敗しました',
+        cause,
+        isStorageConstraintError,
+      );
+      reject(cause);
+    };
+
     try {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
@@ -79,9 +145,13 @@ async function writeToIndexedDb(snapshot: LocalSnapshot): Promise<void> {
       store.put(snapshot, SNAPSHOT_KEY);
       tx.oncomplete = () => resolve();
       tx.onerror = () =>
-        reject(tx.error ?? new Error('IndexedDBへの保存に失敗しました'));
+        fail(tx.error ?? new Error('IndexedDBへの保存に失敗しました'));
+      tx.onabort = () =>
+        fail(
+          tx.error ?? new Error('端末内データベースへの保存が中断されました'),
+        );
     } catch (error) {
-      reject(error);
+      fail(error);
     }
   });
 }
@@ -108,20 +178,21 @@ export async function loadLocalSnapshot(): Promise<LocalSnapshot> {
 
   const initial = createInitialSnapshot();
 
-  cachedSnapshot = initial;
   await saveLocalSnapshot(initial);
 
-  return initial;
+  return cachedSnapshot ?? initial;
 }
 
 export async function saveLocalSnapshot(
   snapshot: LocalSnapshot,
 ): Promise<void> {
-  cachedSnapshot = snapshot;
   const serialized = structuredClone(snapshot);
   const nextWrite = writeQueue
     .catch(() => undefined)
-    .then(() => writeToIndexedDb(serialized));
+    .then(async () => {
+      await writeToIndexedDb(serialized);
+      cachedSnapshot = serialized;
+    });
 
   writeQueue = nextWrite;
   await nextWrite;
@@ -129,4 +200,5 @@ export async function saveLocalSnapshot(
 
 export function resetLocalSnapshotMemoryCache() {
   cachedSnapshot = null;
+  dbPromise = null;
 }

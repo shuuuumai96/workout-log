@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   clearDraft,
+  createDraftStore,
   DRAFT_PREFIX,
   keepDraft,
   readDrafts,
@@ -250,4 +251,54 @@ test('bootstrapキャッシュはgetItemのアクセス制限では削除せず�
   values.set(BOOTSTRAP_CACHE_KEY, JSON.stringify({ revision: 'old-format' }));
   assert.equal(localStorageBootstrapCache.read(), undefined);
   assert.equal(values.has(BOOTSTRAP_CACHE_KEY), false);
+});
+
+test('createDraftStore の遅延保存がストレージ制限で失敗したとき onWriteError リスナーへ通知する', async (context) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      length: 0,
+      key: () => null,
+      getItem: () => null,
+      setItem: () => {
+        throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      },
+      removeItem: () => undefined,
+    },
+  });
+  context.after(() => {
+    if (original) {
+      Object.defineProperty(globalThis, 'localStorage', original);
+    } else {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+  });
+
+  const store = createDraftStore(5);
+  const errors: unknown[] = [];
+  const unsubscribe = store.onWriteError((error) => {
+    errors.push(error);
+  });
+  const base = fixture();
+  const edited = structuredClone(base);
+
+  edited.sets[0].reps = 20;
+  store.scheduleEdit({
+    changes: journalChanges(base, edited),
+    mutationId: crypto.randomUUID(),
+  });
+
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(errors.length, 1);
+
+  unsubscribe();
+  store.scheduleEdit({
+    changes: journalChanges(base, edited),
+    mutationId: crypto.randomUUID(),
+  });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(errors.length, 1);
+  store.cancel();
 });

@@ -3,13 +3,16 @@ import { useEffect } from 'react';
 import { localDate } from '../../../shared/domain';
 import { DEFAULT_HISTORY_LIMIT } from '../lib/earlyFetch';
 import { isExpectedRequestError, logClassifiedError } from '../lib/logger';
+import { DRAFT_SAVE_WARNING_MESSAGE } from './draftStorage';
 import {
   loadJournalAtom,
   retryJournalAtom,
   saveJournalAtom,
 } from './journalAtoms';
 import {
+  draftWriteQueue,
   flushSnapshotCache,
+  journalAtom,
   journalAutosaveAtom,
   journalDirtyAtom,
   journalReadyAtom,
@@ -108,6 +111,13 @@ export function JournalLifecycle({
     }
 
     const unsubscribe = store.sub(journalAutosaveAtom, scheduleSave);
+    const unsubscribeDraftError = draftWriteQueue.onWriteError(() => {
+      store.set(journalAtom, (current) =>
+        current.edit && !current.error
+          ? { ...current, error: DRAFT_SAVE_WARNING_MESSAGE }
+          : current,
+      );
+    });
     let cancelWarmup: (() => void) | undefined;
     let cancelSecondaryWarmup: (() => void) | undefined;
     let warmedOnce = false;
@@ -180,6 +190,7 @@ export function JournalLifecycle({
 
     return () => {
       unsubscribe();
+      unsubscribeDraftError();
       unsubscribeReady();
       cancelWarmup?.();
       cancelSecondaryWarmup?.();

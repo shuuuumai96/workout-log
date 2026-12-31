@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
+import { Capacitor } from '@capacitor/core';
 import { API_PATHS } from '../shared/apiPaths';
 import { localDate } from '../shared/domain';
 import type {
@@ -20,13 +21,27 @@ import {
 } from '../frontend/src/lib/connectionTransfer';
 import {
   formatConnectionSummary,
+  getConnectionConfigWarning,
   normalizeServerUrl,
+  readStoredConnectionConfig,
+  resetConnectionConfigCache,
+  writeConnectionConfig,
 } from '../frontend/src/lib/connectionConfig';
+import { ApiError } from '../frontend/src/lib/apiErrors';
+import {
+  loadLocalSnapshot,
+  resetLocalSnapshotMemoryCache,
+  saveLocalSnapshot,
+} from '../frontend/src/lib/localStore';
 import {
   exportLocalJson,
   localTransport,
   resetLocalTransportCache,
 } from '../frontend/src/lib/localTransport';
+import {
+  requestServerJson,
+  testServerConnection,
+} from '../frontend/src/lib/platformTransport';
 import {
   buildNativeTestNotification,
   buildNativeTimerNotification,
@@ -203,5 +218,349 @@ describe('Androidローカル通知ペイロード', () => {
     expect(mapNativePermissionState('denied')).toBe('denied');
     expect(mapNativePermissionState('prompt')).toBe('default');
     expect(mapNativePermissionState('prompt-with-rationale')).toBe('default');
+  });
+});
+
+describe('localStore 例外安全性の回帰テスト', () => {
+  test('IndexedDB の open 失敗は reject され、キャッシュ固定せず再試行できる', async () => {
+    const originalIdb = Object.getOwnPropertyDescriptor(
+      globalThis,
+      'indexedDB',
+    );
+    const errorSpy = spyOn(console, 'error').mockImplementation(
+      () => undefined,
+    );
+    let openCalls = 0;
+
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {
+        open: () => {
+          openCalls += 1;
+          const request: Record<string, unknown> = {
+            error: new Error('open failed'),
+          };
+
+          queueMicrotask(() => {
+            (request.onerror as (() => void) | undefined)?.();
+          });
+
+          return request;
+        },
+      },
+    });
+
+    try {
+      resetLocalSnapshotMemoryCache();
+      await expect(loadLocalSnapshot()).rejects.toThrow(
+        '端末内のデータベースを開けませんでした。',
+      );
+      await expect(
+        saveLocalSnapshot({ revision: 1, state: emptyState() }),
+      ).rejects.toThrow('端末内のデータベースを開けませんでした。');
+      expect(openCalls).toBe(2);
+      expect(errorSpy).toHaveBeenCalled();
+    } finally {
+      resetLocalSnapshotMemoryCache();
+      errorSpy.mockRestore();
+      if (originalIdb) {
+        Object.defineProperty(globalThis, 'indexedDB', originalIdb);
+      } else {
+        Reflect.deleteProperty(globalThis, 'indexedDB');
+      }
+    }
+  });
+
+  test('IndexedDB の読み取り失敗・破損時に空データで上書き保存しない', async () => {
+    const originalIdb = Object.getOwnPropertyDescriptor(
+      globalThis,
+      'indexedDB',
+    );
+    const errorSpy = spyOn(console, 'error').mockImplementation(
+      () => undefined,
+    );
+    let putCalls = 0;
+    let mode: 'error' | 'corrupt' = 'error';
+
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {
+        open: () => {
+          const fakeDb = {
+            objectStoreNames: { contains: () => true },
+            createObjectStore: () => undefined,
+            close: () => undefined,
+            transaction: () => {
+              const tx: Record<string, unknown> = {
+                objectStore: () => ({
+                  get: () => {
+                    const req: Record<string, unknown> = {
+                      error: new Error('read failed'),
+                      result: { broken: true },
+                    };
+
+                    queueMicrotask(() => {
+                      if (mode === 'error') {
+                        (req.onerror as (() => void) | undefined)?.();
+                      } else {
+                        (req.onsuccess as (() => void) | undefined)?.();
+                      }
+                    });
+
+                    return req;
+                  },
+                  put: () => {
+                    putCalls += 1;
+                  },
+                }),
+              };
+
+              return tx;
+            },
+          };
+          const request: Record<string, unknown> = { result: fakeDb };
+
+          queueMicrotask(() => {
+            (request.onsuccess as (() => void) | undefined)?.();
+          });
+
+          return request;
+        },
+      },
+    });
+
+    try {
+      resetLocalSnapshotMemoryCache();
+      mode = 'error';
+      await expect(loadLocalSnapshot()).rejects.toThrow(
+        '端末内の記録を読み込めませんでした。',
+      );
+      expect(putCalls).toBe(0);
+
+      resetLocalSnapshotMemoryCache();
+      mode = 'corrupt';
+      await expect(loadLocalSnapshot()).rejects.toThrow(
+        '端末内の記録データが破損しているため読み込めませんでした。',
+      );
+      expect(putCalls).toBe(0);
+    } finally {
+      resetLocalSnapshotMemoryCache();
+      errorSpy.mockRestore();
+      if (originalIdb) {
+        Object.defineProperty(globalThis, 'indexedDB', originalIdb);
+      } else {
+        Reflect.deleteProperty(globalThis, 'indexedDB');
+      }
+    }
+  });
+
+  test('IndexedDB の書き込みトランザクション中断（onabort）で reject する', async () => {
+    const originalIdb = Object.getOwnPropertyDescriptor(
+      globalThis,
+      'indexedDB',
+    );
+    const errorSpy = spyOn(console, 'error').mockImplementation(
+      () => undefined,
+    );
+
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {
+        open: () => {
+          const fakeDb = {
+            objectStoreNames: { contains: () => true },
+            createObjectStore: () => undefined,
+            close: () => undefined,
+            transaction: () => {
+              const tx: Record<string, unknown> = {
+                error: new Error('tx aborted'),
+                objectStore: () => ({
+                  put: () => {
+                    queueMicrotask(() => {
+                      (tx.onabort as (() => void) | undefined)?.();
+                    });
+                  },
+                }),
+              };
+
+              return tx;
+            },
+          };
+          const request: Record<string, unknown> = { result: fakeDb };
+
+          queueMicrotask(() => {
+            (request.onsuccess as (() => void) | undefined)?.();
+          });
+
+          return request;
+        },
+      },
+    });
+
+    try {
+      resetLocalSnapshotMemoryCache();
+      await expect(
+        saveLocalSnapshot({ revision: 2, state: emptyState() }),
+      ).rejects.toThrow('tx aborted');
+      expect(errorSpy).toHaveBeenCalled();
+    } finally {
+      resetLocalSnapshotMemoryCache();
+      errorSpy.mockRestore();
+      if (originalIdb) {
+        Object.defineProperty(globalThis, 'indexedDB', originalIdb);
+      } else {
+        Reflect.deleteProperty(globalThis, 'indexedDB');
+      }
+    }
+  });
+});
+
+describe('platformTransport 例外安全性の回帰テスト', () => {
+  test('ネイティブ HTTP の 2xx 不正 JSON 文字列を {} に握りつぶさず SyntaxError を送出する', async () => {
+    const nativeSpy = spyOn(Capacitor, 'isNativePlatform').mockReturnValue(
+      true,
+    );
+    const originalFetch = globalThis.fetch;
+
+    globalThis.fetch = Object.assign(
+      async () =>
+        new Response('<html>not-json</html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/plain' },
+        }),
+      { preconnect: originalFetch.preconnect },
+    );
+
+    try {
+      await expect(
+        requestServerJson('https://example.com', API_PATHS.bootstrap),
+      ).rejects.toThrow(SyntaxError);
+    } finally {
+      nativeSpy.mockRestore();
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test('ネイティブ HTTP の非 2xx 非 JSON 応答は既定メッセージの ApiError を送出する', async () => {
+    const nativeSpy = spyOn(Capacitor, 'isNativePlatform').mockReturnValue(
+      true,
+    );
+    const originalFetch = globalThis.fetch;
+
+    globalThis.fetch = Object.assign(
+      async () =>
+        new Response('<html>Bad Gateway</html>', {
+          status: 502,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+      { preconnect: originalFetch.preconnect },
+    );
+
+    try {
+      await expect(
+        requestServerJson('https://example.com', API_PATHS.bootstrap),
+      ).rejects.toThrow(ApiError);
+    } finally {
+      nativeSpy.mockRestore();
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test('testServerConnection は 200 非 JSON 応答時にサーバー応答不一致メッセージを返す', async () => {
+    const originalFetch = globalThis.fetch;
+
+    globalThis.fetch = Object.assign(
+      async () =>
+        new Response('<html>portal</html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+      { preconnect: originalFetch.preconnect },
+    );
+
+    try {
+      const result = await testServerConnection('https://example.com');
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.message).toBe(
+          'Workout Log サーバーの応答ではありません。URLを確認してください。',
+        );
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});
+
+describe('connectionConfig 例外安全性の回帰テスト', () => {
+  test('保存失敗時は例外を送出し、読み込み破損時は警告を記録して正常保存で解消する', () => {
+    const backing = new Map<string, string>();
+    const originalStorage = Object.getOwnPropertyDescriptor(
+      globalThis,
+      'localStorage',
+    );
+    const errorSpy = spyOn(console, 'error').mockImplementation(
+      () => undefined,
+    );
+    let failSetItem = false;
+
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        get length() {
+          return backing.size;
+        },
+        key: (index: number) => [...backing.keys()][index] ?? null,
+        getItem: (key: string) => backing.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          if (failSetItem) {
+            throw new DOMException('Quota exceeded', 'QuotaExceededError');
+          }
+
+          backing.set(key, value);
+        },
+        removeItem: (key: string) => backing.delete(key),
+      },
+    });
+
+    try {
+      resetConnectionConfigCache();
+      backing.set('workout-log-connection-config:v1', '{broken-json');
+
+      const fallback = readStoredConnectionConfig();
+
+      expect(fallback).toEqual({ mode: 'local', serverUrl: '' });
+      expect(getConnectionConfigWarning()).not.toBe('');
+      expect(errorSpy).toHaveBeenCalled();
+
+      failSetItem = true;
+      expect(() =>
+        writeConnectionConfig({
+          mode: 'server',
+          serverUrl: 'https://gym.example.ts.net:8443',
+        }),
+      ).toThrow('保存先設定を端末に保存できませんでした。');
+
+      failSetItem = false;
+      const saved = writeConnectionConfig({
+        mode: 'server',
+        serverUrl: 'https://gym.example.ts.net:8443/',
+      });
+
+      expect(saved).toEqual({
+        mode: 'server',
+        serverUrl: 'https://gym.example.ts.net:8443',
+      });
+      expect(getConnectionConfigWarning()).toBe('');
+    } finally {
+      resetConnectionConfigCache();
+      errorSpy.mockRestore();
+      if (originalStorage) {
+        Object.defineProperty(globalThis, 'localStorage', originalStorage);
+      } else {
+        Reflect.deleteProperty(globalThis, 'localStorage');
+      }
+    }
   });
 });

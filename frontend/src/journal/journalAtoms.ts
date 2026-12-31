@@ -15,7 +15,10 @@ import type {
   SetData,
 } from '../../../shared/schemas';
 import { cloneState, draftState, emptyState } from '../../../shared/state';
-import { reconcileReapply } from '../../../shared/workoutMerge';
+import {
+  MERGED_NOTES_TOO_LONG,
+  reconcileReapply,
+} from '../../../shared/workoutMerge';
 import { ApiError } from '../lib/api';
 import { stamp } from '../lib/identity';
 import {
@@ -24,7 +27,12 @@ import {
   logClassifiedError,
   logRecoverable,
 } from '../lib/logger';
-import { parseDraft, resumeDraft, type StoredDraft } from './draftStorage';
+import {
+  DRAFT_SAVE_WARNING_MESSAGE,
+  parseDraft,
+  resumeDraft,
+  type StoredDraft,
+} from './draftStorage';
 import {
   bootstrapCache,
   currentData,
@@ -130,8 +138,7 @@ function queueEdit(
         error,
         isStorageConstraintError,
       );
-      next.error =
-        '端末に下書きを保存できません。保存が終わるまでページを閉じないでください。';
+      next.error = DRAFT_SAVE_WARNING_MESSAGE;
     }
   } else {
     next.draft = draftWriteQueue.scheduleEdit(
@@ -256,7 +263,15 @@ export const loadJournalAtom = atom(
       : undefined;
     const result = await fetchBootstrap(
       forceReloadSlices ? undefined : cachedBootstrap,
-    ).catch(errorMessage);
+    ).catch((error: unknown) => {
+      logClassifiedError(
+        '初期データの読み込みに失敗しました',
+        error,
+        isExpectedRequestError,
+      );
+
+      return errorMessage(error);
+    });
 
     set(loadingAtom, false);
     const current = get(journalAtom);
@@ -424,46 +439,16 @@ export const saveJournalAtom = atom(null, async (get, set) => {
   }
 
   set(journalAtom, { ...start, sending: edit, failure: undefined });
+  let revision: number;
+
   try {
-    const revision = await saveMutationBatch(edit.mutationId, edit.changes);
-    const current = get(journalAtom);
-    const saved: WorkingSnapshot = { data: edit.data, revision };
-    const state = { ...current, saved, sending: undefined };
-
-    bootstrapCache.write(extractBootstrap(saved));
-    const today = localDate();
-    const todayContext = get(dayContextsBaseAtom).get(today);
-
-    if (todayContext && get(loadedDaysAtom).has(today)) {
-      writeCachedRecordDay(extractRecordDaySlice(saved, today, todayContext));
-    }
-
-    set(loadedDaysAtom, (prev) => {
-      const next = new Map(prev);
-
-      // 自端末の保存成功時はキャッシュ済みの全日付（休養日含む）のrevisionを進め、不要な再取得を防ぐ
-      for (const cachedDate of next.keys()) {
-        next.set(cachedDate, revision);
-      }
-
-      return next;
-    });
-
-    if (current.edit && current.edit !== edit) {
-      const { data } = current.edit;
-
-      set(
-        journalAtom,
-        queueEdit(state, {
-          data,
-          changes: journalChanges(saved.data, data),
-          mutationId: crypto.randomUUID(),
-        }),
-      );
-    } else {
-      set(journalAtom, finishEdit(state));
-    }
+    revision = await saveMutationBatch(edit.mutationId, edit.changes);
   } catch (error) {
+    logClassifiedError(
+      '記録の保存に失敗しました',
+      error,
+      isExpectedRequestError,
+    );
     let flushedDraft: StoredDraft | undefined;
 
     try {
@@ -490,6 +475,46 @@ export const saveJournalAtom = atom(null, async (get, set) => {
       failure,
       error: errorMessage(error),
     }));
+
+    return;
+  }
+
+  const current = get(journalAtom);
+  const saved: WorkingSnapshot = { data: edit.data, revision };
+  const state = { ...current, saved, sending: undefined };
+
+  bootstrapCache.write(extractBootstrap(saved));
+  const today = localDate();
+  const todayContext = get(dayContextsBaseAtom).get(today);
+
+  if (todayContext && get(loadedDaysAtom).has(today)) {
+    writeCachedRecordDay(extractRecordDaySlice(saved, today, todayContext));
+  }
+
+  set(loadedDaysAtom, (prev) => {
+    const next = new Map(prev);
+
+    // 自端末の保存成功時はキャッシュ済みの全日付（休養日含む）のrevisionを進め、不要な再取得を防ぐ
+    for (const cachedDate of next.keys()) {
+      next.set(cachedDate, revision);
+    }
+
+    return next;
+  });
+
+  if (current.edit && current.edit !== edit) {
+    const { data } = current.edit;
+
+    set(
+      journalAtom,
+      queueEdit(state, {
+        data,
+        changes: journalChanges(saved.data, data),
+        mutationId: crypto.randomUUID(),
+      }),
+    );
+  } else {
+    set(journalAtom, finishEdit(state));
   }
 });
 
@@ -521,7 +546,15 @@ export const reviewConflictAtom = atom(null, async (get, set) => {
   }
 
   const scope = collectChangesScope(edit.changes);
-  const result = await inspectMutationScope(scope).catch(errorMessage);
+  const result = await inspectMutationScope(scope).catch((error: unknown) => {
+    logClassifiedError(
+      '競合確認のための最新データ取得に失敗しました',
+      error,
+      isExpectedRequestError,
+    );
+
+    return errorMessage(error);
+  });
   const current = get(journalAtom);
 
   if (
@@ -549,6 +582,12 @@ export const reviewConflictAtom = atom(null, async (get, set) => {
   try {
     reconcileReapply(proposed, edit.data, stamp());
   } catch (error) {
+    logClassifiedError(
+      '競合マージの計算に失敗しました',
+      error,
+      (cause) =>
+        cause instanceof Error && cause.message === MERGED_NOTES_TOO_LONG,
+    );
     set(journalAtom, { ...current, error: errorMessage(error) });
 
     return;

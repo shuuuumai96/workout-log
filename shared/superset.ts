@@ -33,7 +33,12 @@ export function readSupersetPairs(
 
   try {
     parsed = JSON.parse(raw);
-  } catch {
+  } catch (error) {
+    // 破損した設定JSONで画面描画が落ちないよう空配列へフォールバックし、想定外例外は再送出する。
+    if (!(error instanceof SyntaxError)) {
+      throw error;
+    }
+
     return [];
   }
 

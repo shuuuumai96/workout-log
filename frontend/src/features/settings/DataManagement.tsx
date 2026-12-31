@@ -12,6 +12,7 @@ import {
 import {
   ANDROID_APP,
   formatConnectionSummary,
+  getConnectionConfigWarning,
   isLocalStorageMode,
   readConnectionConfig,
 } from '../../lib/connectionConfig';
@@ -60,6 +61,7 @@ export default function DataManagement() {
   const connectionLabel = ANDROID_APP
     ? formatConnectionSummary(readConnectionConfig())
     : '';
+  const connectionWarning = ANDROID_APP ? getConnectionConfigWarning() : '';
   const localMode = isLocalStorageMode();
   const baseFooter = localMode
     ? '記録はこの端末内に保存されます。'
@@ -73,8 +75,18 @@ export default function DataManagement() {
       <SettingsSection
         title="データ"
         afterList={
-          (backupExport.prepared || backupExport.error) && (
+          (backupExport.prepared ||
+            backupExport.error ||
+            connectionWarning) && (
             <div className="mt-3 grid gap-2">
+              {connectionWarning && (
+                <p
+                  role="alert"
+                  className="m-0! rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-950 dark:bg-amber-950/70 dark:text-amber-200"
+                >
+                  {connectionWarning}
+                </p>
+              )}
               {backupExport.prepared && (
                 <Button
                   rounded

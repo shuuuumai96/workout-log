@@ -49,6 +49,7 @@ test('PWAはAPIの別名をキャッシュせず、更新時にアプリの旧�
     {
       URL,
       Response,
+      TypeError,
       console: { warn: () => undefined, error: () => undefined },
       self: {
         location: { origin },
@@ -235,4 +236,84 @@ test('PWAはAPIの別名をキャッシュせず、更新時にアプリの旧�
   } finally {
     await app.close();
   }
+});
+
+test('Service Worker は fetch の TypeError は無音にし、cache.put の TypeError はエラーログへ出力する', async () => {
+  const origin = 'https://workout.example';
+  const listeners = new Map<string, (event: WorkerEvent) => void>();
+  const errors: string[] = [];
+  let fetchMode: 'network-type-error' | 'ok' = 'network-type-error';
+  let throwOnCachePut = false;
+
+  runInNewContext(
+    readFileSync(new URL('../frontend/public/sw.js', import.meta.url), 'utf8'),
+    {
+      URL,
+      Response,
+      TypeError,
+      console: {
+        warn: () => undefined,
+        error: (message: string) => errors.push(message),
+      },
+      self: {
+        location: { origin },
+        registration: { showNotification: async () => undefined },
+        clients: {
+          claim: async () => undefined,
+          matchAll: async () => [],
+          openWindow: async () => undefined,
+        },
+        addEventListener: (
+          type: string,
+          listener: (event: WorkerEvent) => void,
+        ) => listeners.set(type, listener),
+      },
+      caches: {
+        keys: async () => [],
+        delete: async () => true,
+        open: async () => ({
+          match: async () => undefined,
+          put: async () => {
+            if (throwOnCachePut) {
+              throw new TypeError('internal cache bug');
+            }
+          },
+        }),
+      },
+      fetch: async () => {
+        if (fetchMode === 'network-type-error') {
+          throw new TypeError('Failed to fetch');
+        }
+
+        return new Response('console.log(1)', {
+          headers: { 'content-type': 'application/javascript' },
+        });
+      },
+    },
+  );
+
+  async function dispatch(path: string) {
+    let completion: Promise<unknown> | undefined;
+
+    listeners.get('fetch')?.({
+      request: { url: origin + path, method: 'GET' },
+      respondWith: () => undefined,
+      waitUntil: (value) => {
+        completion = value;
+      },
+    });
+    await completion;
+  }
+
+  // 1. fetch の TypeError（ネットワーク障害）は想定内として無音
+  fetchMode = 'network-type-error';
+  throwOnCachePut = false;
+  await dispatch('/assets/index-neterr.js');
+  assert.equal(errors.length, 0);
+
+  // 2. cache.put 内の TypeError（SW 内部バグ）は握りつぶさず console.error へ記録する
+  fetchMode = 'ok';
+  throwOnCachePut = true;
+  await dispatch('/assets/index-cachebug.js');
+  assert.equal(errors.length, 1);
 });

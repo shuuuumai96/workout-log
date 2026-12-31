@@ -1,8 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
+import Fastify from 'fastify';
 import { fixture } from './helpers/fixture.js';
 import { createApp } from '../backend/app.js';
+import { registerErrorHandler } from '../backend/errorHandler.js';
+import { conflictError } from '../backend/errors.js';
 import { HTTP_STATUS } from '../shared/httpStatus.js';
 import { createBackup } from '../shared/exportFiles.js';
 import { APPLICATION_VERSION } from '../backend/version.js';
@@ -648,4 +651,62 @@ test('エクスポートAPIはgzip圧縮に対応し、記録日APIはETag一致
 
   assert.equal(notModified.statusCode, HTTP_STATUS.NOT_MODIFIED);
   assert.equal(notModified.body, '');
+});
+
+test('更新系エラーログは正当なUUIDのmutation_idのみ構造化ログへ記録し不正値は除外する', async (t) => {
+  const entries: Array<Record<string, unknown>> = [];
+  const app = Fastify({
+    logger: {
+      level: 'warn',
+      stream: {
+        write(chunk: string) {
+          entries.push(JSON.parse(chunk) as Record<string, unknown>);
+        },
+      },
+    },
+  });
+
+  t.after(() => app.close());
+  registerErrorHandler(app);
+  app.post('/internal', async () => {
+    throw new Error('db failure');
+  });
+  app.post('/conflict', async () => {
+    throw conflictError('競合しました');
+  });
+  await app.ready();
+
+  const validId = crypto.randomUUID();
+  const internalRes = await app.inject({
+    method: 'POST',
+    url: '/internal',
+    payload: { mutation_id: validId },
+  });
+
+  assert.equal(internalRes.statusCode, HTTP_STATUS.INTERNAL_ERROR);
+
+  const conflictRes = await app.inject({
+    method: 'POST',
+    url: '/conflict',
+    payload: { mutation_id: validId },
+  });
+
+  assert.equal(conflictRes.statusCode, HTTP_STATUS.CONFLICT);
+
+  const invalidRes = await app.inject({
+    method: 'POST',
+    url: '/conflict',
+    payload: { mutation_id: 'not-a-uuid\ninjected' },
+  });
+
+  assert.equal(invalidRes.statusCode, HTTP_STATUS.CONFLICT);
+
+  const errorLog = entries.find((entry) => entry.level === 50);
+  const warnLogs = entries.filter((entry) => entry.level === 40);
+
+  assert.equal(errorLog?.mutationId, validId);
+  assert.equal(warnLogs.length, 1);
+  assert.equal(warnLogs[0]?.mutationId, validId);
+  assert.equal(warnLogs[0]?.code, 'CONFLICT');
+  assert.equal(warnLogs[0]?.status, HTTP_STATUS.CONFLICT);
 });

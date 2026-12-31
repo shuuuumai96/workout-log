@@ -11,6 +11,7 @@ import {
 } from './apiErrors';
 import { getConfiguredServerUrl, normalizeServerUrl } from './connectionConfig';
 import { consumeEarlyFetch } from './earlyFetch';
+import { isExpectedRequestError, logClassifiedError } from './logger';
 
 const DEFAULT_METHOD = 'POST';
 const GET_METHOD = 'GET';
@@ -60,7 +61,12 @@ function asErrorBody(raw: unknown): ErrorBody {
   if (typeof raw === 'string') {
     try {
       return JSON.parse(raw) as ErrorBody;
-    } catch {
+    } catch (error) {
+      // エラー応答が HTML やプレーンテキストの場合は既定メッセージへフォールバックする
+      if (!(error instanceof SyntaxError)) {
+        throw error;
+      }
+
       return {};
     }
   }
@@ -99,8 +105,10 @@ async function sendJsonRequest<T>(
         : {}),
     };
 
+    let response: Awaited<ReturnType<typeof CapacitorHttp.request>>;
+
     try {
-      const response = await CapacitorHttp.request({
+      response = await CapacitorHttp.request({
         url,
         method: options.method,
         headers,
@@ -108,26 +116,21 @@ async function sendJsonRequest<T>(
         connectTimeout: options.timeoutMs,
         readTimeout: options.timeoutMs,
       });
-
-      if (response.status === HTTP_STATUS.NOT_MODIFIED) {
-        return undefined;
-      }
-
-      const payload =
-        typeof response.data === 'string'
-          ? asErrorBody(response.data)
-          : response.data;
-
-      assertSuccessStatus(response.status, payload);
-
-      return payload as T;
     } catch (error) {
-      if (error instanceof ApiError) {
-        throw error;
-      }
-
       throw new NetworkError(NETWORK_ERROR_MESSAGE, { cause: error });
     }
+
+    if (response.status === HTTP_STATUS.NOT_MODIFIED) {
+      return undefined;
+    }
+
+    assertSuccessStatus(response.status, response.data);
+
+    if (typeof response.data === 'string') {
+      return JSON.parse(response.data) as T;
+    }
+
+    return response.data as T;
   }
 
   const isSimpleGet =
@@ -222,10 +225,24 @@ export async function testServerConnection(
       latencyMs: Math.max(1, Math.round(performance.now() - startedAt)),
     };
   } catch (error) {
+    logClassifiedError(
+      'サーバー接続テストに失敗しました',
+      error,
+      (cause) => isExpectedRequestError(cause) || cause instanceof SyntaxError,
+    );
+
     if (error instanceof ApiError) {
       return {
         ok: false,
         message: `サーバーエラー (HTTP ${error.status}): ${error.message}`,
+      };
+    }
+
+    if (error instanceof SyntaxError) {
+      return {
+        ok: false,
+        message:
+          'Workout Log サーバーの応答ではありません。URLを確認してください。',
       };
     }
 

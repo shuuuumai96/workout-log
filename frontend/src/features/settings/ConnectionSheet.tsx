@@ -13,11 +13,17 @@ import {
   type ServerConnectionTestResult,
 } from '../../lib/api';
 import {
+  getConnectionConfigWarning,
   readConnectionConfig,
   writeConnectionConfig,
   type ConnectionConfig,
   type ConnectionMode,
 } from '../../lib/connectionConfig';
+import {
+  isExpectedRequestError,
+  isStorageConstraintError,
+  logClassifiedError,
+} from '../../lib/logger';
 import { triggerHaptic } from '../../lib/nativeBridge';
 import {
   advanceConnectionApply,
@@ -76,6 +82,7 @@ export function ConnectionSheet() {
   const [workflow, setWorkflow] = useState(() =>
     createConnectionWorkflowState(readConnectionConfig()),
   );
+  const configWarning = getConnectionConfigWarning();
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] =
     useState<ServerConnectionTestResult | null>(null);
@@ -154,7 +161,25 @@ export function ConnectionSheet() {
     }
 
     if (action.kind === 'switch_immediately') {
-      switchConnection(action.targetConfig);
+      try {
+        switchConnection(action.targetConfig);
+      } catch (error) {
+        logClassifiedError(
+          '保存先の切り替えに失敗しました',
+          error,
+          (cause) =>
+            isExpectedRequestError(cause) || isStorageConstraintError(cause),
+        );
+        setWorkflow((current) =>
+          failConnectionTransfer(
+            current,
+            error instanceof Error
+              ? error.message
+              : '保存先設定の保存に失敗しました。',
+          ),
+        );
+        triggerHaptic('warning');
+      }
 
       return;
     }
@@ -176,6 +201,12 @@ export function ConnectionSheet() {
       await commitConnectionTransfer(action.targetConfig, action.prepared);
       switchConnection(action.targetConfig);
     } catch (error) {
+      logClassifiedError(
+        '保存先の切り替えに失敗しました',
+        error,
+        (cause) =>
+          isExpectedRequestError(cause) || isStorageConstraintError(cause),
+      );
       setWorkflow((current) =>
         failConnectionTransfer(
           current,
@@ -190,6 +221,14 @@ export function ConnectionSheet() {
 
   return (
     <div className="grid gap-4">
+      {configWarning && (
+        <div
+          role="alert"
+          className="rounded-2xl bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-950 dark:bg-amber-950/70 dark:text-amber-200"
+        >
+          {configWarning}
+        </div>
+      )}
       <div
         role="radiogroup"
         aria-label="データの保存先"

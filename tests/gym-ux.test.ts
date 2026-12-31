@@ -175,6 +175,9 @@ describe('スーパーセットのペア管理', () => {
     toggleSupersetPair(settings, sessionId, 'a', 'b');
     clearSessionSupersets(settings, sessionId);
     expect(readSupersetPairs(settings, sessionId)).toEqual([]);
+
+    settings[`superset:${sessionId}`] = '{broken-json';
+    expect(readSupersetPairs(settings, sessionId)).toEqual([]);
   });
 });
 

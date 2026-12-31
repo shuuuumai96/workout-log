@@ -65,8 +65,25 @@ function isCacheable(result, expectedType) {
   );
 }
 
+class NetworkFetchError extends Error {
+  constructor(cause) {
+    super('Network fetch failed', { cause });
+    this.name = 'NetworkFetchError';
+  }
+}
+
 async function fetchAndCache(cache, request, cacheKey, expectedType) {
-  const result = await fetch(request);
+  let result;
+
+  try {
+    result = await fetch(request);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new NetworkFetchError(error);
+    }
+
+    throw error;
+  }
 
   if (isCacheable(result, expectedType)) {
     await cache.put(cacheKey, result.clone());
@@ -76,7 +93,7 @@ async function fetchAndCache(cache, request, cacheKey, expectedType) {
 }
 
 function isExpectedNetworkFailure(error) {
-  return error instanceof TypeError;
+  return error instanceof NetworkFetchError;
 }
 
 function logSwUnexpectedError(context, error) {

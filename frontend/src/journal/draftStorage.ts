@@ -13,6 +13,9 @@ import {
 import { evictBootstrapCache } from './bootstrapCache';
 
 export const DRAFT_PREFIX = DRAFT_STORAGE_PREFIX;
+
+export const DRAFT_SAVE_WARNING_MESSAGE =
+  '端末に下書きを保存できません。保存が終わるまでページを閉じないでください。';
 const DRAFT_VERSION = 3;
 const DEFAULT_DEBOUNCE_MS = 250;
 
@@ -44,6 +47,7 @@ export type DraftStore = {
   flush: () => StoredDraft | undefined;
   cancel: () => void;
   clear: (stateDraft?: StoredDraft, restored?: StoredDraft) => void;
+  onWriteError: (listener: (error: unknown) => void) => () => void;
 };
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -251,6 +255,7 @@ export function createDraftStore(debounceMs = DEFAULT_DEBOUNCE_MS): DraftStore {
   let pendingTask: (PendingDraftInput & { key: string }) | undefined;
   let writeHandle: ReturnType<typeof setTimeout> | undefined;
   let lastWrittenDraft: StoredDraft | undefined;
+  const writeErrorListeners = new Set<(error: unknown) => void>();
 
   function cancel() {
     if (writeHandle !== undefined) {
@@ -307,6 +312,9 @@ export function createDraftStore(debounceMs = DEFAULT_DEBOUNCE_MS): DraftStore {
           error,
           isStorageConstraintError,
         );
+        for (const listener of writeErrorListeners) {
+          listener(error);
+        }
       }
     }, debounceMs);
 
@@ -340,11 +348,20 @@ export function createDraftStore(debounceMs = DEFAULT_DEBOUNCE_MS): DraftStore {
     lastWrittenDraft = undefined;
   }
 
+  function onWriteError(listener: (error: unknown) => void) {
+    writeErrorListeners.add(listener);
+
+    return () => {
+      writeErrorListeners.delete(listener);
+    };
+  }
+
   return {
     scheduleEdit,
     writeImmediately,
     flush,
     cancel,
     clear,
+    onWriteError,
   };
 }

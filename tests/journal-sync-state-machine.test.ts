@@ -1,10 +1,11 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { createStore } from 'jotai/vanilla';
 import { shiftDate } from '../shared/domain';
 import { HTTP_STATUS } from '../shared/httpStatus';
 import { emptyState } from '../shared/state';
 import { parseDraft, readDrafts } from '../frontend/src/journal/draftStorage';
 import {
+  loadJournalAtom,
   resolveConflictAtom,
   reviewConflictAtom,
   saveJournalAtom,
@@ -318,6 +319,52 @@ describe('journal 同期状態機械（データ破壊駆動・競合・並行�
       draftWriteQueue.clear();
       clearViewCaches();
       resetEarlyFetches();
+      globalThis.fetch = originalFetch;
+      storage.restore();
+    }
+  });
+
+  test('saveJournalAtom と loadJournalAtom は想定外エラーを握りつぶさず console.error に記録する', async () => {
+    const storage = installFakeStorage();
+    const originalFetch = globalThis.fetch;
+    const errorSpy = spyOn(console, 'error').mockImplementation(
+      () => undefined,
+    );
+    const base = fixture();
+
+    globalThis.fetch = Object.assign(
+      async () =>
+        new Response('{broken-json', {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      { preconnect: originalFetch.preconnect },
+    );
+
+    try {
+      const store = createStore();
+
+      await store.set(loadJournalAtom, true);
+      expect(store.get(journalAtom).failure).toBe('loadFailed');
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+
+      store.set(journalAtom, {
+        saved: { revision: 1, data: structuredClone(base) },
+        error: '',
+      });
+      store.set(updateJournalAtom, (draft) => {
+        draft.workouts[0].notes = '想定外応答テスト';
+      });
+      await store.set(saveJournalAtom);
+      expect(['saveFailed', 'offline']).toContain(
+        store.get(journalAtom).failure ?? '',
+      );
+      expect(errorSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      draftWriteQueue.clear();
+      clearViewCaches();
+      resetEarlyFetches();
+      errorSpy.mockRestore();
       globalThis.fetch = originalFetch;
       storage.restore();
     }
