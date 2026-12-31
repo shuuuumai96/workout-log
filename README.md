@@ -9,7 +9,7 @@
 <p align="center">前回の記録を、次のセットへ。</p>
 
 <p align="center">
-  <a href="https://github.com/shuuuumai96/workout-log/releases/latest"><img src="https://img.shields.io/badge/Version-1.8.0-0f766e" alt="Version 1.8.0" /></a>
+  <a href="https://github.com/shuuuumai96/workout-log/releases/latest"><img src="https://img.shields.io/badge/Version-1.8.1-0f766e" alt="Version 1.8.1" /></a>
   <a href="https://github.com/shuuuumai96/workout-log/actions/workflows/deploy-pages.yml"><img src="https://github.com/shuuuumai96/workout-log/actions/workflows/deploy-pages.yml/badge.svg" alt="Deploy GitHub Pages Demo" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" alt="License: AGPL-3.0" /></a>
   <a href="https://shuuuumai96.github.io/workout-log/"><img src="https://img.shields.io/badge/Demo-GitHub%20Pages-2ea44f?logo=githubpages&logoColor=white" alt="Demo on GitHub Pages" /></a>
@@ -199,7 +199,7 @@ flowchart LR
 
 ## バージョン・利用上の注意・関連ドキュメント
 
-- **現在のバージョン**: **1.8.0**
+- **現在のバージョン**: **1.8.1**
 - **アクセス制限**: アプリ独自のログイン・認証機能はありません。必ずローカル環境または Tailnet などアクセス制限された環境で利用してください。
 - **データ保全**: 通信断や保存失敗時は端末に下書きが退避されます。ブラウザのサイトデータを消すと下書きも消えるため、定期的に **設定 → データ → バックアップを保存** から JSON バックアップを取ってください。サーバー運用時の SQLite オンラインバックアップ手順は開発・運用ガイドに記載しています。
 
