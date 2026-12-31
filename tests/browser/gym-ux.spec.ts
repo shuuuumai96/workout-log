@@ -296,6 +296,26 @@ test('メニュー表の自由タブ・全体メモ・記録画面の目標ガ�
   );
   await expectNoHorizontalScroll(page, 320);
 
+  const tablistRect = await menuBoard
+    .getByRole('tablist', { name: 'トレーニングメニュー' })
+    .boundingBox();
+  const activeTabRect = await menuBoard
+    .getByRole('tab', { name: '胸・三頭' })
+    .boundingBox();
+
+  expect(tablistRect).not.toBeNull();
+  expect(activeTabRect).not.toBeNull();
+  if (tablistRect && activeTabRect) {
+    // 選択中タブの ring-1 / shadow-xs が overflow-x-auto の上下左右端で見切れないこと
+    expect(activeTabRect.y - tablistRect.y).toBeGreaterThanOrEqual(2);
+    expect(
+      tablistRect.y +
+        tablistRect.height -
+        (activeTabRect.y + activeTabRect.height),
+    ).toBeGreaterThanOrEqual(2);
+    expect(activeTabRect.x - tablistRect.x).toBeGreaterThanOrEqual(2);
+  }
+
   await menuBoard.getByRole('tab', { name: '背中・二頭' }).click();
   await expect(menuBoard).toContainText('20kg×10回・休憩90秒');
 

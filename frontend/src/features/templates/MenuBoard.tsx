@@ -105,7 +105,7 @@ function MenuBoardBody({
           <div
             role="tablist"
             aria-label="トレーニングメニュー"
-            className="-mx-1 flex items-center gap-1 overflow-x-auto px-1 pb-0.5 scrollbar-none [&::-webkit-scrollbar]:hidden"
+            className="-mx-1 flex items-center gap-1 overflow-x-auto px-1 py-1 scrollbar-none [&::-webkit-scrollbar]:hidden"
           >
             {templates.map((template) => {
               const selected = template.id === activeTemplate?.id;
