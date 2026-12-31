@@ -6,21 +6,20 @@ import type {
   ExerciseRecord,
 } from '../../../../shared/schemas';
 import { ChevronIcon } from '../../components/Icons';
+import { triggerHaptic } from '../../lib/nativeBridge';
 import { useAnalysisContext } from './AnalysisContext';
-import {
-  AnalysisMetricTile,
-  AnalysisPeriodBar,
-  AnalysisSection,
-} from './AnalysisPeriodBar';
+import { AnalysisPeriodBar, AnalysisSection } from './AnalysisPeriodBar';
 import {
   ACCENT_TEXT_CLASS,
   buildOverviewHero,
+  computeOverviewBucketAverage,
   formatCompactVolume,
   formatDurationSummary,
   formatExerciseHighlightBadge,
   formatNumber,
   OVERVIEW_METRICS,
   type BucketGranularity,
+  type OverviewMetric,
   type OverviewTotals,
 } from './analyticsModel';
 
@@ -36,64 +35,142 @@ const GRANULARITY_LABELS: Record<BucketGranularity, string> = {
   month: '月別',
 };
 
-function OverviewHighlightsGrid({
-  totalDays,
-  totalSets,
-  strengthSets,
-  cardioSets,
-  totalVolume,
-  totalCardioSeconds,
-  totalDistanceKm,
-}: OverviewTotals) {
-  const volume = formatCompactVolume(totalVolume);
+const GRANULARITY_AVERAGE_PREFIX: Record<BucketGranularity, string> = {
+  day: '日平均',
+  week: '週平均',
+  month: '月平均',
+};
+
+function formatAverageBadge(
+  average: number,
+  metric: OverviewMetric,
+  granularity: BucketGranularity,
+): string {
+  const prefix = GRANULARITY_AVERAGE_PREFIX[granularity];
+
+  if (metric === 'volume') {
+    const vol = formatCompactVolume(average);
+
+    return `${prefix} ${vol.value}${vol.unit}`;
+  }
+
+  if (metric === 'cardio') {
+    return `${prefix} ${formatNumber(average, 1)}分`;
+  }
+
+  if (metric === 'days') {
+    return `${prefix} ${formatNumber(average, 1)}日`;
+  }
+
+  return `${prefix} ${formatNumber(average, 1)}セット`;
+}
+
+/** 期間サマリー4タイル自体をグラフ指標スイッチャーとして機能させ、二重表示をなくす。 */
+function OverviewMetricSelectorGrid({
+  totals,
+  metric,
+  onSelectMetric,
+}: {
+  totals: OverviewTotals;
+  metric: OverviewMetric;
+  onSelectMetric: (next: OverviewMetric) => void;
+}) {
+  const volume = formatCompactVolume(totals.totalVolume);
+  const tiles: ReadonlyArray<{
+    key: OverviewMetric;
+    label: string;
+    value: string;
+    unit: string;
+    subtext: string;
+    accentClass: string;
+    ringClass: string;
+  }> = [
+    {
+      key: 'sets',
+      label: '完了セット数',
+      value: formatNumber(totals.totalSets, 0),
+      unit: 'セット',
+      subtext: `筋力 ${totals.strengthSets} · 有酸素 ${totals.cardioSets}`,
+      accentClass: 'text-emerald-600 dark:text-emerald-400',
+      ringClass: 'ring-2 ring-emerald-500/45 bg-emerald-500/4',
+    },
+    {
+      key: 'volume',
+      label: '総負荷量',
+      value: volume.value,
+      unit: volume.unit,
+      subtext: '通常重量',
+      accentClass: 'text-primary',
+      ringClass: 'ring-2 ring-primary/45 bg-primary/4',
+    },
+    {
+      key: 'days',
+      label: '実施日数',
+      value: formatNumber(totals.totalDays, 0),
+      unit: '日',
+      subtext: `平均 ${formatNumber(
+        totals.totalDays > 0 ? totals.totalSets / totals.totalDays : 0,
+        1,
+      )}セット/回`,
+      accentClass: 'text-app-ink',
+      ringClass: 'ring-2 ring-emerald-500/45 bg-emerald-500/4',
+    },
+    {
+      key: 'cardio',
+      label: '有酸素運動',
+      value: formatDurationSummary(totals.totalCardioSeconds),
+      unit: '',
+      subtext: `距離 ${formatNumber(totals.totalDistanceKm, 1)} km`,
+      accentClass: 'text-cyan-700 dark:text-cyan-400',
+      ringClass: 'ring-2 ring-cyan-500/45 bg-cyan-500/4',
+    },
+  ];
 
   return (
-    <section aria-label="期間ハイライト" className="grid grid-cols-2 gap-3">
-      <AnalysisMetricTile>
-        <div className="text-xs font-semibold text-app-ink/55">実施日数</div>
-        <p className="mt-2.5! mb-0! text-2xl leading-none font-bold tracking-tight tabular-nums">
-          {formatNumber(totalDays, 0)}
-          <span className="ml-1 text-sm font-medium text-app-ink/60">日</span>
-        </p>
-        <p className="mt-1.5! mb-0! text-xs text-app-ink/55 tabular-nums">
-          1日平均 {formatNumber(totalDays > 0 ? totalSets / totalDays : 0, 1)}
-          セット
-        </p>
-      </AnalysisMetricTile>
+    <section
+      role="group"
+      aria-label="全体の指標"
+      className="grid grid-cols-2 gap-3 md:grid-cols-4"
+    >
+      {tiles.map((tile) => {
+        const active = metric === tile.key;
 
-      <AnalysisMetricTile>
-        <div className="text-xs font-semibold text-app-ink/55">完了セット</div>
-        <p className="mt-2.5! mb-0! text-2xl leading-none font-bold tracking-tight text-pink-600 tabular-nums dark:text-pink-400">
-          {formatNumber(totalSets, 0)}
-          <span className="ml-1 text-sm font-medium text-app-ink/60">
-            セット
-          </span>
-        </p>
-        <p className="mt-1.5! mb-0! text-xs text-app-ink/55 tabular-nums">
-          筋力 {strengthSets} · 有酸素 {cardioSets}
-        </p>
-      </AnalysisMetricTile>
-
-      <AnalysisMetricTile>
-        <div className="text-xs font-semibold text-app-ink/55">総負荷量</div>
-        <p className="mt-2.5! mb-0! break-all text-2xl leading-none font-bold tracking-tight text-violet-700 tabular-nums dark:text-violet-300">
-          {volume.value}
-          <span className="ml-1 text-sm font-medium text-app-ink/60">
-            {volume.unit}
-          </span>
-        </p>
-        <p className="mt-1.5! mb-0! text-xs text-app-ink/55">通常重量</p>
-      </AnalysisMetricTile>
-
-      <AnalysisMetricTile>
-        <div className="text-xs font-semibold text-app-ink/55">有酸素運動</div>
-        <p className="mt-2.5! mb-0! text-2xl leading-none font-bold tracking-tight text-cyan-800 tabular-nums dark:text-cyan-300">
-          {formatDurationSummary(totalCardioSeconds)}
-        </p>
-        <p className="mt-1.5! mb-0! text-xs text-app-ink/55 tabular-nums">
-          距離 {formatNumber(totalDistanceKm, 1)} km
-        </p>
-      </AnalysisMetricTile>
+        return (
+          <button
+            key={tile.key}
+            type="button"
+            aria-pressed={active}
+            onClick={() => {
+              if (!active) {
+                triggerHaptic('selection');
+                onSelectMetric(tile.key);
+              }
+            }}
+            className={`min-w-0 rounded-2xl border p-4 text-left transition-colors ${
+              active
+                ? `border-transparent bg-app-panel ${tile.ringClass}`
+                : 'border-app-ink/[0.07] bg-app-panel hover:bg-app-ink/[0.03]'
+            }`}
+          >
+            <span className="block text-xs font-semibold text-app-ink/60">
+              {tile.label}
+            </span>
+            <p
+              className={`mt-2.5! mb-0! break-all text-2xl leading-none font-bold tracking-tight tabular-nums md:text-[1.375rem] ${tile.accentClass}`}
+            >
+              {tile.value}
+              {tile.unit && (
+                <span className="ml-1 text-xs font-medium text-app-ink/60">
+                  {tile.unit}
+                </span>
+              )}
+            </p>
+            <p className="mt-1.5! mb-0! text-xs text-app-ink/55 tabular-nums">
+              {tile.subtext}
+            </p>
+          </button>
+        );
+      })}
     </section>
   );
 }
@@ -176,7 +253,7 @@ function MuscleBalanceCard({
               <div className="h-2 w-full overflow-hidden rounded-full bg-app-ink/8">
                 <div
                   className={`h-full rounded-full ${
-                    isCardio ? 'bg-cyan-500' : 'bg-violet-500'
+                    isCardio ? 'bg-cyan-500' : 'bg-primary'
                   }`}
                   style={{ width: `${barWidth}%` }}
                 />
@@ -210,7 +287,9 @@ function ExerciseHighlightsCard({
         <h3 className="text-base font-semibold">
           {selectedMuscle ? `${selectedMuscle}の種目` : '実施した種目'}
         </h3>
-        <span className="text-xs text-app-ink/55">{highlights.length}種目</span>
+        <span className="text-xs text-app-ink/55 tabular-nums">
+          {highlights.length}種目
+        </span>
       </div>
       <div className="-mx-2 divide-y divide-app-ink/8">
         {highlights.map((item) => {
@@ -294,6 +373,11 @@ export function AnalysisOverviewView() {
     [buckets, metric],
   );
 
+  const averageValue = useMemo(
+    () => computeOverviewBucketAverage(buckets, metric),
+    [buckets, metric],
+  );
+
   const heroDisplay = useMemo(
     () =>
       buildOverviewHero({
@@ -306,8 +390,10 @@ export function AnalysisOverviewView() {
     [metric, totals, activeBucket, selectedMuscle, rangeCaption],
   );
 
+  const hasBothBreakdownCards = muscles.length > 0 && highlights.length > 0;
+
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <AnalysisSection ariaLabel="全体の推移">
         <AnalysisPeriodBar period={period} onSelectPeriod={selectPeriod} />
 
@@ -351,9 +437,16 @@ export function AnalysisOverviewView() {
                 </button>
               </div>
             ) : (
-              <span className="rounded-full bg-app-ink/6 px-2 py-0.5 text-[11px] font-medium text-app-ink/60">
-                {GRANULARITY_LABELS[granularity]}
-              </span>
+              <div className="flex items-center gap-1.5">
+                {averageValue !== null && (
+                  <span className="text-[11px] font-medium text-app-ink/50 tabular-nums">
+                    {formatAverageBadge(averageValue, metric, granularity)}
+                  </span>
+                )}
+                <span className="rounded-full bg-app-ink/6 px-2 py-0.5 text-[11px] font-medium text-app-ink/60">
+                  {GRANULARITY_LABELS[granularity]}
+                </span>
+              </div>
             )}
           </div>
 
@@ -372,32 +465,6 @@ export function AnalysisOverviewView() {
           </p>
         </div>
 
-        <div
-          role="group"
-          aria-label="全体の指標"
-          className="mb-3 grid grid-cols-4 gap-1.5"
-        >
-          {OVERVIEW_METRICS.map((item) => {
-            const active = item.key === metric;
-
-            return (
-              <button
-                key={item.key}
-                type="button"
-                aria-pressed={active}
-                onClick={() => changeOverviewMetric(item.key)}
-                className={`min-h-8 rounded-xl px-1.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors ${
-                  active
-                    ? 'bg-app-ink/10 text-app-ink'
-                    : 'bg-transparent text-app-ink/55 hover:bg-app-ink/5'
-                }`}
-              >
-                {item.shortLabel}
-              </button>
-            );
-          })}
-        </div>
-
         {buckets.length === 0 ? (
           <div className="py-8 text-center">
             <p className="my-1! text-sm font-medium text-app-ink/70">
@@ -410,7 +477,7 @@ export function AnalysisOverviewView() {
             )}
           </div>
         ) : (
-          <div className="history-chart h-56 min-w-0">
+          <div className="history-chart h-56 min-w-0 md:h-64">
             <Suspense
               fallback={
                 <p
@@ -425,6 +492,7 @@ export function AnalysisOverviewView() {
                 data={chartData}
                 accent={descriptor.accent}
                 activeKey={activeChartKey}
+                averageValue={averageValue}
                 onSelectKey={selectChartKey}
               />
             </Suspense>
@@ -432,20 +500,32 @@ export function AnalysisOverviewView() {
         )}
       </AnalysisSection>
 
-      <OverviewHighlightsGrid {...totals} />
-
-      <MuscleBalanceCard
-        muscles={muscles}
-        selectedMuscle={selectedMuscle}
-        onToggleMuscle={toggleMuscle}
+      <OverviewMetricSelectorGrid
+        totals={totals}
+        metric={metric}
+        onSelectMetric={changeOverviewMetric}
       />
 
-      <ExerciseHighlightsCard
-        highlights={highlights}
-        exercisesById={exercisesById}
-        selectedMuscle={selectedMuscle}
-        onSelectExercise={selectExercise}
-      />
+      <div
+        className={
+          hasBothBreakdownCards
+            ? 'grid grid-cols-1 gap-4 md:grid-cols-2 md:items-stretch'
+            : 'flex flex-col gap-4'
+        }
+      >
+        <MuscleBalanceCard
+          muscles={muscles}
+          selectedMuscle={selectedMuscle}
+          onToggleMuscle={toggleMuscle}
+        />
+
+        <ExerciseHighlightsCard
+          highlights={highlights}
+          exercisesById={exercisesById}
+          selectedMuscle={selectedMuscle}
+          onSelectExercise={selectExercise}
+        />
+      </div>
     </div>
   );
 }

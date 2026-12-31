@@ -145,6 +145,7 @@ export function RecordSheetHost({
   updateSet,
   onDateChange,
   onActivateLink,
+  onOpenExerciseAnalysis,
   onTemplateSaved,
   renderMenuBoard,
   onClose,
@@ -161,6 +162,7 @@ export function RecordSheetHost({
   updateSet: UpdateSet;
   onDateChange: (date: string) => void;
   onActivateLink: (linkId: string) => void;
+  onOpenExerciseAnalysis?: (exerciseId: string) => void;
   onTemplateSaved: (name: string) => void;
   renderMenuBoard?: (props: {
     date: string;
@@ -322,6 +324,7 @@ export function RecordSheetHost({
           currentDate={date}
           unit={unit}
           timeUnit={timeUnit}
+          onOpenAnalysis={onOpenExerciseAnalysis}
           onClose={onClose}
         />
       );

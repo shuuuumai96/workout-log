@@ -45,12 +45,14 @@ export function AnalysisPanel({
   exercisesById,
   revision,
   initialMetric = 'sets',
+  initialExerciseId = '',
   onSelectDate,
 }: {
   exercises: readonly ExerciseRecord[];
   exercisesById: ReadonlyMap<string, ExerciseRecord>;
   revision: number;
   initialMetric?: OverviewMetric;
+  initialExerciseId?: string;
   onSelectDate: (date: string) => void;
 }) {
   const today = useMemo(() => localDate(), []);
@@ -58,7 +60,8 @@ export function AnalysisPanel({
   const [autoFallbackAll, setAutoFallbackAll] = useState(false);
   const period: AnalysisPeriod = userPeriod ?? (autoFallbackAll ? 'all' : '3m');
 
-  const [selectedExerciseId, setSelectedExerciseId] = useState('');
+  const [selectedExerciseId, setSelectedExerciseId] =
+    useState(initialExerciseId);
   const [selectedMuscle, setSelectedMuscle] = useState('');
   const [overviewMetric, setOverviewMetric] =
     useState<OverviewMetric>(initialMetric);
@@ -310,7 +313,7 @@ export function AnalysisPanel({
 
   return (
     <AnalysisContext value={contextValue}>
-      <div className="history-analysis space-y-3.5">
+      <div className="history-analysis flex flex-col gap-3.5">
         {exercises.length > 0 && (
           <div
             role="group"

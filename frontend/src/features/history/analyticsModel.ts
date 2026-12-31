@@ -62,8 +62,8 @@ export type OverviewMetric = 'sets' | 'volume' | 'days' | 'cardio';
 
 /**
  * ホーム画面と揃えたセマンティック配色:
- * - pink: 活動量・継続（セット数・実施日数・自重/アシスト回数）
- * - violet: 筋力・重量負荷（総負荷量・最大重量・推定1RM）
+ * - blue: 筋力・重量負荷（総負荷量・最大重量・推定1RM）
+ * - emerald: 継続・活動量（セット数・実施日数・自重/アシスト回数）
  * - cyan: 有酸素運動（時間・距離・ペース）
  */
 export const OVERVIEW_METRICS: ReadonlyArray<MetricDescriptor<OverviewMetric>> =
@@ -73,21 +73,21 @@ export const OVERVIEW_METRICS: ReadonlyArray<MetricDescriptor<OverviewMetric>> =
       label: '完了セット数',
       shortLabel: 'セット数',
       unit: 'セット',
-      accent: 'pink',
+      accent: 'emerald',
     },
     {
       key: 'volume',
       label: '総負荷量',
       shortLabel: '総負荷量',
       unit: 'kg',
-      accent: 'violet',
+      accent: 'blue',
     },
     {
       key: 'days',
       label: 'トレーニング日数',
       shortLabel: '日数',
       unit: '日',
-      accent: 'pink',
+      accent: 'emerald',
     },
     {
       key: 'cardio',
@@ -359,6 +359,24 @@ export type OverviewTotals = {
   totalCardioSeconds: number;
   totalDistanceKm: number;
 };
+
+/** バケット配列の平均値（期間平均ライン用）を算出する。 */
+export function computeOverviewBucketAverage(
+  buckets: readonly OverviewChartBucket[],
+  metric: OverviewMetric,
+): number | null {
+  if (buckets.length < 2) {
+    return null;
+  }
+
+  const total = buckets.reduce((sum, bucket) => sum + bucket[metric], 0);
+
+  if (total <= 0) {
+    return null;
+  }
+
+  return total / buckets.length;
+}
 
 /** 全体ビューの日別集計行から期間サマリー指標を集計する。 */
 export function computeOverviewTotals(

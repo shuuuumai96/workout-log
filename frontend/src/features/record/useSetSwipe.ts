@@ -1,98 +1,184 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
   type MouseEvent,
   type PointerEvent,
 } from 'react';
+import {
+  DEFAULT_SPRING,
+  MOMENTUM_SPRING,
+  projectMomentum,
+  rubberband,
+  stepSpring,
+} from '../../components/springPhysics';
 import { prefersReducedMotion } from '../../lib/useReducedMotion';
 
 export const SET_SWIPE_ACTION_WIDTH = 80;
 const SWIPE_START_PX = 8;
 const SWIPE_OPEN_THRESHOLD = SET_SWIPE_ACTION_WIDTH / 2;
-const SWIPE_RUBBERBAND_FACTOR = 0.2;
-const SWIPE_VELOCITY_THRESHOLD = 0.11;
-const SWIPE_CLOSE_DURATION_MS = 200;
+const VELOCITY_WINDOW_MS = 90;
+const FLICK_VELOCITY_THRESHOLD = 280;
 const TOUCH_POINTER_TYPE = 'touch';
 const FOCUSED_INPUT_SELECTOR = 'input:focus';
 const DRAGGING_TRUE = 'true';
 const DRAGGING_FALSE = 'false';
 
-/** 横方向のドラッグ中はDOMを直接更新して再描画を防ぎ、離した位置で開閉を確定する。 */
+type PointerSample = {
+  x: number;
+  time: number;
+};
+
+function computeReleaseVelocityX(
+  samples: PointerSample[],
+  releaseTime: number,
+): number {
+  if (samples.length < 2) {
+    return 0;
+  }
+
+  const latest = samples[samples.length - 1];
+
+  if (releaseTime - latest.time > VELOCITY_WINDOW_MS) {
+    return 0;
+  }
+
+  const cutoff = latest.time - VELOCITY_WINDOW_MS;
+  let oldest = samples[0];
+
+  for (let index = samples.length - 2; index >= 0; index -= 1) {
+    oldest = samples[index];
+    if (oldest.time <= cutoff) {
+      break;
+    }
+  }
+
+  const dtMs = latest.time - oldest.time;
+
+  return dtMs > 0 ? ((oldest.x - latest.x) / dtMs) * 1000 : 0;
+}
+
+/**
+ * セット行の左スワイプ（2段階削除）を1:1追従＋割り込み可能スプリングで制御する。
+ * ドラッグ中およびスプリング補間中はDOMを直接更新して再描画を抑える。
+ */
 export function useSetSwipe(open: boolean, setOpen: (open: boolean) => void) {
   const contentRef = useRef<HTMLDivElement>(null);
   const actionRef = useRef<HTMLDivElement>(null);
+  const offsetRef = useRef(open ? SET_SWIPE_ACTION_WIDTH : 0);
+  const velocityRef = useRef(0);
+  const rafRef = useRef<number | null>(null);
   const start = useRef<{
     id: number;
     x: number;
     y: number;
-    time: number;
+    baseOffset: number;
     horizontal: boolean;
+    samples: PointerSample[];
   } | null>(null);
   const suppressClick = useRef(false);
-  const wasVisible = useRef(open);
-  const hideTimer = useRef<number | null>(null);
   const restingOffset = open ? SET_SWIPE_ACTION_WIDTH : 0;
 
-  function clearHideTimer() {
-    if (hideTimer.current !== null) {
-      window.clearTimeout(hideTimer.current);
-      hideTimer.current = null;
+  const stopAnimation = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
     }
-  }
+  }, []);
 
-  useEffect(() => () => clearHideTimer(), []);
+  const applySwipeDom = useCallback(
+    (offset: number, dragging: boolean, actionOpen: boolean) => {
+      offsetRef.current = offset;
+      const content = contentRef.current;
 
-  function applySwipeDom(
-    offset: number,
-    dragging: boolean,
-    actionOpen: boolean,
-  ) {
-    const content = contentRef.current;
-
-    if (content) {
-      content.dataset.dragging = dragging ? DRAGGING_TRUE : DRAGGING_FALSE;
-      content.style.translate = `${-offset}px`;
-    }
-
-    const action = actionRef.current;
-
-    if (action) {
-      const hidden = !actionOpen || dragging;
-
-      action.inert = hidden;
-      action.setAttribute(
-        'aria-hidden',
-        hidden ? DRAGGING_TRUE : DRAGGING_FALSE,
-      );
-      clearHideTimer();
-      if (offset > 0) {
-        action.style.visibility = 'visible';
-        wasVisible.current = true;
-      } else if (wasVisible.current && !dragging && !prefersReducedMotion()) {
-        hideTimer.current = window.setTimeout(() => {
-          if (actionRef.current) {
-            actionRef.current.style.visibility = 'hidden';
-          }
-
-          wasVisible.current = false;
-          hideTimer.current = null;
-        }, SWIPE_CLOSE_DURATION_MS);
-      } else {
-        action.style.visibility = 'hidden';
-        wasVisible.current = false;
+      if (content) {
+        content.dataset.dragging = dragging ? DRAGGING_TRUE : DRAGGING_FALSE;
+        content.style.translate =
+          offset === 0 ? '0px' : `${(-offset).toFixed(2)}px`;
       }
-    }
-  }
+
+      const action = actionRef.current;
+
+      if (action) {
+        const hidden = !actionOpen || dragging;
+
+        action.inert = hidden;
+        action.setAttribute(
+          'aria-hidden',
+          hidden ? DRAGGING_TRUE : DRAGGING_FALSE,
+        );
+        action.style.visibility = offset > 0.5 ? 'visible' : 'hidden';
+      }
+    },
+    [],
+  );
+
+  const animateTo = useCallback(
+    (targetOffset: number, initialVelocity: number, actionOpen: boolean) => {
+      stopAnimation();
+
+      if (prefersReducedMotion()) {
+        velocityRef.current = 0;
+        applySwipeDom(targetOffset, false, actionOpen);
+
+        return;
+      }
+
+      const params =
+        Math.abs(initialVelocity) > FLICK_VELOCITY_THRESHOLD
+          ? MOMENTUM_SPRING
+          : DEFAULT_SPRING;
+
+      velocityRef.current = initialVelocity;
+      let lastTime = performance.now();
+
+      const tick = (now: number) => {
+        const dt = (now - lastTime) / 1000;
+
+        lastTime = now;
+        const next = stepSpring(
+          offsetRef.current,
+          targetOffset,
+          velocityRef.current,
+          dt,
+          params,
+        );
+
+        velocityRef.current = next.velocity;
+        applySwipeDom(Math.max(0, next.value), false, actionOpen);
+
+        if (next.settled) {
+          rafRef.current = null;
+          applySwipeDom(targetOffset, false, actionOpen);
+
+          return;
+        }
+
+        rafRef.current = requestAnimationFrame(tick);
+      };
+
+      rafRef.current = requestAnimationFrame(tick);
+    },
+    [applySwipeDom, stopAnimation],
+  );
+
+  useEffect(() => () => stopAnimation(), [stopAnimation]);
 
   useLayoutEffect(() => {
-    if (!start.current?.horizontal) {
-      applySwipeDom(restingOffset, false, open);
+    if (start.current?.horizontal) {
+      return;
     }
-  }, [restingOffset, open]);
 
-  function revealOffset(dx: number) {
-    const raw = restingOffset - dx;
+    if (Math.abs(offsetRef.current - restingOffset) < 0.5) {
+      applySwipeDom(restingOffset, false, open);
+    } else {
+      animateTo(restingOffset, velocityRef.current, open);
+    }
+  }, [restingOffset, open, applySwipeDom, animateTo]);
+
+  function revealOffset(baseOffset: number, dx: number) {
+    const raw = baseOffset - dx;
 
     if (raw <= 0) {
       return 0;
@@ -104,7 +190,7 @@ export function useSetSwipe(open: boolean, setOpen: (open: boolean) => void) {
 
     return (
       SET_SWIPE_ACTION_WIDTH +
-      (raw - SET_SWIPE_ACTION_WIDTH) * SWIPE_RUBBERBAND_FACTOR
+      rubberband(raw - SET_SWIPE_ACTION_WIDTH, SET_SWIPE_ACTION_WIDTH, 0.4)
     );
   }
 
@@ -122,12 +208,14 @@ export function useSetSwipe(open: boolean, setOpen: (open: boolean) => void) {
         return;
       }
 
+      stopAnimation();
       start.current = {
         id: pointerId,
         x: clientX,
         y: clientY,
-        time: event.timeStamp,
+        baseOffset: offsetRef.current,
         horizontal: false,
+        samples: [{ x: clientX, time: performance.now() }],
       };
     },
     onPointerMove(event: PointerEvent<HTMLDivElement>) {
@@ -158,7 +246,12 @@ export function useSetSwipe(open: boolean, setOpen: (open: boolean) => void) {
         event.currentTarget.setPointerCapture(event.pointerId);
       }
 
-      applySwipeDom(revealOffset(dx), true, open);
+      origin.samples.push({ x: event.clientX, time: performance.now() });
+      if (origin.samples.length > 10) {
+        origin.samples.shift();
+      }
+
+      applySwipeDom(revealOffset(origin.baseOffset, dx), true, open);
     },
     onPointerUp(event: PointerEvent<HTMLDivElement>) {
       const origin = start.current;
@@ -168,29 +261,34 @@ export function useSetSwipe(open: boolean, setOpen: (open: boolean) => void) {
       }
 
       start.current = null;
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+
       if (!origin.horizontal) {
+        if (Math.abs(offsetRef.current - restingOffset) >= 0.5) {
+          animateTo(restingOffset, 0, open);
+        }
+
         return;
       }
 
       suppressClick.current = true;
-      const dx = event.clientX - origin.x;
-      const elapsed = Math.max(1, event.timeStamp - origin.time);
-      const velocity = -dx / elapsed;
-      const shouldOpen =
-        velocity > SWIPE_VELOCITY_THRESHOLD
-          ? true
-          : velocity < -SWIPE_VELOCITY_THRESHOLD
-            ? false
-            : revealOffset(dx) >= SWIPE_OPEN_THRESHOLD;
+      const velocity = computeReleaseVelocityX(
+        origin.samples,
+        performance.now(),
+      );
+      const projected = offsetRef.current + projectMomentum(velocity, 0.992);
+      const shouldOpen = projected >= SWIPE_OPEN_THRESHOLD;
 
-      applySwipeDom(shouldOpen ? SET_SWIPE_ACTION_WIDTH : 0, false, shouldOpen);
+      animateTo(shouldOpen ? SET_SWIPE_ACTION_WIDTH : 0, velocity, shouldOpen);
       if (open !== shouldOpen) {
         setOpen(shouldOpen);
       }
     },
     onPointerCancel() {
       start.current = null;
-      applySwipeDom(restingOffset, false, open);
+      animateTo(restingOffset, 0, open);
     },
     onClickCapture(event: MouseEvent<HTMLDivElement>) {
       if (suppressClick.current && event.detail > 0) {

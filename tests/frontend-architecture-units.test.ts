@@ -33,28 +33,25 @@ import {
 } from '../frontend/src/lib/earlyFetch';
 import { fixture } from './helpers/fixture';
 
-test('parseRouteLocationは日付・タブ・指標を安全に解釈し不正値は既定値へ戻す', () => {
+test('parseRouteLocationは日付・分析指標・対象種目IDを安全に解釈し不正値は既定値へ戻す', () => {
   assert.deepEqual(
     parseRouteLocation(
-      '?date=2026-11-15&tab=analysis&metric=volume',
+      '?date=2026-11-15&metric=volume&exercise=ex-bench',
       '2026-11-01',
     ),
     {
       date: '2026-11-15',
-      historyView: 'analysis',
-      historyMetric: 'volume',
+      analysisMetric: 'volume',
+      analysisExerciseId: 'ex-bench',
     },
   );
 
   assert.deepEqual(
-    parseRouteLocation(
-      '?date=2026-02-30&tab=unknown&metric=invalid',
-      '2026-11-01',
-    ),
+    parseRouteLocation('?date=2026-02-30&metric=invalid', '2026-11-01'),
     {
       date: '2026-11-01',
-      historyView: 'history',
-      historyMetric: 'sets',
+      analysisMetric: 'sets',
+      analysisExerciseId: '',
     },
   );
 });
@@ -280,16 +277,13 @@ test('earlyFetchは初期URLとlocalStorageキャッシュから先行取得対�
       { path: 'record-day?date=2026-12-20', etag: '"11"' },
     ],
   );
-  assert.deepEqual(
-    resolveInitialEarlyTargets('/history', '?tab=analysis', today),
-    [
-      { path: 'bootstrap', etag: '"12"' },
-      {
-        path: `analytics/overview?start=${analysisRange.start}&end=${analysisRange.end}`,
-        etag: '"12"',
-      },
-    ],
-  );
+  assert.deepEqual(resolveInitialEarlyTargets('/analysis', '', today), [
+    { path: 'bootstrap', etag: '"12"' },
+    {
+      path: `analytics/overview?start=${analysisRange.start}&end=${analysisRange.end}`,
+      etag: '"12"',
+    },
+  ]);
 
   const requested: Array<{ url: string; etag?: string }> = [];
   const fakeFetch = (async (

@@ -84,6 +84,12 @@ export {
 
 export { changeThemeAtom, themeAtom, themes, type Theme } from './themeAtoms';
 
+export {
+  changeKeepAwakeAtom,
+  keepAwakeAtom,
+  restTimerRunningAtom,
+} from './wakeLockAtoms';
+
 export type { UpdateJournal, UpdateSet } from './types';
 
 export { useStoredDrafts, useViewResource } from './useCachedResource';

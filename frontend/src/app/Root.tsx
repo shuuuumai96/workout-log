@@ -50,22 +50,18 @@ function subscribeToSystemTheme(onChange: () => void) {
   return () => systemTheme.removeEventListener('change', onChange);
 }
 
-const INITIAL_CHUNK_PRELOADERS: Record<string, (search: string) => void> = {
-  '/history': (search) => {
-    if (new URLSearchParams(search).get('tab') !== 'analysis') {
-      return;
-    }
-
+const INITIAL_CHUNK_PRELOADERS: Record<string, () => void> = {
+  '/analysis': () => {
     preloadAnalysisChunks();
   },
 };
 
-function preloadInitialChunks(pathname: string, search: string) {
+function preloadInitialChunks(pathname: string) {
   if (!Object.hasOwn(INITIAL_CHUNK_PRELOADERS, pathname)) {
     return;
   }
 
-  INITIAL_CHUNK_PRELOADERS[pathname](search);
+  INITIAL_CHUNK_PRELOADERS[pathname]();
 }
 
 /** 初期データの先行取得・グローバルエラー監視・Service Worker登録を行う。 */
@@ -73,7 +69,7 @@ export function initializeApp() {
   const initial = initialLocation();
 
   preloadInitialJournal(initial.pathname, initial.search, localDate());
-  preloadInitialChunks(initial.pathname, initial.search);
+  preloadInitialChunks(initial.pathname);
 
   window.addEventListener(WINDOW_ERROR_EVENT, (event) => {
     logUnexpectedError(

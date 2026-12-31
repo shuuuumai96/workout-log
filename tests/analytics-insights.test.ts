@@ -16,7 +16,9 @@ import {
   buildExerciseChartPoints,
   buildOverviewBuckets,
   buildPersonalRecords,
+  computeOverviewBucketAverage,
   metricsForExercise,
+  summarizeExerciseProgress,
 } from '../frontend/src/features/history/analyticsModel.js';
 
 function createMixedTrainingState() {
@@ -333,6 +335,26 @@ test('期間バケット・種目別指標フィルタ・自己ベスト算出�
   assert.equal(pacePoints.length, 1);
   assert.equal(pacePoints[0]?.formattedValue, '5分00秒');
   assert.equal(pacePoints[0]?.unit, '/km');
+
+  const avgSets = computeOverviewBucketAverage(monthly.buckets, 'sets');
+
+  assert.ok(avgSets !== null && avgSets > 0);
+  assert.equal(computeOverviewBucketAverage([], 'sets'), null);
+
+  const bench1rmPoints = buildExerciseChartPoints(
+    bench,
+    benchDetail.sessions,
+    'estimated_1rm',
+  );
+  const benchProgress = summarizeExerciseProgress(
+    bench1rmPoints,
+    'estimated_1rm',
+    'kg',
+  );
+
+  assert.equal(benchProgress.latestPoint?.date, '2026-11-09');
+  assert.equal(benchProgress.bestPoint?.date, '2026-11-09');
+  assert.equal(benchProgress.progressDelta?.improved, true);
 });
 
 test('器具と記録方式が食い違う編集済み種目でも SQLite 集計と shared/analytics.ts が一致する', () => {

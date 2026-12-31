@@ -11,12 +11,16 @@ export function ExercisePickerSheet({
   exercises,
   activeExercises,
   selectedExerciseId,
+  title = '分析する種目を選択',
+  allDescription = '全体のペースと部位バランスを表示',
   onSelect,
   onClose,
 }: {
   exercises: readonly ExerciseRecord[];
   activeExercises: readonly AnalyticsActiveExerciseData[];
   selectedExerciseId: string;
+  title?: string;
+  allDescription?: string;
   onSelect: (exerciseId: string) => void;
   onClose: () => void;
 }) {
@@ -72,11 +76,7 @@ export function ExercisePickerSheet({
   }, [exercises, activeById, query]);
 
   return (
-    <BottomSheet
-      title="分析する種目を選択"
-      closeLabel="閉じる"
-      onClose={onClose}
-    >
+    <BottomSheet title={title} closeLabel="閉じる" onClose={onClose}>
       <div className="space-y-3 pb-4">
         <input
           type="search"
@@ -100,7 +100,7 @@ export function ExercisePickerSheet({
                   すべての種目
                 </span>
                 <span className="block text-xs text-app-ink/55">
-                  全体のペースと部位バランスを表示
+                  {allDescription}
                 </span>
               </div>
               {selectedExerciseId === '' && (

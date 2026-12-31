@@ -15,7 +15,7 @@ export function BottomSheet({
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const { dismiss, stopAnimation, handleProps } = useSheetDrag(
+  const { dismiss, stopAnimation, handleProps, bodyProps } = useSheetDrag(
     dialogRef,
     onClose,
   );
@@ -59,6 +59,7 @@ export function BottomSheet({
           }
         }
       }}
+      {...bodyProps}
     >
       <div className="touch-none select-none" {...handleProps}>
         <div

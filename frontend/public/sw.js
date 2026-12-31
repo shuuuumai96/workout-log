@@ -33,6 +33,7 @@ const SHELL_PATHS = new Set([
   '/record',
   '/record/exercises',
   '/history',
+  '/analysis',
   '/settings',
   '/exercises',
   '/templates',

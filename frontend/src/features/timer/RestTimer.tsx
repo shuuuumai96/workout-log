@@ -1,7 +1,9 @@
+import { useSetAtom } from 'jotai';
 import { Button } from 'konsta/react';
-import { memo, useCallback, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { CloseIcon } from '../../components/Icons';
 import { useDismissibleLayer } from '../../components/useDismissibleLayer';
+import { restTimerRunningAtom } from '../../journal';
 import { formatRestTime, RestDurationEditor } from './RestDurationEditor';
 import { useRestTimer, type AutoStartTrigger } from './useRestTimer';
 
@@ -20,11 +22,18 @@ export const RestTimer = memo(function RestTimer({
   onChangeExerciseRestSeconds?: (seconds: number) => void;
   autoStartTrigger?: AutoStartTrigger | null;
 }) {
+  const setTimerRunning = useSetAtom(restTimerRunningAtom);
   const timer = useRestTimer({
     exerciseId,
     exerciseRestSeconds,
     autoStartTrigger,
   });
+
+  useEffect(() => {
+    setTimerRunning(timer.running);
+
+    return () => setTimerRunning(false);
+  }, [timer.running, setTimerRunning]);
 
   return shown ? (
     <RestTimerRow

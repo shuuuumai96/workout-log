@@ -14,6 +14,7 @@ const navItems = [
   ['/', 'ホーム'],
   ['/record', '記録'],
   ['/history', '履歴'],
+  ['/analysis', '分析'],
   ['/settings', '設定'],
 ] as const;
 
@@ -22,6 +23,7 @@ function NavigationIcon({ index, active }: { index: number; active: boolean }) {
     'M3 10 12 3l9 7v10H3z M9 20v-7h6v7',
     'M5 4h14v17H5z M9 2v4 M15 2v4 M8 11h8 M8 15h8',
     'M4 5h16v16H4z M4 9h16 M8 2v5 M16 2v5 M8 13h2 M14 13h2 M8 17h2',
+    'M4 19h16 M7 16v-5 M12 16V8 M17 16v-9',
     'M5 6h14 M5 12h14 M5 18h14 M9 3v6 M15 9v6 M9 15v6',
   ];
 
@@ -77,10 +79,12 @@ export function AppHeader({
   pathname,
   date,
   onPrefetchRoute,
+  onRepressActiveTab,
 }: {
   pathname: string;
   date: string;
   onPrefetchRoute?: (path: string) => void;
+  onRepressActiveTab?: () => void;
 }) {
   return (
     <>
@@ -124,7 +128,9 @@ export function AppHeader({
                   onFocus: () => onPrefetchRoute?.(path),
                   onTouchStart: () => onPrefetchRoute?.(path),
                   onClick: () => {
-                    if (!active) {
+                    if (active) {
+                      onRepressActiveTab?.();
+                    } else {
                       triggerHaptic('selection');
                     }
                   },

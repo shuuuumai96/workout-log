@@ -31,6 +31,7 @@ type DragSession = {
   startY: number;
   baseOffsetY: number;
   active: boolean;
+  fromBody: boolean;
   samples: PointerSample[];
 };
 
@@ -41,12 +42,20 @@ function prefersReducedMotion(): boolean {
   );
 }
 
-function computeReleaseVelocity(samples: PointerSample[]): number {
+function computeReleaseVelocity(
+  samples: PointerSample[],
+  releaseTime: number,
+): number {
   if (samples.length < 2) {
     return 0;
   }
 
   const latest = samples[samples.length - 1];
+
+  if (releaseTime - latest.time > VELOCITY_WINDOW_MS) {
+    return 0;
+  }
+
   const cutoff = latest.time - VELOCITY_WINDOW_MS;
   let oldest = samples[0];
 
@@ -177,7 +186,10 @@ export function useSheetDrag(
     [animateTo, dialogRef, onClose],
   );
 
-  const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
+  const startDragSession = (
+    event: ReactPointerEvent<HTMLElement>,
+    fromBody: boolean,
+  ) => {
     if (event.button !== 0 && event.pointerType === 'mouse') {
       return;
     }
@@ -188,15 +200,50 @@ export function useSheetDrag(
       return;
     }
 
+    if (fromBody) {
+      if (event.pointerType === 'mouse') {
+        return;
+      }
+
+      const dialog = dialogRef.current;
+
+      if (!dialog || dialog.scrollTop > 0) {
+        return;
+      }
+
+      let cursor = target;
+
+      while (cursor && cursor !== dialog) {
+        if (cursor.scrollTop > 0) {
+          return;
+        }
+
+        cursor = cursor.parentElement;
+      }
+    }
+
     stopAnimation();
-    event.currentTarget.setPointerCapture(event.pointerId);
+    if (!fromBody) {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+
     dragRef.current = {
       pointerId: event.pointerId,
       startY: event.clientY,
       baseOffsetY: offsetYRef.current,
       active: false,
+      fromBody,
       samples: [{ y: event.clientY, time: performance.now() }],
     };
+  };
+
+  const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
+    event.stopPropagation();
+    startDragSession(event, false);
+  };
+
+  const onBodyPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
+    startDragSession(event, true);
   };
 
   const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
@@ -211,6 +258,16 @@ export function useSheetDrag(
     if (!session.active) {
       if (Math.abs(rawDelta) < DRAG_HYSTERESIS_PX) {
         return;
+      }
+
+      if (session.fromBody) {
+        if (rawDelta <= 0 || (dialogRef.current?.scrollTop ?? 0) > 0) {
+          dragRef.current = null;
+
+          return;
+        }
+
+        event.currentTarget.setPointerCapture(event.pointerId);
       }
 
       session.active = true;
@@ -251,7 +308,7 @@ export function useSheetDrag(
       return;
     }
 
-    const velocity = computeReleaseVelocity(session.samples);
+    const velocity = computeReleaseVelocity(session.samples, performance.now());
     const height =
       dialogRef.current?.getBoundingClientRect().height ||
       SHEET_HEIGHT_FALLBACK;
@@ -274,6 +331,12 @@ export function useSheetDrag(
     stopAnimation,
     handleProps: {
       onPointerDown,
+      onPointerMove,
+      onPointerUp: onPointerEnd,
+      onPointerCancel: onPointerEnd,
+    },
+    bodyProps: {
+      onPointerDown: onBodyPointerDown,
       onPointerMove,
       onPointerUp: onPointerEnd,
       onPointerCancel: onPointerEnd,

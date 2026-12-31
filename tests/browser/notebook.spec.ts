@@ -250,8 +250,9 @@ test('日別ノートで全メモを読み、週・前回へ移動して日付�
   ).toBeInViewport();
   await page.getByText('絞り込み', { exact: true }).click();
   await page
-    .getByRole('combobox', { name: 'セットの状態', exact: true })
-    .selectOption('completed');
+    .getByRole('group', { name: 'セットの状態' })
+    .getByRole('button', { name: '完了済み', exact: true })
+    .click();
   await expect(page.locator('.notebook-set')).toHaveCount(2);
   await expect(page.locator('.history-list')).not.toContainText('入力途中');
   await page.setViewportSize({ width: 320, height: 844 });
@@ -328,20 +329,30 @@ test('分析タブで全体バランスから種目別詳細へ遷移し、種�
   await replaceTestDatabase(request, data);
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/history');
-  await page.getByRole('tab', { name: '分析', exact: true }).click();
+  await page.goto('/analysis');
 
-  // 全体ビューでは意味のない最大重量・推定1RMを出さず、全体指標と部位バランスを表示する
+  // 全体ビューでは意味のない最大重量・推定1RMを出さず、2×2タイルを兼ねた全体指標と部位バランスを表示する
   const overviewMetrics = page.getByRole('group', { name: '全体の指標' });
+  const chartSection = page.getByRole('region', { name: '全体の推移' });
 
   await expect(overviewMetrics).toBeVisible();
-  await expect(overviewMetrics).toContainText('セット数');
+  const chartBox = (await chartSection.boundingBox())!;
+  const metricsBox = (await overviewMetrics.boundingBox())!;
+
+  expect(metricsBox.y - (chartBox.y + chartBox.height)).toBeGreaterThanOrEqual(
+    12,
+  );
+  await expect(overviewMetrics).toContainText('完了セット数');
   await expect(overviewMetrics).toContainText('総負荷量');
   await expect(overviewMetrics).not.toContainText('推定1RM');
   await expect(overviewMetrics).not.toContainText('最大重量');
   await expect(
     page.getByRole('region', { name: '部位別のバランス' }),
   ).toContainText('背中');
+
+  // タイルタップでチャート指標を切り替えられる
+  await overviewMetrics.getByRole('button', { name: /総負荷量/ }).click();
+  await expect(page.locator('.history-chart-title')).toContainText('総負荷量');
 
   // 部位タップで絞り込みと解除ができる
   await page

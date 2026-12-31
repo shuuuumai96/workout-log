@@ -30,7 +30,6 @@ type PendingEarlyFetch = {
 };
 
 type RouteTargetResolver = (search: string, today: string) => EarlyFetchTarget;
-type HistoryTabKey = 'analysis' | 'history';
 
 const pendingEarlyFetches = new Map<string, PendingEarlyFetch>();
 
@@ -181,26 +180,12 @@ const resolveHistoryListTarget: RouteTargetResolver = () => {
   };
 };
 
-const HISTORY_TAB_TARGET_RESOLVERS: Record<HistoryTabKey, RouteTargetResolver> =
-  {
-    analysis: resolveAnalyticsTarget,
-    history: resolveHistoryListTarget,
-  };
-
-const resolveHistoryTarget: RouteTargetResolver = (search, today) => {
-  const tab: HistoryTabKey =
-    new URLSearchParams(search).get('tab') === 'analysis'
-      ? 'analysis'
-      : 'history';
-
-  return HISTORY_TAB_TARGET_RESOLVERS[tab](search, today);
-};
-
 const EARLY_ROUTE_RESOLVERS: Record<string, RouteTargetResolver> = {
   '/': resolveHomeTarget,
   '/record': resolveRecordTarget,
   '/record/exercises': resolveRecordTarget,
-  '/history': resolveHistoryTarget,
+  '/history': resolveHistoryListTarget,
+  '/analysis': resolveAnalyticsTarget,
 };
 
 /** 初期URLに対応する先行取得対象（APIパスとキャッシュ済みETag）を解決する。 */

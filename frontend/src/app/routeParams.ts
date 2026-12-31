@@ -5,6 +5,7 @@ export const ROUTE_PATHS = {
   record: '/record',
   recordExercises: '/record/exercises',
   history: '/history',
+  analysis: '/analysis',
   settings: '/settings',
   exercises: '/exercises',
   templates: '/templates',
@@ -15,28 +16,25 @@ export const RECORD_ROUTE_PATHS = new Set<string>([
   ROUTE_PATHS.recordExercises,
 ]);
 
-export type HistoryViewTab = 'history' | 'analysis';
+export type AnalysisInitialMetric = 'sets' | 'volume' | 'days' | 'cardio';
 
-export type HistoryInitialMetric = 'sets' | 'volume' | 'days' | 'cardio';
-
-const VALID_HISTORY_METRICS = new Set<string>([
+const VALID_ANALYSIS_METRICS = new Set<string>([
   'sets',
   'volume',
   'days',
   'cardio',
 ]);
 
-/** URLのクエリ文字列から記録日・履歴タブ・分析初期指標を安全に解釈する。 */
+/** URLのクエリ文字列から記録日・分析初期指標・対象種目IDを安全に解釈する。 */
 export function parseRouteLocation(search: string, fallbackDate: string) {
   const params = new URLSearchParams(search);
   const date = parseValidIsoDate(params.get('date')) ?? fallbackDate;
-  const historyView: HistoryViewTab =
-    params.get('tab') === 'analysis' ? 'analysis' : 'history';
   const metricParam = params.get('metric');
-  const historyMetric: HistoryInitialMetric =
-    metricParam && VALID_HISTORY_METRICS.has(metricParam)
-      ? (metricParam as HistoryInitialMetric)
+  const analysisMetric: AnalysisInitialMetric =
+    metricParam && VALID_ANALYSIS_METRICS.has(metricParam)
+      ? (metricParam as AnalysisInitialMetric)
       : 'sets';
+  const analysisExerciseId = params.get('exercise')?.trim() || '';
 
-  return { date, historyView, historyMetric };
+  return { date, analysisMetric, analysisExerciseId };
 }

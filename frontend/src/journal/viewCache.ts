@@ -359,37 +359,6 @@ const preloadRecordRoute: RoutePreloader = (search, today) => {
   preloadRecordDay(date);
 };
 
-const HISTORY_TAB_PRELOADERS: Record<
-  'analysis' | 'history',
-  (today: string) => void
-> = {
-  analysis: (today) => {
-    void analyticsOverviewResource
-      .load(defaultAnalysisRange(today))
-      .catch((error) => {
-        logClassifiedError(
-          '初期ルートの分析概要プリロードに失敗しました',
-          error,
-          isExpectedRequestError,
-        );
-      });
-  },
-  history: () => {
-    void historyPageResource
-      .load({
-        completion: 'all',
-        limit: DEFAULT_HISTORY_LIMIT,
-      })
-      .catch((error) => {
-        logClassifiedError(
-          '初期ルートの履歴一覧プリロードに失敗しました',
-          error,
-          isExpectedRequestError,
-        );
-      });
-  },
-};
-
 const ROUTE_PRELOADERS: Record<string, RoutePreloader> = {
   '/': (_search, today) => {
     void homeOverviewResource
@@ -404,13 +373,30 @@ const ROUTE_PRELOADERS: Record<string, RoutePreloader> = {
   },
   '/record': preloadRecordRoute,
   '/record/exercises': preloadRecordRoute,
-  '/history': (search, today) => {
-    const tab =
-      new URLSearchParams(search).get('tab') === 'analysis'
-        ? 'analysis'
-        : 'history';
-
-    HISTORY_TAB_PRELOADERS[tab](today);
+  '/history': () => {
+    void historyPageResource
+      .load({
+        completion: 'all',
+        limit: DEFAULT_HISTORY_LIMIT,
+      })
+      .catch((error) => {
+        logClassifiedError(
+          '初期ルートの履歴一覧プリロードに失敗しました',
+          error,
+          isExpectedRequestError,
+        );
+      });
+  },
+  '/analysis': (_search, today) => {
+    void analyticsOverviewResource
+      .load(defaultAnalysisRange(today))
+      .catch((error) => {
+        logClassifiedError(
+          '初期ルートの分析概要プリロードに失敗しました',
+          error,
+          isExpectedRequestError,
+        );
+      });
   },
 };
 

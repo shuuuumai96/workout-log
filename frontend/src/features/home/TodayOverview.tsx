@@ -163,7 +163,7 @@ export function TodayOverview({
           sparklineLabel="過去7日間の有酸素運動時間"
           metric="duration_seconds"
           points={overview.week}
-          accentClass="text-emerald-600/80 dark:text-emerald-400/80"
+          accentClass="text-cyan-600/85 dark:text-cyan-400/85"
           onOpenAnalytics={
             onOpenAnalytics ? () => onOpenAnalytics('cardio') : undefined
           }

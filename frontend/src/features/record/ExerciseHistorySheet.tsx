@@ -1,9 +1,11 @@
+import { Button } from 'konsta/react';
 import { useMemo } from 'react';
 import { useAtomValue } from 'jotai';
 import { groupBy } from '../../../../shared/recordIndex';
 import type { ExerciseRecord, SetData } from '../../../../shared/schemas';
 import { SET_TYPES } from '../../../../shared/setFields';
 import { BottomSheet } from '../../components/BottomSheet';
+import { ChevronIcon } from '../../components/Icons';
 import { RetryAlert } from '../../components/RetryAlert';
 import {
   EMPTY_HISTORY_PAGE,
@@ -23,12 +25,14 @@ export function ExerciseHistorySheet({
   currentDate,
   unit,
   timeUnit,
+  onOpenAnalysis,
   onClose,
 }: {
   exercise: ExerciseRecord;
   currentDate: string;
   unit: WeightUnit;
   timeUnit: TimeUnit;
+  onOpenAnalysis?: (exerciseId: string) => void;
   onClose: () => void;
 }) {
   const revision = useAtomValue(journalRevisionAtom);
@@ -89,12 +93,30 @@ export function ExerciseHistorySheet({
       onClose={onClose}
     >
       <div className="space-y-4">
-        <p className="m-0 text-xs text-app-ink/55">
-          {exercise.muscle_group} · {equipmentNames[exercise.equipment]}
-          {exercise.setting_note.trim()
-            ? ` · 設定: ${exercise.setting_note}`
-            : ''}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="m-0 text-xs text-app-ink/55">
+            {exercise.muscle_group} · {equipmentNames[exercise.equipment]}
+            {exercise.setting_note.trim()
+              ? ` · 設定: ${exercise.setting_note}`
+              : ''}
+          </p>
+          {onOpenAnalysis && (
+            <Button
+              rounded
+              inline
+              clear
+              className="h-8! shrink-0 gap-0.5 px-2! text-xs! font-semibold!"
+              colors={{ textIos: 'text-app-action' }}
+              onClick={() => {
+                onClose();
+                onOpenAnalysis(exercise.id);
+              }}
+            >
+              <span>推移グラフを見る</span>
+              <ChevronIcon direction="right" className="size-3.5" />
+            </Button>
+          )}
+        </div>
 
         {resource.error && (
           <RetryAlert message={resource.error} onRetry={resource.reload} />

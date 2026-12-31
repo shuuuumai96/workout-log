@@ -4,6 +4,7 @@ import { formatPace, pace } from '../../../../shared/domain';
 import type { ExerciseRecord, SetData } from '../../../../shared/schemas';
 import { copyableSetValues } from '../../journal';
 import { SET_TYPE_LABELS } from '../../lib/labels';
+import { triggerHaptic } from '../../lib/nativeBridge';
 import { prefersReducedMotion } from '../../lib/useReducedMotion';
 import { SetNumberInput, useRecordEditor } from './RecordEditorContext';
 import {
@@ -136,7 +137,7 @@ export const SetRow = memo(function SetRow({
         </div>
         <div
           ref={swipe.contentRef}
-          className="set-swipe-content relative z-10 touch-pan-y touch-pinch-zoom bg-app-panel motion-safe:data-[dragging=false]:transition-[translate] motion-safe:duration-200 motion-safe:ease-(--motion-ease-out)"
+          className="set-swipe-content relative z-10 touch-pan-y touch-pinch-zoom bg-app-panel"
           data-dragging="false"
           style={{ translate: `${-swipe.offset}px` }}
           {...swipe.handlers}
@@ -181,7 +182,12 @@ export const SetRow = memo(function SetRow({
               className="previous-value w-full! min-w-0! px-0! text-xs! font-normal! text-app-ink/60! whitespace-normal!"
               disabled={!previous}
               title="前回の値をこのセットにコピー"
-              onClick={() => previous && patch(copyableSetValues(previous))}
+              onClick={() => {
+                if (previous) {
+                  triggerHaptic('selection');
+                  patch(copyableSetValues(previous));
+                }
+              }}
             >
               {previousLabel(previous, exercise, factor, timeUnit)}
             </Button>
@@ -236,7 +242,8 @@ export const SetRow = memo(function SetRow({
                     type="button"
                     aria-label={`−${weightStepDisplay}${unit}`}
                     className="h-full cursor-pointer px-2.5 text-xs font-semibold text-app-ink tabular-nums active:bg-app-ink/8"
-                    onClick={() =>
+                    onClick={() => {
+                      triggerHaptic('selection');
                       patch({
                         [weightField]: stepSetWeight(
                           set,
@@ -244,8 +251,8 @@ export const SetRow = memo(function SetRow({
                           -1,
                           unit,
                         ),
-                      })
-                    }
+                      });
+                    }}
                   >
                     −{weightStepDisplay}
                   </button>
@@ -253,11 +260,12 @@ export const SetRow = memo(function SetRow({
                     type="button"
                     aria-label={`+${weightStepDisplay}${unit}`}
                     className="h-full cursor-pointer px-2.5 text-xs font-semibold text-app-ink tabular-nums active:bg-app-ink/8"
-                    onClick={() =>
+                    onClick={() => {
+                      triggerHaptic('selection');
                       patch({
                         [weightField]: stepSetWeight(set, weightField, 1, unit),
-                      })
-                    }
+                      });
+                    }}
                   >
                     +{weightStepDisplay}
                   </button>
@@ -290,7 +298,10 @@ export const SetRow = memo(function SetRow({
                   type="button"
                   aria-label="−1レップ"
                   className="h-full cursor-pointer px-2.5 text-xs font-semibold text-app-ink tabular-nums active:bg-app-ink/8"
-                  onClick={() => patch({ reps: stepSetReps(set, -1) })}
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    patch({ reps: stepSetReps(set, -1) });
+                  }}
                 >
                   −1回
                 </button>
@@ -298,7 +309,10 @@ export const SetRow = memo(function SetRow({
                   type="button"
                   aria-label="+1レップ"
                   className="h-full cursor-pointer px-2.5 text-xs font-semibold text-app-ink tabular-nums active:bg-app-ink/8"
-                  onClick={() => patch({ reps: stepSetReps(set, 1) })}
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    patch({ reps: stepSetReps(set, 1) });
+                  }}
                 >
                   +1回
                 </button>

@@ -139,12 +139,13 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-  Tab["共通下部タブバー\n(ホーム / 記録 / 履歴 / 設定)"]
+  Tab["共通下部タブバー\n(ホーム / 記録 / 履歴 / 分析 / 設定)"]
 
   SCR01["SCR-01: ホーム\n/"]
   SCR02["SCR-02: 日別記録\n/record?date=YYYY-MM-DD"]
   SCR03["SCR-03: 種目選択\n/record/exercises?date=YYYY-MM-DD"]
-  SCR04["SCR-04: 履歴・分析\n/history"]
+  SCR04["SCR-04: 履歴\n/history"]
+  SCR04B["SCR-04B: 分析\n/analysis"]
   SCR05["SCR-05: 設定\n/settings"]
   SCR06["SCR-06: 種目の管理\n/exercises"]
   SCR07["SCR-07: テンプレート管理\n/templates"]
@@ -157,6 +158,7 @@ flowchart TD
   Tab --> SCR01
   Tab --> SCR02
   Tab --> SCR04
+  Tab --> SCR04B
   Tab --> SCR05
 
   SCR01 -- "今日の記録を開く / 記録日・直近記録を選択" --> SCR02

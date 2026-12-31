@@ -14,7 +14,11 @@ import {
   loadExerciseLibrary,
   loadExerciseSelection,
 } from '../features/exercises';
-import { History } from '../features/history';
+import {
+  History,
+  loadAnalysisPage,
+  preloadAnalysisChunks,
+} from '../features/history';
 import { Home } from '../features/home';
 import { Record } from '../features/record';
 import { Settings } from '../features/settings';
@@ -25,15 +29,19 @@ import {
 } from '../features/templates';
 import { RestTimer } from '../features/timer';
 import {
+  analyticsOverviewResource,
   clearRecordPreviewAtom,
   ensureRecordDayAtom,
   historyPageResource,
   homeOverviewResource,
   journalReadyAtom,
   journalRevisionAtom,
+  keepAwakeAtom,
+  restTimerRunningAtom,
 } from '../journal';
-import { DEFAULT_HISTORY_LIMIT } from '../lib/earlyFetch';
+import { DEFAULT_HISTORY_LIMIT, defaultAnalysisRange } from '../lib/earlyFetch';
 import { registerAndroidBackHandler } from '../lib/nativeBridge';
+import { prefersReducedMotion } from '../lib/useReducedMotion';
 import { AppHeader } from './AppHeader';
 import { DraftNotice } from './DraftNotice';
 import { JournalFeedback } from './JournalFeedback';
@@ -44,10 +52,20 @@ import {
 } from './routeParams';
 import { ROUTE_FALLBACK, SettingsSubPage } from './SettingsSubPage';
 import { usePageMotion } from './usePageMotion';
+import { useScreenWakeLock } from './useScreenWakeLock';
 
+const AnalysisPage = lazy(loadAnalysisPage);
 const ExerciseLibrary = lazy(loadExerciseLibrary);
 const ExerciseSelection = lazy(loadExerciseSelection);
 const TemplateLibrary = lazy(loadTemplateLibrary);
+
+const TAB_SCROLL_KEYS = new Set<string>([
+  ROUTE_PATHS.home,
+  ROUTE_PATHS.record,
+  ROUTE_PATHS.history,
+  ROUTE_PATHS.analysis,
+  ROUTE_PATHS.settings,
+]);
 
 type RoutePrefetchContext = {
   revision: number;
@@ -73,6 +91,12 @@ const ROUTE_PREFETCHERS: Record<string, RoutePrefetcher> = {
       .load({ completion: 'all', limit: DEFAULT_HISTORY_LIMIT }, revision)
       .catch(() => undefined);
   },
+  [ROUTE_PATHS.analysis]: ({ revision }) => {
+    preloadAnalysisChunks();
+    void analyticsOverviewResource
+      .load(defaultAnalysisRange(localDate()), revision)
+      .catch(() => undefined);
+  },
 };
 
 const renderRestTimer = (props: {
@@ -87,6 +111,8 @@ const renderRestTimer = (props: {
 export default function App() {
   const ready = useAtomValue(journalReadyAtom);
   const revision = useAtomValue(journalRevisionAtom);
+  const keepAwake = useAtomValue(keepAwakeAtom);
+  const restTimerRunning = useAtomValue(restTimerRunningAtom);
   const clearPreview = useSetAtom(clearRecordPreviewAtom);
   const ensureRecordDay = useSetAtom(ensureRecordDayAtom);
   const [rememberedDate, setDate] = useState(localDate);
@@ -101,9 +127,19 @@ export default function App() {
     setRecordOpened(true);
   }
 
+  useScreenWakeLock({
+    enabled: keepAwake,
+    active: RECORD_ROUTE_PATHS.has(pathname) || restTimerRunning,
+    idleExempt: restTimerRunning,
+  });
+
   const pageContent = usePageMotion(pathname);
   const scrollArea = useRef<HTMLElement>(null);
+  const tabScrollTopRef = useRef(new Map<string, number>());
+  const activePathnameRef = useRef(pathname);
   const navigate = useNavigate();
+
+  activePathnameRef.current = pathname;
 
   useEffect(
     () =>
@@ -127,7 +163,7 @@ export default function App() {
       }),
     [navigate, pathname],
   );
-  const { date, historyView, historyMetric } = parseRouteLocation(
+  const { date, analysisMetric, analysisExerciseId } = parseRouteLocation(
     location.search,
     rememberedDate,
   );
@@ -149,16 +185,45 @@ export default function App() {
     [ready, revision, date, ensureRecordDay],
   );
 
+  const handleScroll = useCallback(() => {
+    const currentPath = activePathnameRef.current;
+
+    if (!TAB_SCROLL_KEYS.has(currentPath) || !scrollArea.current) {
+      return;
+    }
+
+    tabScrollTopRef.current.set(currentPath, scrollArea.current.scrollTop);
+  }, []);
+
+  const handleRepressActiveTab = useCallback(() => {
+    tabScrollTopRef.current.set(pathname, 0);
+    scrollArea.current?.scrollTo({
+      top: 0,
+      left: 0,
+      behavior: prefersReducedMotion() ? 'instant' : 'smooth',
+    });
+  }, [pathname]);
+
   useLayoutEffect(() => {
     // 新しい画面を描画する前に位置を確定し、途中の位置が一瞬見えるのを防ぐ。
     const target = document.getElementById(location.hash.slice(1));
 
     if (target) {
       target.scrollIntoView({ block: 'start', behavior: 'instant' });
-    } else {
-      scrollArea.current?.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+
+      return;
     }
-  }, [location.key, location.hash, waitingForJournal]);
+
+    const savedScrollTop = TAB_SCROLL_KEYS.has(pathname)
+      ? (tabScrollTopRef.current.get(pathname) ?? 0)
+      : 0;
+
+    scrollArea.current?.scrollTo({
+      top: savedScrollTop,
+      left: 0,
+      behavior: 'instant',
+    });
+  }, [location.key, location.hash, pathname, waitingForJournal]);
 
   function openSelection(value: string) {
     setDate(value);
@@ -170,6 +235,16 @@ export default function App() {
     navigate(`${ROUTE_PATHS.record}?date=${value}`);
   }
 
+  const openExerciseAnalysis = useCallback(
+    (exerciseId: string) => {
+      preloadAnalysisChunks();
+      navigate(
+        `${ROUTE_PATHS.analysis}?exercise=${encodeURIComponent(exerciseId)}`,
+      );
+    },
+    [navigate],
+  );
+
   const backToSettings = () => navigate(ROUTE_PATHS.settings);
 
   return (
@@ -178,9 +253,11 @@ export default function App() {
         pathname={pathname}
         date={date}
         onPrefetchRoute={prefetchRoute}
+        onRepressActiveTab={handleRepressActiveTab}
       />
       <main
         ref={scrollArea}
+        onScroll={handleScroll}
         className="app-scroll isolate overflow-x-hidden overflow-y-auto overscroll-y-none scrollbar-gutter-stable"
       >
         <div
@@ -207,9 +284,7 @@ export default function App() {
                   onSelectDate={selectDate}
                   onStartRecord={openSelection}
                   onOpenAnalytics={(metric) =>
-                    navigate(
-                      `${ROUTE_PATHS.history}?tab=analysis&metric=${metric}`,
-                    )
+                    navigate(`${ROUTE_PATHS.analysis}?metric=${metric}`)
                   }
                   menuBoard={
                     <HomeMenuBoard
@@ -237,6 +312,7 @@ export default function App() {
                       });
                     }}
                     onPickExercise={() => openSelection(date)}
+                    onOpenExerciseAnalysis={openExerciseAnalysis}
                     renderTimer={renderRestTimer}
                     renderMenuBoard={({
                       date: targetDate,
@@ -272,11 +348,17 @@ export default function App() {
                 </Suspense>
               )}
               {pathname === ROUTE_PATHS.history && (
-                <History
-                  onSelectDate={selectDate}
-                  initialView={historyView}
-                  initialMetric={historyMetric}
-                />
+                <History onSelectDate={selectDate} />
+              )}
+              {pathname === ROUTE_PATHS.analysis && (
+                <Suspense fallback={ROUTE_FALLBACK}>
+                  <AnalysisPage
+                    key={`${analysisMetric}:${analysisExerciseId}`}
+                    onSelectDate={selectDate}
+                    initialMetric={analysisMetric}
+                    initialExerciseId={analysisExerciseId}
+                  />
+                </Suspense>
               )}
               {pathname === ROUTE_PATHS.exercises && (
                 <SettingsSubPage onBack={backToSettings}>

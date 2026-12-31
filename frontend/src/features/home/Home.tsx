@@ -1,6 +1,6 @@
 import { Block, List, ListItem } from 'konsta/react';
 import { useAtomValue } from 'jotai';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { localDate } from '../../../../shared/domain';
 import type { HomeOverviewData } from '../../../../shared/schemas';
 import { PageHeading } from '../../components/PageHeading';
@@ -10,21 +10,14 @@ import {
   journalDataAtom,
   journalDirtyAtom,
   journalRevisionAtom,
-  scheduleIdleTask,
   useViewResource,
 } from '../../journal';
 import { dateLabel, shiftDate } from '../../lib/dates';
-import { isExpectedRequestError, logClassifiedError } from '../../lib/logger';
-import { HomeCalendar } from './HomeCalendar';
 import { overlayTodayDraft, OVERVIEW_DAYS } from './homeOverview';
 import { MuscleRecoveryStrip } from './MuscleRecoveryStrip';
 import { TodayOverview } from './TodayOverview';
 
 const MONTH_PREFIX_LENGTH = 7;
-const NOON_SUFFIX = 'T12:00:00';
-const MONTH_FIRST_DAY_SUFFIX = '-01';
-const PREVIOUS_MONTH_PREFETCH_TIMEOUT_MS = 2500;
-const PREVIOUS_MONTH_PREFETCH_FALLBACK_MS = 900;
 
 function emptyOverview(today: string): HomeOverviewData {
   const week = Array.from({ length: OVERVIEW_DAYS }, (_, index) => ({
@@ -49,14 +42,6 @@ function emptyOverview(today: string): HomeOverviewData {
   };
 }
 
-function shiftMonth(month: string, offset: number) {
-  const first = new Date(`${month}${MONTH_FIRST_DAY_SUFFIX}${NOON_SUFFIX}`);
-
-  return localDate(
-    new Date(first.getFullYear(), first.getMonth() + offset, 1),
-  ).slice(0, MONTH_PREFIX_LENGTH);
-}
-
 export interface HomeProps {
   onSelectDate: (date: string) => void;
   onStartRecord?: (date: string) => void;
@@ -75,13 +60,12 @@ export default function Home({
   const workingData = useAtomValue(journalDataAtom);
   const today = localDate();
   const currentMonth = today.slice(0, MONTH_PREFIX_LENGTH);
-  const [{ month, direction }, setCalendar] = useState({
-    month: currentMonth,
-    direction: 'none' as 'none' | 'forward' | 'backward',
-  });
   const fallbackOverview = useMemo(() => emptyOverview(today), [today]);
 
-  const overviewParams = useMemo(() => ({ today, month }), [today, month]);
+  const overviewParams = useMemo(
+    () => ({ today, month: currentMonth }),
+    [today, currentMonth],
+  );
   const overviewResource = useViewResource(
     homeOverviewResource,
     overviewParams,
@@ -93,28 +77,6 @@ export default function Home({
     },
   );
 
-  useEffect(
-    () =>
-      scheduleIdleTask(
-        () => {
-          const previousMonth = shiftMonth(month, -1);
-
-          void homeOverviewResource
-            .load({ today, month: previousMonth }, revision)
-            .catch((error) => {
-              logClassifiedError(
-                '前月ホーム概要の事前取得に失敗しました',
-                error,
-                isExpectedRequestError,
-              );
-            });
-        },
-        PREVIOUS_MONTH_PREFETCH_TIMEOUT_MS,
-        PREVIOUS_MONTH_PREFETCH_FALLBACK_MS,
-      ),
-    [today, month, revision],
-  );
-
   // 未保存の下書きがある当日分だけはクライアント上の作業データを即時オーバーレイする。
   const serverOverview = overviewResource.data;
   const overview = useMemo<HomeOverviewData>(
@@ -124,22 +86,6 @@ export default function Home({
         : serverOverview,
     [dirty, serverOverview, today, workingData],
   );
-
-  function changeMonth(nextMonth: string) {
-    setCalendar((current) => ({
-      month: nextMonth,
-      direction:
-        nextMonth === current.month
-          ? 'none'
-          : nextMonth > current.month
-            ? 'forward'
-            : 'backward',
-    }));
-  }
-
-  function moveMonth(offset: number) {
-    changeMonth(shiftMonth(month, offset));
-  }
 
   return (
     <div className="home-view">
@@ -169,24 +115,19 @@ export default function Home({
         muscleLastUsed={overview.muscleLastUsed}
       />
 
-      <HomeCalendar
-        today={today}
-        month={month}
-        direction={direction}
-        overview={overview}
-        onChangeMonth={changeMonth}
-        onMoveMonth={moveMonth}
-        onOpenDate={onSelectDate}
-        onStartRecord={onStartRecord}
-      />
-
       <Block
         component="section"
         strong
         inset
         className="home-recent-section mx-0! my-6! rounded-2xl! border-0 p-4! ring-1 ring-app-ink/6"
       >
-        <h2>直近の記録</h2>
+        <div className="flex items-baseline justify-between gap-2">
+          <h2>直近の記録</h2>
+          <span className="text-xs text-app-ink/50 tabular-nums">
+            今月 {overview.currentMonthDaysCount}日 · 累計{' '}
+            {overview.completedDaysCount}日
+          </span>
+        </div>
         {overview.recent.length ? (
           <List className="home-recent-list -mx-4! my-1! mb-0!">
             {overview.recent.map((summary) => (

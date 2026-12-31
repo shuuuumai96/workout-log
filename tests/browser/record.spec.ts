@@ -287,20 +287,6 @@ test.describe('タッチ操作', () => {
     await swipe((await emptyView.boundingBox())!, -90);
     await expect(page.getByLabel('記録日', { exact: true })).toHaveValue(today);
 
-    await page.goto('/');
-    await page.locator('.home-calendar-disclosure summary').tap();
-    const calendarHeading = page.locator('.home-month-heading h2');
-    const initialMonth = await calendarHeading.textContent();
-    const homeCalendar = page.locator('.home-calendar');
-
-    await expect(homeCalendar).toBeVisible();
-    await homeCalendar.scrollIntoViewIfNeeded();
-    await swipe((await homeCalendar.boundingBox())!, 90);
-    await expect(calendarHeading).not.toHaveText(initialMonth ?? '');
-    await swipe((await homeCalendar.boundingBox())!, -90);
-    await expect(calendarHeading).toHaveText(initialMonth ?? '');
-    await expectNoHorizontalScroll(page, MOBILE_WIDTH);
-
     await page.goto('/history');
     const notebook = page.getByRole('navigation', { name: 'ノートの日付索引' });
     const notebookGrid = notebook.locator('.date-calendar-grid');
@@ -891,11 +877,7 @@ test('ホームから種目を作成し、その場で3セットを記録・保�
   });
   await page.getByRole('button', { name: '記録に戻る', exact: true }).click();
 
-  await page.getByRole('link', { name: '履歴', exact: true }).click();
-  await page
-    .getByRole('tab', { name: '分析', exact: true })
-    .or(page.getByRole('button', { name: '分析', exact: true }))
-    .click();
+  await page.getByRole('link', { name: '分析', exact: true }).click();
   await expect(page.locator('.history-chart')).toBeVisible();
   await expect(
     page.locator('.history-chart .recharts-surface').first(),
@@ -1246,13 +1228,10 @@ test('ホームで今日の実績と過去7日間合計を表示し、その日�
   await expect(page.locator('.home-volume-today')).toBeInViewport();
   const primary = (await page.locator('.home-today').boundingBox())!;
   const secondary = (await page.locator('.home-volume-today').boundingBox())!;
-  const calendar = (await page
-    .locator('.home-calendar-disclosure')
-    .boundingBox())!;
+  const recent = (await page.locator('.home-recent-section').boundingBox())!;
 
   expect(primary.y + primary.height).toBeLessThan(secondary.y);
-  expect(secondary.y + secondary.height).toBeLessThan(calendar.y);
-  await expect(page.locator('.home-calendar')).not.toBeVisible();
+  expect(secondary.y + secondary.height).toBeLessThan(recent.y);
   await page
     .getByRole('button', { name: '今日の記録を開く', exact: true })
     .click();
@@ -1261,46 +1240,10 @@ test('ホームで今日の実績と過去7日間合計を表示し、その日�
   await expectNoHorizontalScroll(page);
 });
 
-test('カレンダーの曜日位置と月移動が正しい', async ({ page, request }) => {
-  await replaceTestState(request, recordedState());
-  await page.goto('/');
-  await page.locator('.home-calendar-disclosure > summary').click();
-  const calendar = page.locator('.home-calendar');
-
-  await expect(calendar.locator('.home-weekday')).toHaveText([
-    '日',
-    '月',
-    '火',
-    '水',
-    '木',
-    '金',
-    '土',
-  ]);
-  const today = new Date();
-  const previousMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-
-  await page.getByRole('button', { name: '前月', exact: true }).click();
-  const firstDayPosition = await calendar
-    .locator('.home-day')
-    .first()
-    .evaluate((element) =>
-      Array.from(element.parentElement!.children).indexOf(element),
-    );
-  const DAYS_PER_WEEK = 7;
-
-  expect(firstDayPosition).toBe(DAYS_PER_WEEK + previousMonth.getDay());
-  await page.getByRole('button', { name: '今日', exact: true }).click();
-  await expect(calendar.locator('[aria-current="date"]')).toContainText(
-    String(today.getDate()),
-  );
-  await expectNoHorizontalScroll(page);
-  await maybeScreenshot(page, {
-    path: 'docs/mobile-home.png',
-    fullPage: true,
-  });
-});
-
-test('デスクトップ幅でも記録と履歴を操作できる', async ({ page, request }) => {
+test('デスクトップ幅でも記録・履歴・分析を操作できる', async ({
+  page,
+  request,
+}) => {
   await replaceTestState(request, recordedState());
   await page.setViewportSize(DESKTOP_VIEWPORT);
   await page.goto('/record');
@@ -1313,11 +1256,7 @@ test('デスクトップ幅でも記録と履歴を操作できる', async ({ pa
     path: 'docs/desktop-record.png',
     fullPage: true,
   });
-  await page.getByRole('link', { name: '履歴', exact: true }).click();
-  await page
-    .getByRole('tab', { name: '分析', exact: true })
-    .or(page.getByRole('button', { name: '分析', exact: true }))
-    .click();
+  await page.getByRole('link', { name: '分析', exact: true }).click();
   await expect(page.locator('.history-chart')).toBeVisible();
   await expect(
     page.locator('.history-chart .recharts-surface').first(),
@@ -1352,9 +1291,8 @@ test('以前に保存された空セットを実施記録として表示せず�
   await expect(page.getByText('0日分', { exact: true })).toBeVisible();
   await expect(page.locator('.history-day')).toHaveCount(0);
   await page.getByRole('link', { name: 'ホーム', exact: true }).click();
-  await expect(page.locator('.home-day-today')).not.toHaveClass(
-    /home-day-draft|home-day-completed/,
-  );
+  await expect(page.locator('.home-completed')).toHaveText('0');
+  await expect(page.locator('.home-empty-recent')).toBeVisible();
   expect(await readTestDatabase(request)).toEqual(original);
 });
 

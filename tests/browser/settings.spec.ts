@@ -633,3 +633,21 @@ test('表示テーマが端末の配色に追従し、手動設定が再読み�
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(root).toHaveCSS('color-scheme', 'dark');
 });
+
+test('画面消灯防止のON/OFFが保存され、再読み込み後も維持される', async ({
+  page,
+}) => {
+  await page.goto('/settings');
+  const toggleRow = page.locator('li', {
+    hasText: '記録中は画面を消灯しない',
+  });
+  const checkbox = toggleRow.locator('input[type="checkbox"]');
+
+  await expect(checkbox).not.toBeChecked();
+  await toggleRow.locator('label').click();
+  await expect(checkbox).toBeChecked();
+  await page.reload();
+  await expect(checkbox).toBeChecked();
+  await toggleRow.locator('label').click();
+  await expect(checkbox).not.toBeChecked();
+});

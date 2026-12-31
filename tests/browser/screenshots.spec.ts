@@ -132,12 +132,29 @@ test('標準ゴシックと各ページのスマートフォン表示を確認�
   await page.goto('/history');
   await expect(page.locator('.history-day').first()).toBeVisible();
   await capture('04-history');
-  await page.getByRole('tab', { name: '分析', exact: true }).click();
+  await page.goto('/analysis');
   await expect(page.locator('.history-chart')).toBeVisible();
   await expect(
     page.locator('.history-chart .recharts-surface').first(),
   ).toBeVisible();
   await capture('05-analysis');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.screenshot({
+    path: 'docs/screenshots/05-analysis-desktop.png',
+    animations: 'disabled',
+  });
+  await page
+    .getByRole('region', { name: '実施した種目' })
+    .getByRole('button', { name: /ベンチプレス/ })
+    .click();
+  await expect(
+    page.locator('.history-chart .recharts-surface').first(),
+  ).toBeVisible();
+  await page.screenshot({
+    path: 'docs/screenshots/05-analysis-detail-desktop.png',
+    animations: 'disabled',
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/settings');
   await expect(
     page.getByRole('heading', { name: '設定', exact: true }),

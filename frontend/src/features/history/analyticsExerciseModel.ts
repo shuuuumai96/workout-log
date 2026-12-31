@@ -22,12 +22,12 @@ import {
   twoDecimalFormat,
 } from './analyticsFormat';
 
-export type MetricAccent = 'pink' | 'violet' | 'cyan';
+export type MetricAccent = 'blue' | 'emerald' | 'cyan';
 
 export const ACCENT_TEXT_CLASS: Record<MetricAccent, string> = {
-  pink: 'text-pink-600 dark:text-pink-400',
-  violet: 'text-violet-700 dark:text-violet-300',
-  cyan: 'text-cyan-800 dark:text-cyan-300',
+  blue: 'text-primary',
+  emerald: 'text-emerald-600 dark:text-emerald-400',
+  cyan: 'text-cyan-700 dark:text-cyan-400',
 };
 
 export type MetricDescriptor<M extends string = string> = {
@@ -56,21 +56,21 @@ const WEIGHTED_METRICS: ReadonlyArray<MetricDescriptor<ExerciseMetric>> = [
     label: '推定最大挙上重量（1RM）',
     shortLabel: '推定1RM',
     unit: 'kg',
-    accent: 'violet',
+    accent: 'blue',
   },
   {
     key: 'max_weight',
     label: '最大重量',
     shortLabel: '最大重量',
     unit: 'kg',
-    accent: 'violet',
+    accent: 'blue',
   },
   {
     key: 'volume',
     label: '総負荷量',
     shortLabel: '総負荷量',
     unit: 'kg',
-    accent: 'violet',
+    accent: 'blue',
   },
 ];
 
@@ -80,21 +80,21 @@ const BODYWEIGHT_METRICS: ReadonlyArray<MetricDescriptor<ExerciseMetric>> = [
     label: '最大回数（1セット）',
     shortLabel: '最大回数',
     unit: '回',
-    accent: 'pink',
+    accent: 'emerald',
   },
   {
     key: 'reps',
     label: '合計回数',
     shortLabel: '合計回数',
     unit: '回',
-    accent: 'pink',
+    accent: 'emerald',
   },
   {
     key: 'sets',
     label: 'セット数',
     shortLabel: 'セット数',
     unit: 'セット',
-    accent: 'pink',
+    accent: 'emerald',
   },
 ];
 
@@ -104,21 +104,21 @@ const ASSISTED_METRICS: ReadonlyArray<MetricDescriptor<ExerciseMetric>> = [
     label: '最大回数（1セット）',
     shortLabel: '最大回数',
     unit: '回',
-    accent: 'pink',
+    accent: 'emerald',
   },
   {
     key: 'min_assistance_kg',
     label: '最小補助重量',
     shortLabel: '最小補助',
     unit: 'kg',
-    accent: 'pink',
+    accent: 'emerald',
   },
   {
     key: 'reps',
     label: '合計回数',
     shortLabel: '合計回数',
     unit: '回',
-    accent: 'pink',
+    accent: 'emerald',
   },
 ];
 
@@ -550,20 +550,26 @@ export function buildPersonalRecords(
 }
 
 export type ExerciseProgressSummary = {
+  latestPoint: ExerciseChartPoint | undefined;
   bestPoint: ExerciseChartPoint | undefined;
   progressDelta: { label: string; improved: boolean } | null;
 };
 
-/** 期間内の種目推移からベスト値と初回→最新の変化バッジを算出する。 */
+/** 期間内の種目推移から最新値・ベスト値・初回→最新の変化バッジを算出する。 */
 export function summarizeExerciseProgress(
   points: readonly ExerciseChartPoint[],
   metric: ExerciseMetric,
   unit: string,
 ): ExerciseProgressSummary {
   if (points.length === 0) {
-    return { bestPoint: undefined, progressDelta: null };
+    return {
+      latestPoint: undefined,
+      bestPoint: undefined,
+      progressDelta: null,
+    };
   }
 
+  const latestPoint = points[points.length - 1];
   const lowerBetter = isLowerBetterMetric(metric);
   const bestPoint = points.reduce((best, cur) =>
     lowerBetter
@@ -576,19 +582,20 @@ export function summarizeExerciseProgress(
   );
 
   if (points.length < 2 || metric === 'pace') {
-    return { bestPoint, progressDelta: null };
+    return { latestPoint, bestPoint, progressDelta: null };
   }
 
-  const rawDiff = points[points.length - 1].value - points[0].value;
+  const rawDiff = latestPoint.value - points[0].value;
 
   if (Math.abs(rawDiff) < 0.01) {
-    return { bestPoint, progressDelta: null };
+    return { latestPoint, bestPoint, progressDelta: null };
   }
 
   const improved = lowerBetter ? rawDiff < 0 : rawDiff > 0;
   const sign = rawDiff > 0 ? '+' : '';
 
   return {
+    latestPoint,
     bestPoint,
     progressDelta: {
       label: `${sign}${oneDecimalFormat.format(rawDiff)} ${unit}`,

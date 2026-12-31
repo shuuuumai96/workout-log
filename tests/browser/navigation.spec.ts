@@ -28,7 +28,7 @@ test.describe('タッチ端末のナビゲーション', () => {
       }
     });
 
-    for (const name of ['履歴', '設定', 'ホーム', '記録']) {
+    for (const name of ['履歴', '分析', '設定', 'ホーム', '記録']) {
       const link = page.getByRole('link', { name, exact: true });
 
       await link.tap();
@@ -149,7 +149,7 @@ for (const width of [320, 390]) {
       page.getByRole('heading', { name: '設定', exact: true }),
     ).toBeVisible();
 
-    for (const name of ['履歴', 'ホーム', '記録', '設定']) {
+    for (const name of ['履歴', '分析', 'ホーム', '記録', '設定']) {
       const firstFrame = await page.evaluate((label) => {
         const link = Array.from(
           document.querySelectorAll<HTMLAnchorElement>('.app-nav a'),
@@ -411,7 +411,14 @@ test('主要画面の巡回でCSP違反やコンソールエラーが発生し�
     });
   });
 
-  for (const path of ['/', '/record', '/history', '/settings', '/exercises']) {
+  for (const path of [
+    '/',
+    '/record',
+    '/history',
+    '/analysis',
+    '/settings',
+    '/exercises',
+  ]) {
     await page.goto(path, { waitUntil: 'load' });
     await expect(page.locator('.app-main h1').first()).toBeVisible();
   }

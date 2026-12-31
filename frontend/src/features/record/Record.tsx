@@ -96,6 +96,7 @@ export default function Record({
   visible = true,
   onDateChange,
   onPickExercise,
+  onOpenExerciseAnalysis,
   renderTimer,
   renderMenuBoard,
 }: {
@@ -103,6 +104,7 @@ export default function Record({
   visible?: boolean;
   onDateChange: (date: string) => void;
   onPickExercise: () => void;
+  onOpenExerciseAnalysis?: (exerciseId: string) => void;
   renderTimer?: (props: RecordTimerProps) => ReactNode;
   renderMenuBoard?: (props: {
     date: string;
@@ -195,6 +197,7 @@ export default function Record({
 
       changeSet(date, set, values, exercise);
       if (!wasCompleted && nowCompleted) {
+        triggerHaptic('light');
         const entry = entriesRef.current.find(
           (item) => item.link.id === set.workout_exercise_id,
         );
@@ -220,6 +223,7 @@ export default function Record({
 
   const handleDeleteSet = useCallback(
     (set: SetData, exercise: ExerciseRecord) => {
+      triggerHaptic('medium');
       const snapshot = { ...set };
 
       update((draft) => {
@@ -593,6 +597,7 @@ export default function Record({
                   updateSet={updateSet}
                   onDateChange={onDateChange}
                   onActivateLink={setActiveLinkId}
+                  onOpenExerciseAnalysis={onOpenExerciseAnalysis}
                   onTemplateSaved={(name) =>
                     setTemplateFeedback(
                       `テンプレート「${name}」を保存しました。`,
