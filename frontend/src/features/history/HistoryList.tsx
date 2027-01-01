@@ -1,4 +1,4 @@
-import { Block, Button } from 'konsta/react';
+import { Button } from 'konsta/react';
 import {
   memo,
   useCallback,
@@ -50,21 +50,17 @@ const HistoryDayCard = memo(function HistoryDayCard({
           {Number(month.slice(0, 4))}年{Number(month.slice(5))}月
         </h2>
       )}
-      <Block
-        component="article"
-        strong
-        inset
-        className="history-day mx-0! my-0! rounded-2xl! border border-app-ink/[0.07] bg-app-panel! px-4! pt-2! pb-4! sm:px-5!"
+      {/* 高頻度リスト内の Konsta Block/Button の tailwind-merge 実行コストを避けるため素の要素で描画する */}
+      <article
+        className="history-day rounded-2xl border border-app-ink/[0.07] bg-app-panel px-4 pt-2 pb-4 sm:px-5"
         id={`${NOTEBOOK_DAY_PREFIX}${workout.local_date}`}
         aria-label={`${workout.local_date}のノート`}
       >
         <div className="mb-2 flex items-center justify-between gap-1">
           <h3 className="min-w-0 flex-1">
-            <Button
-              rounded
-              large
-              clear
-              className="h-auto! min-h-11! w-full! justify-between! gap-2 px-0! text-left! text-app-ink!"
+            <button
+              type="button"
+              className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-0 text-left text-app-ink active:opacity-70"
               onClick={() => onSelectDate(workout.local_date)}
             >
               <span className="text-lg font-semibold">
@@ -77,15 +73,13 @@ const HistoryDayCard = memo(function HistoryDayCard({
                   className="size-3.5 opacity-75"
                 />
               </span>
-            </Button>
+            </button>
           </h3>
           {canCopyToToday && (
             <ItemMenu label={`${workout.local_date}の操作`}>
-              <Button
-                rounded
-                large
-                inline
-                clear
+              <button
+                type="button"
+                className="flex min-h-11 w-full cursor-pointer items-center rounded-lg px-3 text-left text-sm font-medium text-primary active:bg-primary/12"
                 onClick={() =>
                   onCopyToToday?.(
                     entries.map((entry) => ({
@@ -96,7 +90,7 @@ const HistoryDayCard = memo(function HistoryDayCard({
                 }
               >
                 この構成で今日記録する
-              </Button>
+              </button>
             </ItemMenu>
           )}
         </div>
@@ -127,12 +121,9 @@ const HistoryDayCard = memo(function HistoryDayCard({
                     )}
                   </div>
                   {previous && (
-                    <Button
-                      rounded
-                      inline
-                      clear
-                      className="h-auto! min-h-8! shrink-0 gap-1 px-0! text-xs! font-medium! tabular-nums"
-                      colors={{ textIos: 'text-app-action' }}
+                    <button
+                      type="button"
+                      className="inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-0 text-xs font-medium text-app-action tabular-nums active:opacity-70"
                       aria-label={`前回 ${olderLabel}の${exercise.name}へ移動`}
                       onClick={() =>
                         onScrollToElement(
@@ -149,7 +140,7 @@ const HistoryDayCard = memo(function HistoryDayCard({
                         direction="down"
                         className="size-3.5 opacity-80"
                       />
-                    </Button>
+                    </button>
                   )}
                 </div>
                 {link.notes.trim() && (
@@ -200,7 +191,7 @@ const HistoryDayCard = memo(function HistoryDayCard({
             );
           })}
         </div>
-      </Block>
+      </article>
     </div>
   );
 });

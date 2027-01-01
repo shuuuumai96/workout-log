@@ -1,4 +1,3 @@
-import { Button } from 'konsta/react';
 import { memo, useRef } from 'react';
 import { formatPace, pace } from '../../../../shared/domain';
 import type { ExerciseRecord, SetData } from '../../../../shared/schemas';
@@ -125,15 +124,14 @@ export const SetRow = memo(function SetRow({
           aria-hidden={!swipeOpen}
           inert={!swipeOpen}
         >
-          <Button
-            large
-            inline
-            className="h-full! w-full! bg-red-700! px-0! text-sm! text-white!"
+          <button
+            type="button"
+            className="flex h-full w-full cursor-pointer items-center justify-center bg-red-700 px-0 text-sm font-semibold text-white active:opacity-80"
             aria-label={`セット${index + 1}を削除`}
             onClick={deleteSet}
           >
             削除
-          </Button>
+          </button>
         </div>
         <div
           ref={swipe.contentRef}
@@ -174,12 +172,9 @@ export const SetRow = memo(function SetRow({
               )}
               {badge && <small>{badge}</small>}
             </span>
-            <Button
-              rounded
-              large
-              inline
-              clear
-              className="previous-value w-full! min-w-0! px-0! text-xs! font-normal! text-app-ink/60! whitespace-normal!"
+            <button
+              type="button"
+              className="previous-value flex min-h-11 w-full min-w-0 cursor-pointer items-center justify-center rounded-lg px-0 text-center text-xs font-normal whitespace-normal text-app-ink/60 active:bg-app-ink/8 disabled:cursor-default disabled:opacity-45"
               disabled={!previous}
               title="前回の値をこのセットにコピー"
               onClick={() => {
@@ -190,7 +185,7 @@ export const SetRow = memo(function SetRow({
               }}
             >
               {previousLabel(previous, exercise, factor, timeUnit)}
-            </Button>
+            </button>
             {columns.map(({ field, label }, columnIndex) => {
               const isFirstOfPair = columnIndex === 0 && columns.length > 1;
               const isLast = columnIndex === columns.length - 1;
@@ -213,12 +208,9 @@ export const SetRow = memo(function SetRow({
               );
             })}
 
-            <Button
-              rounded
-              large
-              inline
-              clear
-              className="row-more icon-button size-11! shrink-0 p-0! text-xl!"
+            <button
+              type="button"
+              className="row-more icon-button flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full p-0 text-xl text-primary active:bg-primary/12"
               aria-label={`セット${index + 1}の詳細`}
               aria-expanded={expanded}
               onClick={() =>
@@ -228,7 +220,7 @@ export const SetRow = memo(function SetRow({
               }
             >
               ⋯
-            </Button>
+            </button>
           </div>
           {active && !cardio && (
             <div
@@ -320,11 +312,9 @@ export const SetRow = memo(function SetRow({
             </div>
           )}
           {set.notes.trim() && (
-            <Button
-              rounded
-              large
-              clear
-              className="set-note h-auto! min-h-11! w-full! justify-start! gap-2! px-4! py-2! text-left! text-sm! leading-relaxed! font-normal! whitespace-pre-wrap! text-app-ink/65!"
+            <button
+              type="button"
+              className="set-note flex min-h-11 w-full cursor-pointer items-start justify-start gap-2 rounded-lg px-4 py-2 text-left text-sm leading-relaxed font-normal whitespace-pre-wrap text-app-ink/65 active:bg-app-ink/6"
               onClick={() => openSheet({ kind: 'setDetail', setId: set.id })}
             >
               <svg
@@ -343,7 +333,7 @@ export const SetRow = memo(function SetRow({
                 {set.notes}
               </span>
               <span className="sr-only">セット{index + 1}のメモを編集</span>
-            </Button>
+            </button>
           )}
           {cardio && set.duration_seconds && set.distance_km ? (
             <small className="pace-label block px-4 pb-2">

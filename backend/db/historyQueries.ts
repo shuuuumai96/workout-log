@@ -30,7 +30,7 @@ import {
   setHasInput,
 } from './sqlRules.js';
 
-const DEFAULT_HISTORY_LIMIT = 40;
+const DEFAULT_HISTORY_LIMIT = 20;
 const MAX_HISTORY_LIMIT = 200;
 
 function escapeLikePattern(term: string): string {
@@ -54,95 +54,85 @@ function filterDatesByNoteTerms(
     }
 
     const pattern = escapeLikePattern(term);
-    const activeDates = [...matchedDates];
     const termHits = new Set<string>();
+    const collectHit = (date: string) => {
+      if (matchedDates.has(date)) {
+        termHits.add(date);
+      }
+    };
 
-    // 日別メモ（notes != '' の部分カバリングインデックスを活用）
-    for (const row of queryInSqliteChunks(activeDates, (slice) =>
-      db
-        .select({ local_date: workoutSessions.local_date })
-        .from(workoutSessions)
-        .where(
-          and(
-            sql`${workoutSessions.notes} != ''`,
-            inArray(workoutSessions.local_date, slice),
-            sql`LOWER(${workoutSessions.notes}) LIKE ${pattern} ESCAPE '\\'`,
-          ),
-        )
-        .all(),
-    )) {
-      termHits.add(row.local_date);
+    // メモ保有行のみの部分カバリングインデックス(WHERE notes != '')を先頭スキャンさせ、
+    // 候補日付集合との積集合を JS の O(1) Set 照合で取ることで IN(数百日) の逆走査を避ける。
+    for (const row of db
+      .select({ local_date: workoutSessions.local_date })
+      .from(workoutSessions)
+      .where(
+        and(
+          sql`${workoutSessions.notes} != ''`,
+          sql`LOWER(${workoutSessions.notes}) LIKE ${pattern} ESCAPE '\\'`,
+        ),
+      )
+      .all()) {
+      collectHit(row.local_date);
     }
 
-    // 種目メモ（notes != '' の部分カバリングインデックスを活用）
-    for (const row of queryInSqliteChunks(activeDates, (slice) =>
-      db
-        .selectDistinct({ local_date: workoutSessions.local_date })
-        .from(workoutExercises)
-        .innerJoin(
-          workoutSessions,
-          eq(workoutSessions.id, workoutExercises.session_id),
-        )
-        .where(
-          and(
-            sql`${workoutExercises.notes} != ''`,
-            inArray(workoutSessions.local_date, slice),
-            sql`LOWER(${workoutExercises.notes}) LIKE ${pattern} ESCAPE '\\'`,
-          ),
-        )
-        .all(),
-    )) {
-      termHits.add(row.local_date);
+    for (const row of db
+      .selectDistinct({ local_date: workoutSessions.local_date })
+      .from(workoutExercises)
+      .innerJoin(
+        workoutSessions,
+        eq(workoutSessions.id, workoutExercises.session_id),
+      )
+      .where(
+        and(
+          sql`${workoutExercises.notes} != ''`,
+          sql`LOWER(${workoutExercises.notes}) LIKE ${pattern} ESCAPE '\\'`,
+        ),
+      )
+      .all()) {
+      collectHit(row.local_date);
     }
 
-    // 筋力セットメモ（notes != '' の部分カバリングインデックスを活用）
-    for (const row of queryInSqliteChunks(activeDates, (slice) =>
-      db
-        .selectDistinct({ local_date: workoutSessions.local_date })
-        .from(strengthSets)
-        .innerJoin(
-          workoutExercises,
-          eq(workoutExercises.id, strengthSets.workout_exercise_id),
-        )
-        .innerJoin(
-          workoutSessions,
-          eq(workoutSessions.id, workoutExercises.session_id),
-        )
-        .where(
-          and(
-            sql`${strengthSets.notes} != ''`,
-            inArray(workoutSessions.local_date, slice),
-            sql`LOWER(${strengthSets.notes}) LIKE ${pattern} ESCAPE '\\'`,
-          ),
-        )
-        .all(),
-    )) {
-      termHits.add(row.local_date);
+    for (const row of db
+      .selectDistinct({ local_date: workoutSessions.local_date })
+      .from(strengthSets)
+      .innerJoin(
+        workoutExercises,
+        eq(workoutExercises.id, strengthSets.workout_exercise_id),
+      )
+      .innerJoin(
+        workoutSessions,
+        eq(workoutSessions.id, workoutExercises.session_id),
+      )
+      .where(
+        and(
+          sql`${strengthSets.notes} != ''`,
+          sql`LOWER(${strengthSets.notes}) LIKE ${pattern} ESCAPE '\\'`,
+        ),
+      )
+      .all()) {
+      collectHit(row.local_date);
     }
 
-    // 有酸素セットメモ（notes != '' の部分カバリングインデックスを活用）
-    for (const row of queryInSqliteChunks(activeDates, (slice) =>
-      db
-        .selectDistinct({ local_date: workoutSessions.local_date })
-        .from(cardioSets)
-        .innerJoin(
-          workoutExercises,
-          eq(workoutExercises.id, cardioSets.workout_exercise_id),
-        )
-        .innerJoin(
-          workoutSessions,
-          eq(workoutSessions.id, workoutExercises.session_id),
-        )
-        .where(
-          and(
-            sql`${cardioSets.notes} != ''`,
-            inArray(workoutSessions.local_date, slice),
-            sql`LOWER(${cardioSets.notes}) LIKE ${pattern} ESCAPE '\\'`,
-          ),
-        )
-        .all(),
-    )) {
-      termHits.add(row.local_date);
+    for (const row of db
+      .selectDistinct({ local_date: workoutSessions.local_date })
+      .from(cardioSets)
+      .innerJoin(
+        workoutExercises,
+        eq(workoutExercises.id, cardioSets.workout_exercise_id),
+      )
+      .innerJoin(
+        workoutSessions,
+        eq(workoutSessions.id, workoutExercises.session_id),
+      )
+      .where(
+        and(
+          sql`${cardioSets.notes} != ''`,
+          sql`LOWER(${cardioSets.notes}) LIKE ${pattern} ESCAPE '\\'`,
+        ),
+      )
+      .all()) {
+      collectHit(row.local_date);
     }
 
     matchedDates = termHits;

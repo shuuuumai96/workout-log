@@ -11,7 +11,7 @@ export const CACHE_STORAGE_KEYS = {
 
 export const DRAFT_STORAGE_PREFIX = 'workout-log-draft:';
 
-export const DEFAULT_HISTORY_LIMIT = '40';
+export const DEFAULT_HISTORY_LIMIT = '20';
 
 export const DEFAULT_ANALYSIS_PERIOD_DAYS = 90;
 
