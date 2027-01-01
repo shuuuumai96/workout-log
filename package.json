@@ -30,6 +30,7 @@
     "lint:deps": "depcruise backend frontend/src shared --config .dependency-cruiser.mjs",
     "lint:tailwind": "bun tools/check-tailwind-classes.mjs",
     "skills:install": "bunx skills install --frozen-lockfile",
+    "readme:images": "bun tools/generate-readme-images.mjs",
     "check": "bun tools/run-check.mjs",
     "check:release": "bun tools/check-release.mjs"
   },

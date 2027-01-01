@@ -141,6 +141,6 @@ Workout Log は、個人用の筋力トレーニング・有酸素運動記録�
 ## 11. ドキュメントと AGENTS.md の保守
 
 - 仕様書と実装事実を区別する。会話で明示された仕様変更を古い仕様に戻さず、未承認提案を採用済み扱いしない。実装変更時は関連ドキュメントとの整合を確認・反映する。ドキュメント更新だけで機能完成と扱わない。
-- **リリース前の必須確認**：タグ作成・push・デプロイの前に `bun run check:release` を実行し、前回リリース以降の全変更が `README.md`（バージョンバッジおよび本文中の「現在のバージョン」の両方）と `docs/`（`usage.md` / `basic-design.md` / `detailed-design.md` / `architecture.md` / `development.md` / `requirements.md` / `openapi.json`）へ反映されていること、および旧バージョン表記が残っていないことを検証する。
+- **リリース前の必須確認**：タグ作成・push・デプロイの前に `bun run check:release` を実行し、前回リリース以降の全変更が `README.md`（バージョンバッジおよび本文中の「現在のバージョン」の両方）と `docs/`（`usage.md` / `basic-design.md` / `detailed-design.md` / `architecture.md` / `development.md` / `requirements.md` / `openapi.json`）へ反映されていること、および旧バージョン表記が残っていないことを検証する。UI の見た目や主要導線に変更がある場合は、あわせて `bun run readme:images` で README 用のライト／ダーク Hero 画像（`docs/images/hero-light.png`・`hero-dark.png`）と操作デモ GIF（`docs/images/demo-workflow.gif`）を再生成して目視確認する。
 - **GitHub Release ノートの作成・検証**：Windows PowerShell のバッククォート展開やシェルエスケープによる文字化け・制御文字（`\b` 等）混入を防ぐため、`gh release create` / `edit` で `--notes "..."` へ Markdown を直接渡さず、UTF-8 ファイル経由の `--notes-file` を使用する。作成・更新後は必ず `gh release view <tag> --json body` で本文を読み戻し、エスケープ崩れや制御文字がないことを確認する。
 - 本書には長期的な原則と判断基準のみを残し、一時ログや過去のテスト件数を蓄積しない。具体的な手順や詳細仕様は `docs/` へ配置し、ルールの読み込み上限（24 KB）を超えない簡潔さを維持する。

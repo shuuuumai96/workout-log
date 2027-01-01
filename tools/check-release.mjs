@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -81,6 +81,78 @@ function assertVersionSync() {
   console.log(`PASS version-sync (${version})`);
 }
 
+function getLatestGitCommitEpoch(targetPath) {
+  const result = Bun.spawnSync(
+    ['git', 'log', '-1', '--format=%ct', '--', targetPath],
+    {
+      cwd: ROOT_DIR,
+      stdout: 'pipe',
+      stderr: 'ignore',
+    },
+  );
+
+  if (result.exitCode !== 0) {
+    return null;
+  }
+
+  const parsed = Number(result.stdout.toString('utf8').trim());
+
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function assertReadmeImagesReady() {
+  const requiredImages = [
+    'docs/images/hero-light.png',
+    'docs/images/hero-dark.png',
+    'docs/images/demo-workflow.gif',
+  ];
+  const missing = requiredImages.filter((relativePath) => {
+    const fullPath = resolve(ROOT_DIR, relativePath);
+
+    return !existsSync(fullPath) || statSync(fullPath).size === 0;
+  });
+
+  if (missing.length > 0) {
+    console.error('\nFAIL readme-images: README 用画像が不足しています:');
+
+    for (const file of missing) {
+      console.error(`  - ${file}`);
+    }
+
+    console.error('`bun run readme:images` を実行して再生成してください。');
+    process.exit(1);
+  }
+
+  const dirtyImages = Bun.spawnSync(
+    ['git', 'status', '--porcelain', '--', 'docs/images'],
+    {
+      cwd: ROOT_DIR,
+      stdout: 'pipe',
+      stderr: 'ignore',
+    },
+  );
+  const hasUncommittedImageUpdates =
+    dirtyImages.exitCode === 0 &&
+    dirtyImages.stdout.toString('utf8').trim().length > 0;
+
+  if (hasUncommittedImageUpdates) {
+    console.log('PASS readme-images (updated in working tree)');
+
+    return;
+  }
+
+  const frontendEpoch = getLatestGitCommitEpoch('frontend/src');
+  const imagesEpoch = getLatestGitCommitEpoch('docs/images');
+
+  if (frontendEpoch && imagesEpoch && frontendEpoch > imagesEpoch) {
+    console.warn(
+      '\nWARN readme-images: frontend/src が docs/images/ より新しく変更されています。UI に変更がある場合は `bun run readme:images` で README 画像・GIF を更新してください。',
+    );
+  } else {
+    console.log('PASS readme-images');
+  }
+}
+
 const skipE2e = process.argv.includes('--skip-e2e');
 const openapiPath = resolve(ROOT_DIR, 'docs/openapi.json');
 const openapiBefore = readFileSync(openapiPath, 'utf8');
@@ -99,6 +171,7 @@ if (openapiBefore !== openapiAfter) {
 
 console.log('PASS openapi-sync');
 assertVersionSync();
+assertReadmeImagesReady();
 
 if (!skipE2e) {
   runCommand('test:ui', ['bun', 'run', 'test:ui']);
