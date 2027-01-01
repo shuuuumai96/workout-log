@@ -1955,3 +1955,161 @@ test('lbs表示でセット詳細の前回比がlbsになり、変更した休�
     timer.getByRole('button', { name: '休憩時間を編集 2:00' }),
   ).toBeVisible();
 });
+
+test('種目削除・日別記録削除・下書き破棄が確認なしで一発実行でき、物理削除後に元に戻すで復元できる', async ({
+  page,
+  request,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const data = recordedState();
+  const [bench] = data.exercises;
+  const rowExercise = {
+    ...bench,
+    id: randomUUID(),
+    name: 'ダンベルロウ',
+    muscle_group: '背中',
+    equipment: 'dumbbell' as const,
+  };
+  const workout = data.workouts[0];
+  const benchLink = data.workout_exercises[0];
+  const rowLink = {
+    ...benchLink,
+    id: randomUUID(),
+    exercise_id: rowExercise.id,
+    order_index: 1,
+    notes: '',
+  };
+  const rowSet = {
+    ...data.sets[0],
+    id: randomUUID(),
+    workout_exercise_id: rowLink.id,
+    set_index: 0,
+    weight_kg: 24,
+    reps: 10,
+    is_completed: true,
+  };
+
+  workout.notes = 'メモも復元する';
+  data.exercises.push(rowExercise);
+  data.workout_exercises.push(rowLink);
+  data.sets.push(rowSet);
+  data.settings[`superset:${workout.id}`] = JSON.stringify([
+    [benchLink.id, rowLink.id],
+  ]);
+
+  await replaceTestState(request, data);
+  await page.setViewportSize({ width: 320, height: 667 });
+  await page.goto('/record');
+
+  // 1. 種目を削除（確認ダイアログなしで即座に物理削除 → 元に戻すで種目・セット・スーパーセットを復元）
+  const squatPanel = page.getByRole('region', { name: EXERCISE_NAME });
+
+  await squatPanel
+    .getByRole('button', { name: `${EXERCISE_NAME}の操作` })
+    .click();
+  await page.getByRole('button', { name: '種目を削除', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(squatPanel).toHaveCount(0);
+  await expect(page.locator('.status')).toHaveText('保存済み');
+
+  const afterExerciseDelete = (await readTestDatabase(request)).data;
+
+  expect(afterExerciseDelete.workout_exercises.map(({ id }) => id)).toEqual([
+    rowLink.id,
+  ]);
+
+  const undoExerciseButton = page.getByRole('button', {
+    name: '元に戻す',
+    exact: true,
+  });
+
+  await expect(undoExerciseButton).toBeVisible();
+  const undoBox = (await undoExerciseButton.boundingBox())!;
+  const undoHit = await page.evaluate(
+    ({ x, y }) => {
+      const target = document.elementFromPoint(x, y);
+
+      return target?.textContent?.trim() ?? '';
+    },
+    { x: undoBox.x + undoBox.width / 2, y: undoBox.y + undoBox.height / 2 },
+  );
+
+  expect(undoHit).toBe('元に戻す');
+  await undoExerciseButton.click();
+  await expect(squatPanel).toBeVisible();
+  await expect(
+    page.getByRole('group', {
+      name: new RegExp(`スーパーセット：${EXERCISE_NAME}・ダンベルロウ`),
+    }),
+  ).toBeVisible();
+  await expect(page.locator('.status')).toHaveText('保存済み');
+
+  await page.reload();
+  await expect(squatPanel).toBeVisible();
+  await expect(
+    page.getByRole('group', {
+      name: new RegExp(`スーパーセット：${EXERCISE_NAME}・ダンベルロウ`),
+    }),
+  ).toBeVisible();
+
+  // 2. この日の記録を削除（確認なしで物理削除 → 元に戻すでメモ・種目・セットを復元 → 再削除で永続化）
+  await page.getByRole('button', { name: 'この日の操作' }).click();
+  await page
+    .getByRole('button', { name: 'この日の記録を削除', exact: true })
+    .click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(squatPanel).toHaveCount(0);
+  await expect(page.locator('.status')).toHaveText('保存済み');
+
+  const afterWorkoutDelete = (await readTestDatabase(request)).data;
+
+  expect(afterWorkoutDelete.workouts).toHaveLength(0);
+  expect(afterWorkoutDelete.workout_exercises).toHaveLength(0);
+  expect(afterWorkoutDelete.sets).toHaveLength(0);
+
+  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
+  await expect(squatPanel).toBeVisible();
+  await expect(page.locator('.status')).toHaveText('保存済み');
+
+  await page.reload();
+  await expect(squatPanel).toBeVisible();
+  const afterWorkoutUndo = (await readTestDatabase(request)).data;
+
+  expect(afterWorkoutUndo.workouts).toHaveLength(1);
+  expect(afterWorkoutUndo.workouts[0].notes).toBe('メモも復元する');
+
+  await page.getByRole('button', { name: 'この日の操作' }).click();
+  await page
+    .getByRole('button', { name: 'この日の記録を削除', exact: true })
+    .click();
+  await expect(page.locator('.status')).toHaveText('保存済み');
+  await page.reload();
+  await expect(squatPanel).toHaveCount(0);
+
+  // 3. 下書きを破棄（確認なしでlocalStorageから物理削除 → 元に戻すで復元）
+  const draftKey = 'workout-log-draft:2026-11-01T00:00:00.000Z:undo-test';
+
+  await page.evaluate((key) => {
+    localStorage.setItem(key, JSON.stringify({ version: 3, updatedAt: 1 }));
+  }, draftKey);
+  await page.reload();
+
+  const discardButton = page.getByRole('button', {
+    name: '破棄',
+    exact: true,
+  });
+
+  await expect(discardButton).toBeVisible();
+  await discardButton.click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(discardButton).toHaveCount(0);
+  expect(
+    await page.evaluate((key) => localStorage.getItem(key), draftKey),
+  ).toBeNull();
+
+  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
+  await expect(discardButton).toBeVisible();
+  expect(
+    await page.evaluate((key) => localStorage.getItem(key), draftKey),
+  ).not.toBeNull();
+});

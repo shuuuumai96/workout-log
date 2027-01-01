@@ -177,6 +177,34 @@ export function clearDraft(draft: StoredDraft | undefined) {
   }
 }
 
+/** 破棄直後の端末内下書きを元のキー・内容で冪等に復元する。既存キーがある場合は上書きしない。 */
+export function restoreDraft(draft: StoredDraft | undefined): boolean {
+  if (typeof localStorage === 'undefined' || !draft) {
+    return false;
+  }
+
+  if (localStorage.getItem(draft.key) !== null) {
+    return false;
+  }
+
+  try {
+    localStorage.setItem(draft.key, draft.text);
+  } catch (error) {
+    if (!isStorageConstraintError(error)) {
+      throw error;
+    }
+
+    logRecoverable(
+      '下書き復元でストレージ容量制限に達したためキャッシュを退避して再試行します',
+      error,
+    );
+    evictBootstrapCache();
+    localStorage.setItem(draft.key, draft.text);
+  }
+
+  return true;
+}
+
 export function parseDraft(text: string): ParsedDraft | null {
   const parsed: unknown = JSON.parse(text);
 

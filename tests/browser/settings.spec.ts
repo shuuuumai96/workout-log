@@ -810,7 +810,7 @@ test('テンプレート管理で新規作成・操作メニュー非見切れ�
   await page.reload();
   await expect(page.getByText('脚の日B')).toBeVisible();
 
-  // メニューから削除確認シート経由で削除し、再読み込み後も消えていること
+  // メニューから確認なしで一発削除し、Undo トーストで復元・再削除の永続化を確認する
   await page.getByRole('button', { name: '脚の日Bの操作' }).click();
   const deleteAfterReload = page.getByRole('button', {
     name: '削除',
@@ -819,10 +819,25 @@ test('テンプレート管理で新規作成・操作メニュー非見切れ�
 
   await assertButtonUnclippedAndTappable(page, deleteAfterReload);
   await deleteAfterReload.click();
-  await page
-    .getByRole('dialog')
-    .getByRole('button', { name: '削除する', exact: true })
-    .click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText('テンプレートはまだありません')).toBeVisible();
+  await expect(page.getByText('保存済み')).toBeVisible();
+
+  const undoButton = page.getByRole('button', {
+    name: '元に戻す',
+    exact: true,
+  });
+
+  await assertButtonUnclippedAndTappable(page, undoButton);
+  await undoButton.click();
+  await expect(page.getByText('脚の日B')).toBeVisible();
+  await expect(page.getByText('保存済み')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByText('脚の日B')).toBeVisible();
+
+  await page.getByRole('button', { name: '脚の日Bの操作' }).click();
+  await page.getByRole('button', { name: '削除', exact: true }).click();
   await expect(page.getByText('テンプレートはまだありません')).toBeVisible();
   await expect(page.getByText('保存済み')).toBeVisible();
 

@@ -26,6 +26,7 @@ import {
   retainDaySlices,
   type WorkingSnapshot,
 } from './snapshotSlices';
+import { undoToastBaseAtom } from './undoToastAtoms';
 import { clearViewCaches, writeCachedRecordDay } from './viewCache';
 
 function collectRetainedLoadedDays(
@@ -204,6 +205,7 @@ export const commitBootstrapAtom = atom(
     if (forceReloadSlices) {
       clearViewCaches();
       set(previewBaseAtom, null);
+      set(undoToastBaseAtom, null);
     }
 
     if (revisionChanged) {
@@ -315,8 +317,9 @@ export const commitConflictResolutionAtom = atom(
     };
 
     bootstrapCache.write(extractBootstrap(saved));
-    // 競合解決時に古い未入力プレビューを原子的に破棄し、呼び出し側の順序制約をなくす。
+    // 競合解決時に古い未入力プレビューと削除復元トーストを原子的に破棄し、呼び出し側の順序制約をなくす。
     set(previewBaseAtom, null);
+    set(undoToastBaseAtom, null);
 
     set(
       journalAtom,

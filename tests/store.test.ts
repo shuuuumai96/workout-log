@@ -16,9 +16,22 @@ import { LocalDate } from '../backend/domain/values/LocalDate.js';
 import { Revision } from '../backend/domain/values/Revision.js';
 import { YearMonth } from '../backend/domain/values/YearMonth.js';
 import { DomainError } from '../backend/errors.js';
+import { API_PATHS } from '../shared/apiPaths.js';
 import { POUNDS_PER_KG } from '../shared/domain.js';
+import { journalChanges } from '../shared/journalChanges.js';
 import type { SetData } from '../shared/schemas.js';
 import { emptyState } from '../shared/state.js';
+import { createLocalApiEngine } from '../frontend/src/lib/inMemoryApiEngine.js';
+import {
+  captureWorkoutSessionSnapshot,
+  deleteWorkoutSession,
+  restoreDeletedWorkoutSession,
+} from '../frontend/src/features/record/recordMutations.js';
+import {
+  captureTemplateSnapshot,
+  deleteTemplate,
+  restoreDeletedTemplate,
+} from '../frontend/src/journal/recordState.js';
 
 test('SQLite永続化、整数保存、参照制約、ロールバック', () => {
   const folder = mkdtempSync(join(tmpdir(), 'workout-'));
@@ -967,4 +980,99 @@ test('履歴メモ横断検索（query）とホームの部位別最終実施日
     store.close();
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test('物理削除後のUndo再挿入がSQLiteとローカルAPIエンジンの双方で整合的に永続化する', async (t) => {
+  const store = new Store(':memory:');
+
+  t.after(() => store.close());
+  const base = fixture();
+  const tpl = {
+    id: crypto.randomUUID(),
+    name: '上半身A',
+    description: '胸と背中',
+    created_at: base.exercises[0].created_at,
+    updated_at: base.exercises[0].updated_at,
+  };
+  const tplItem = {
+    id: crypto.randomUUID(),
+    template_id: tpl.id,
+    exercise_id: base.exercises[0].id,
+    order_index: 0,
+    target_sets: 3,
+    target_reps: 10,
+    notes: '',
+  };
+
+  base.workout_templates.push(tpl);
+  base.template_exercises.push(tplItem);
+
+  store.replaceBackupState(ValidatedAppState.fromRaw(base), Revision.INITIAL);
+  assertLinkMetricsMatchesRebuild(store);
+
+  let localSnapshot = { revision: 1, state: structuredClone(base) };
+  const localEngine = createLocalApiEngine({
+    load: () => localSnapshot,
+    save: (next) => {
+      localSnapshot = next;
+    },
+    unsupportedPushMessage: 'unsupported',
+  });
+
+  // 1. セッションとテンプレートを物理削除
+  const deletedState = structuredClone(base);
+  const sessionSnap = captureWorkoutSessionSnapshot(
+    deletedState,
+    base.workouts[0].id,
+  )!;
+  const tplSnap = captureTemplateSnapshot(deletedState, tpl.id)!;
+
+  deleteWorkoutSession(deletedState, base.workouts[0].id);
+  deleteTemplate(deletedState, tpl.id);
+
+  const deletePatch = journalChanges(base, deletedState);
+  const deleteMutation = {
+    mutation_id: crypto.randomUUID(),
+    before: deletePatch.before,
+    after: deletePatch.after,
+  };
+
+  store.applyMutations(deleteMutation, 'conflict');
+  await localEngine.transport.request(API_PATHS.mutations, deleteMutation);
+
+  assert.equal(store.readBackupState().workouts.length, 0);
+  assert.equal(store.readBackupState().workout_templates.length, 0);
+  assert.equal(localSnapshot.state.workouts.length, 0);
+  assert.equal(localSnapshot.state.workout_templates.length, 0);
+  assertLinkMetricsMatchesRebuild(store);
+
+  // 2. 同一 UUID で物理再挿入（Undo）
+  const restoredState = structuredClone(deletedState);
+
+  assert.equal(restoreDeletedWorkoutSession(restoredState, sessionSnap), true);
+  assert.equal(restoreDeletedTemplate(restoredState, tplSnap), true);
+
+  const restorePatch = journalChanges(deletedState, restoredState);
+  const restoreMutation = {
+    mutation_id: crypto.randomUUID(),
+    before: restorePatch.before,
+    after: restorePatch.after,
+  };
+
+  store.applyMutations(restoreMutation, 'conflict');
+  await localEngine.transport.request(API_PATHS.mutations, restoreMutation);
+
+  const sqliteAfter = store.readBackupState();
+
+  assert.equal(sqliteAfter.workouts.length, 1);
+  assert.equal(sqliteAfter.workouts[0].id, base.workouts[0].id);
+  assert.equal(sqliteAfter.sets.length, 1);
+  assert.equal(sqliteAfter.sets[0].id, base.sets[0].id);
+  assert.equal(sqliteAfter.workout_templates.length, 1);
+  assert.equal(sqliteAfter.template_exercises.length, 1);
+  assertLinkMetricsMatchesRebuild(store);
+
+  assert.equal(localSnapshot.state.workouts[0].id, base.workouts[0].id);
+  assert.equal(localSnapshot.state.sets[0].id, base.sets[0].id);
+  assert.equal(localSnapshot.state.workout_templates[0].id, tpl.id);
 });

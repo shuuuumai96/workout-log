@@ -275,6 +275,34 @@ export function saveSessionAsTemplate(
   return saveTemplate(draft, { name, description, exercises });
 }
 
+export type DeletedTemplateSnapshot = {
+  template: AppState['workout_templates'][number];
+  items: AppState['template_exercises'];
+  index: number;
+};
+
+/** テンプレートと紐づく種目明細の復元用スナップショットを採取する。 */
+export function captureTemplateSnapshot(
+  state: AppState,
+  templateId: string,
+): DeletedTemplateSnapshot | null {
+  const index = state.workout_templates.findIndex(
+    (row) => row.id === templateId,
+  );
+
+  if (index < 0) {
+    return null;
+  }
+
+  const template = { ...state.workout_templates[index] };
+  const items = state.template_exercises
+    .filter((row) => row.template_id === templateId)
+    .sort((a, b) => a.order_index - b.order_index)
+    .map((row) => ({ ...row }));
+
+  return { template, items, index };
+}
+
 /** テンプレートと紐づく種目明細を削除する。 */
 export function deleteTemplate(draft: AppState, templateId: string) {
   draft.workout_templates = draft.workout_templates.filter(
@@ -283,6 +311,38 @@ export function deleteTemplate(draft: AppState, templateId: string) {
   draft.template_exercises = draft.template_exercises.filter(
     (row) => row.template_id !== templateId,
   );
+}
+
+/** 削除直後のテンプレートと紐づく種目明細を元の位置へ冪等に復元する。 */
+export function restoreDeletedTemplate(
+  draft: AppState,
+  snapshot: DeletedTemplateSnapshot,
+): boolean {
+  if (draft.workout_templates.some((row) => row.id === snapshot.template.id)) {
+    return false;
+  }
+
+  const insertAt = Math.max(
+    0,
+    Math.min(snapshot.index, draft.workout_templates.length),
+  );
+
+  draft.workout_templates.splice(insertAt, 0, { ...snapshot.template });
+
+  const exerciseIds = new Set(draft.exercises.map((row) => row.id));
+  const existingItemIds = new Set(
+    draft.template_exercises.map((row) => row.id),
+  );
+  const restoredItems = [...snapshot.items]
+    .filter(
+      (row) => exerciseIds.has(row.exercise_id) && !existingItemIds.has(row.id),
+    )
+    .sort((a, b) => a.order_index - b.order_index)
+    .map((row, index) => ({ ...row, order_index: index }));
+
+  draft.template_exercises.push(...restoredItems);
+
+  return true;
 }
 
 /**

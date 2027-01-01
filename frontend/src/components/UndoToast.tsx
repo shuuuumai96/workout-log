@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 const DEFAULT_DURATION_MS = 5000;
 
@@ -15,11 +15,15 @@ export function UndoToast({
   onUndo: () => void;
   onDismiss: () => void;
 }) {
+  const onDismissRef = useRef(onDismiss);
+
+  onDismissRef.current = onDismiss;
+
   useEffect(() => {
-    const timer = window.setTimeout(onDismiss, durationMs);
+    const timer = window.setTimeout(() => onDismissRef.current(), durationMs);
 
     return () => window.clearTimeout(timer);
-  }, [durationMs, onDismiss]);
+  }, [durationMs]);
 
   return (
     <div
@@ -31,7 +35,7 @@ export function UndoToast({
         <span className="truncate font-medium">{message}</span>
         <button
           type="button"
-          className="shrink-0 cursor-pointer rounded-lg px-2.5 py-1.5 text-sm font-semibold text-blue-300 active:bg-white/12 dark:text-blue-600"
+          className="min-h-10 shrink-0 cursor-pointer rounded-lg px-3 py-2 text-sm font-semibold text-blue-300 active:bg-white/12 dark:text-blue-600"
           onClick={onUndo}
         >
           {actionLabel}

@@ -25,6 +25,11 @@ import {
   recordPreviewAtom,
   stageRecordAtom,
 } from '../frontend/src/journal/recordPreviewAtoms';
+import {
+  dismissUndoToastAtom,
+  showUndoToastAtom,
+  undoToastAtom,
+} from '../frontend/src/journal/undoToastAtoms';
 import { clearViewCaches } from '../frontend/src/journal/viewCache';
 import { resetEarlyFetches } from '../frontend/src/lib/earlyFetch';
 import { fixture } from './helpers/fixture';
@@ -246,9 +251,14 @@ describe('journal 同期状態機械（データ破壊駆動・競合・並行�
       await store.set(reviewConflictAtom);
       expect(store.get(journalAtom).review?.revision).toBe(2);
 
-      // サーバー値を採用して解決すると preview も原子的にクリアされる
+      // サーバー値を採用して解決すると preview と Undo トーストも原子的にクリアされる
+      store.set(showUndoToastAtom, {
+        message: '競合前の削除',
+        onUndo: () => undefined,
+      });
       store.set(resolveConflictAtom, false);
       expect(store.get(recordPreviewAtom)).toBeNull();
+      expect(store.get(undoToastAtom)).toBeNull();
       expect(store.get(journalAtom).failure).toBeUndefined();
       expect(store.get(journalAtom).saved?.data.workouts[0].notes).toBe(
         '別端末のサーバー更新',
@@ -367,6 +377,53 @@ describe('journal 同期状態機械（データ破壊駆動・競合・並行�
       clearViewCaches();
       resetEarlyFetches();
       errorSpy.mockRestore();
+      globalThis.fetch = originalFetch;
+      storage.restore();
+    }
+  });
+
+  test('undoToastAtom は古い ID による誤消去を防ぎ、強制再読込時にクリアされる', async () => {
+    const storage = installFakeStorage();
+    const originalFetch = globalThis.fetch;
+    const base = fixture();
+
+    globalThis.fetch = Object.assign(
+      async () =>
+        new Response(
+          JSON.stringify({
+            revision: 2,
+            exercises: base.exercises,
+            workout_templates: base.workout_templates,
+            template_exercises: base.template_exercises,
+            settings: base.settings,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      { preconnect: originalFetch.preconnect },
+    );
+
+    try {
+      const store = createStore();
+      const firstId = store.set(showUndoToastAtom, {
+        message: '1件目を削除しました',
+        onUndo: () => undefined,
+      });
+      const secondId = store.set(showUndoToastAtom, {
+        message: '2件目を削除しました',
+        onUndo: () => undefined,
+      });
+
+      // 古い ID での dismiss は新しいトーストを消さない
+      store.set(dismissUndoToastAtom, firstId);
+      expect(store.get(undoToastAtom)?.id).toBe(secondId);
+
+      // 強制再読込（バックアップ復元・接続切替相当）で古いスナップショットを破棄する
+      await store.set(loadJournalAtom, true);
+      expect(store.get(undoToastAtom)).toBeNull();
+    } finally {
+      draftWriteQueue.clear();
+      clearViewCaches();
+      resetEarlyFetches();
       globalThis.fetch = originalFetch;
       storage.restore();
     }

@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { localDate } from '../../../shared/domain';
+import { UndoToast } from '../components/UndoToast';
 import {
   loadExerciseLibrary,
   loadExerciseSelection,
@@ -30,12 +31,14 @@ import {
 import { RestTimer } from '../features/timer';
 import {
   clearRecordPreviewAtom,
+  dismissUndoToastAtom,
   ensureRecordDayAtom,
   journalReadyAtom,
   journalRevisionAtom,
   keepAwakeAtom,
   prefetchRouteView,
   restTimerRunningAtom,
+  undoToastAtom,
 } from '../journal';
 import { registerAndroidBackHandler } from '../lib/nativeBridge';
 import { prefersReducedMotion } from '../lib/useReducedMotion';
@@ -72,6 +75,29 @@ const renderRestTimer = (props: {
   onChangeExerciseRestSeconds?: (seconds: number) => void;
   autoStartTrigger?: { id: number; seconds: number } | null;
 }) => <RestTimer {...props} />;
+
+function UndoToastHost() {
+  const toast = useAtomValue(undoToastAtom);
+  const dismiss = useSetAtom(dismissUndoToastAtom);
+
+  if (!toast) {
+    return null;
+  }
+
+  return (
+    <UndoToast
+      key={toast.id}
+      message={toast.message}
+      actionLabel={toast.actionLabel}
+      durationMs={toast.durationMs}
+      onUndo={() => {
+        dismiss(toast.id);
+        toast.onUndo();
+      }}
+      onDismiss={() => dismiss(toast.id)}
+    />
+  );
+}
 
 export default function App() {
   const ready = useAtomValue(journalReadyAtom);
@@ -349,6 +375,7 @@ export default function App() {
           )}
         </div>
       </main>
+      <UndoToastHost />
     </>
   );
 }

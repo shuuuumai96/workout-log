@@ -51,7 +51,7 @@ export const ExercisePanel = memo(function ExercisePanel({
 }) {
   const {
     meta: { unit, timeUnit },
-    actions: { copySet, update, openSheet },
+    actions: { copySet, deleteExercise, update, openSheet },
   } = useRecordEditor();
   const {
     exercise,
@@ -264,9 +264,7 @@ export const ExercisePanel = memo(function ExercisePanel({
             inline
             clear
             className="danger-text text-red-600! dark:text-red-300!"
-            onClick={() =>
-              openSheet({ kind: 'deleteExercise', linkId: link.id })
-            }
+            onClick={() => deleteExercise(link.id)}
           >
             種目を削除
           </Button>

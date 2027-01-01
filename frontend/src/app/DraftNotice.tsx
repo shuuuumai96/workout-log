@@ -1,21 +1,24 @@
 import { Button } from 'konsta/react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useState } from 'react';
-import { ConfirmSheet } from '../components/ConfirmSheet';
 import {
   clearDraft,
   journalDirtyAtom,
   journalReadyAtom,
+  restoreDraft,
   resumeDraftAtom,
+  showUndoToastAtom,
   useStoredDrafts,
 } from '../journal';
+import { isStorageConstraintError, logClassifiedError } from '../lib/logger';
+import { triggerHaptic } from '../lib/nativeBridge';
 
 export function DraftNotice() {
   const ready = useAtomValue(journalReadyAtom);
   const dirty = useAtomValue(journalDirtyAtom);
   const resumeDraft = useSetAtom(resumeDraftAtom);
+  const showUndoToast = useSetAtom(showUndoToastAtom);
   const [selectedKey, setSelectedKey] = useState('');
-  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const enabled = ready && !dirty;
   const { drafts, refresh } = useStoredDrafts(enabled);
 
@@ -27,6 +30,31 @@ export function DraftNotice() {
 
   if (!draft) {
     return null;
+  }
+
+  function handleDiscard() {
+    const discarded = { ...draft };
+
+    triggerHaptic('medium');
+    clearDraft(discarded);
+    refresh();
+    showUndoToast({
+      message: '下書きを破棄しました',
+      onUndo: () => {
+        triggerHaptic('selection');
+        try {
+          if (restoreDraft(discarded)) {
+            refresh();
+          }
+        } catch (error) {
+          logClassifiedError(
+            '下書きの復元に失敗しました',
+            error,
+            isStorageConstraintError,
+          );
+        }
+      },
+    });
   }
 
   return (
@@ -85,23 +113,11 @@ export function DraftNotice() {
           inline
           clear
           className="text-button"
-          onClick={() => setConfirmingDiscard(true)}
+          onClick={handleDiscard}
         >
           破棄
         </Button>
       </div>
-      {confirmingDiscard && (
-        <ConfirmSheet
-          title="下書きを破棄"
-          message="端末に残った未保存の下書きを破棄します。"
-          confirmLabel="破棄する"
-          onConfirm={() => {
-            clearDraft(draft);
-            refresh();
-          }}
-          onClose={() => setConfirmingDiscard(false)}
-        />
-      )}
     </div>
   );
 }

@@ -3,7 +3,6 @@ import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { hasSetInput } from '../../../../shared/recordContent';
 import type { AppState, WorkoutRecord } from '../../../../shared/schemas';
 import { BottomSheet } from '../../components/BottomSheet';
-import { ConfirmSheet } from '../../components/ConfirmSheet';
 import {
   saveSessionAsTemplate,
   type UpdateJournal,
@@ -16,8 +15,6 @@ import { PlateCalculatorSheet } from './PlateCalculatorSheet';
 import type { RecordExercise } from './recordDay';
 import type { ActiveRecordSheet } from './RecordEditorContext';
 import {
-  deleteWorkoutExercise,
-  deleteWorkoutSession,
   replaceWorkoutExercise,
   saveExerciseNote,
   saveExerciseSettingNote,
@@ -233,25 +230,6 @@ export function RecordSheetHost({
         </Suspense>
       );
 
-    case 'deleteWorkout':
-      if (!workout) {
-        return null;
-      }
-
-      return (
-        <ConfirmSheet
-          title="この日の記録を削除"
-          message={`${dateLabel(date)}の種目・セット・メモをすべて削除します。`}
-          confirmLabel="削除する"
-          onConfirm={() => {
-            update((draft) => {
-              deleteWorkoutSession(draft, workout.id);
-            });
-          }}
-          onClose={onClose}
-        />
-      );
-
     case 'setDetail': {
       const ctx = findSetContext(entries, activeSheet.setId);
 
@@ -344,32 +322,6 @@ export function RecordSheetHost({
             update((draft) => {
               saveExerciseSettingNote(draft, entry.exercise.id, settingNote);
               saveExerciseNote(draft, entry.link.id, linkNote);
-            });
-          }}
-          onClose={onClose}
-        />
-      );
-    }
-
-    case 'deleteExercise': {
-      const entry = entries.find((item) => item.link.id === activeSheet.linkId);
-
-      if (!entry) {
-        return null;
-      }
-
-      const panelTitle = entry.occurrenceLabel
-        ? `${entry.exercise.name}（${entry.occurrenceLabel}）`
-        : entry.exercise.name;
-
-      return (
-        <ConfirmSheet
-          title={`${panelTitle}を削除`}
-          message="この日の記録からこの種目とセットを削除します。"
-          confirmLabel="削除する"
-          onConfirm={() => {
-            update((draft) => {
-              deleteWorkoutExercise(draft, entry.link.id);
             });
           }}
           onClose={onClose}

@@ -17,7 +17,6 @@ import type { ExerciseRecord, SetData } from '../../../../shared/schemas';
 import { readSupersetPairs } from '../../../../shared/superset';
 import { ArrowIcon } from '../../components/Icons';
 import { RetryAlert } from '../../components/RetryAlert';
-import { UndoToast } from '../../components/UndoToast';
 import {
   applyTemplateToDate,
   dayContextsAtom,
@@ -30,6 +29,7 @@ import {
   loadingRecordDaysAtom,
   recordPreviewAtom,
   scheduleIdleTask,
+  showUndoToastAtom,
   stageRecordAtom,
   updateRecordAtom,
   updateSetAtom,
@@ -37,7 +37,7 @@ import {
   type UpdateJournal,
   type UpdateSet,
 } from '../../journal';
-import { shiftDate } from '../../lib/dates';
+import { dateLabel, shiftDate } from '../../lib/dates';
 import {
   readTimeUnit,
   readWeightUnit,
@@ -63,9 +63,17 @@ import {
 } from './recordDay';
 import {
   appendSetToLink,
+  captureWorkoutExerciseSnapshot,
+  captureWorkoutSessionSnapshot,
   deleteSetFromDraft,
+  deleteWorkoutExercise,
+  deleteWorkoutSession,
   restoreDeletedSet,
+  restoreDeletedWorkoutExercise,
+  restoreDeletedWorkoutSession,
   updateExerciseRestSeconds,
+  type DeletedWorkoutExerciseSnapshot,
+  type DeletedWorkoutSessionSnapshot,
 } from './recordMutations';
 import {
   WEIGHT_UNITS,
@@ -141,6 +149,7 @@ export default function Record({
   const stageRecord = useSetAtom(stageRecordAtom);
   const changeSet = useSetAtom(updateSetAtom);
   const changeWorkoutNotes = useSetAtom(updateWorkoutNotesAtom);
+  const showUndoToast = useSetAtom(showUndoToastAtom);
   const update = useCallback<UpdateJournal>(
     (change) => changeRecord(date, change),
     [date, changeRecord],
@@ -150,10 +159,6 @@ export default function Record({
   const [activeSheet, setActiveSheet] = useState<ActiveRecordSheet | null>(
     null,
   );
-  const [deletedSet, setDeletedSet] = useState<{
-    set: SetData;
-    exerciseName: string;
-  } | null>(null);
   const [templateFeedback, setTemplateFeedback] = useState('');
   const [autoStartTrigger, setAutoStartTrigger] = useState<{
     id: number;
@@ -224,29 +229,79 @@ export default function Record({
   const handleDeleteSet = useCallback(
     (set: SetData, exercise: ExerciseRecord) => {
       triggerHaptic('medium');
-      const snapshot = { ...set };
+      const deletedDate = date;
+      let snapshot: SetData | null = null;
 
       update((draft) => {
-        deleteSetFromDraft(draft, snapshot.id);
+        const target = draft.sets.find((row) => row.id === set.id);
+
+        if (!target) {
+          return;
+        }
+
+        snapshot = { ...target };
+        deleteSetFromDraft(draft, target.id);
       });
-      setDeletedSet({ set: snapshot, exerciseName: exercise.name });
+
+      if (!snapshot) {
+        return;
+      }
+
+      const restored = snapshot;
+
+      showUndoToast({
+        message: `${exercise.name}のセットを削除しました`,
+        onUndo: () => {
+          triggerHaptic('selection');
+          changeRecord(deletedDate, (draft) => {
+            restoreDeletedSet(draft, restored);
+          });
+        },
+      });
     },
-    [update],
+    [date, update, changeRecord, showUndoToast],
   );
 
-  const handleUndoDeleteSet = useCallback(() => {
-    if (!deletedSet) {
-      return;
-    }
+  const handleDeleteExercise = useCallback(
+    (linkId: string) => {
+      const entry = entriesRef.current.find((item) => item.link.id === linkId);
 
-    triggerHaptic('selection');
-    const restored = deletedSet.set;
+      if (!entry) {
+        return;
+      }
 
-    update((draft) => {
-      restoreDeletedSet(draft, restored);
-    });
-    setDeletedSet(null);
-  }, [deletedSet, update]);
+      const panelTitle = entry.occurrenceLabel
+        ? `${entry.exercise.name}（${entry.occurrenceLabel}）`
+        : entry.exercise.name;
+      const deletedDate = date;
+      let snapshot: DeletedWorkoutExerciseSnapshot | null = null;
+
+      triggerHaptic('medium');
+      update((draft) => {
+        snapshot = captureWorkoutExerciseSnapshot(draft, linkId);
+        if (snapshot) {
+          deleteWorkoutExercise(draft, linkId);
+        }
+      });
+
+      if (!snapshot) {
+        return;
+      }
+
+      const captured = snapshot;
+
+      showUndoToast({
+        message: `${panelTitle}を削除しました`,
+        onUndo: () => {
+          triggerHaptic('selection');
+          changeRecord(deletedDate, (draft) => {
+            restoreDeletedWorkoutExercise(draft, captured);
+          });
+        },
+      });
+    },
+    [date, update, changeRecord, showUndoToast],
+  );
 
   const editorContextValue = useMemo(
     () => ({
@@ -260,6 +315,7 @@ export default function Record({
         updateSet,
         copySet,
         deleteSet: handleDeleteSet,
+        deleteExercise: handleDeleteExercise,
         setActiveSetId,
         setSwipedSetId,
         openSheet,
@@ -273,6 +329,7 @@ export default function Record({
       updateSet,
       copySet,
       handleDeleteSet,
+      handleDeleteExercise,
       openSheet,
       closeSheet,
     ],
@@ -421,6 +478,40 @@ export default function Record({
 
   useRecordTransition(viewContentRef, date, summary);
 
+  const handleDeleteWorkout = useCallback(() => {
+    if (!workout) {
+      return;
+    }
+
+    const targetWorkoutId = workout.id;
+    const deletedDate = date;
+    let snapshot: DeletedWorkoutSessionSnapshot | null = null;
+
+    triggerHaptic('medium');
+    update((draft) => {
+      snapshot = captureWorkoutSessionSnapshot(draft, targetWorkoutId);
+      if (snapshot) {
+        deleteWorkoutSession(draft, targetWorkoutId);
+      }
+    });
+
+    if (!snapshot) {
+      return;
+    }
+
+    const captured = snapshot;
+
+    showUndoToast({
+      message: `${dateLabel(deletedDate)}の記録を削除しました`,
+      onUndo: () => {
+        triggerHaptic('selection');
+        changeRecord(deletedDate, (draft) => {
+          restoreDeletedWorkoutSession(draft, captured);
+        });
+      },
+    });
+  }, [workout, date, update, changeRecord, showUndoToast]);
+
   useEffect(() => {
     setActiveLinkId(
       hash.startsWith(EXERCISE_HASH_PREFIX)
@@ -429,7 +520,6 @@ export default function Record({
     );
     setActiveSetId(null);
     setActiveSheet(null);
-    setDeletedSet(null);
   }, [date, hash]);
 
   const showLoadError = Boolean(
@@ -471,9 +561,7 @@ export default function Record({
                 }
               : undefined
           }
-          onDeleteWorkout={
-            workout ? () => openSheet({ kind: 'deleteWorkout' }) : undefined
-          }
+          onDeleteWorkout={workout ? handleDeleteWorkout : undefined}
           timerSlot={timerSlot}
         />
         {visible && (
@@ -606,14 +694,6 @@ export default function Record({
                   renderMenuBoard={renderMenuBoard}
                   onClose={closeSheet}
                 />
-                {deletedSet && (
-                  <UndoToast
-                    key={deletedSet.set.id}
-                    message={`${deletedSet.exerciseName}のセットを削除しました`}
-                    onUndo={handleUndoDeleteSet}
-                    onDismiss={() => setDeletedSet(null)}
-                  />
-                )}
               </>
             )}
           </div>

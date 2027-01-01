@@ -2,21 +2,25 @@ import { Block, Button } from 'konsta/react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useMemo, useState } from 'react';
 import type { AppState } from '../../../../shared/schemas';
-import { ConfirmSheet } from '../../components/ConfirmSheet';
 import { ItemMenu } from '../../components/ItemMenu';
 import { PageHeading } from '../../components/PageHeading';
 import {
+  captureTemplateSnapshot,
   deleteTemplate,
   exercisesAtom,
+  restoreDeletedTemplate,
   saveTemplate,
+  showUndoToastAtom,
   templateExercisesAtom,
   updateJournalAtom,
   workoutTemplatesAtom,
+  type DeletedTemplateSnapshot,
 } from '../../journal';
 import {
   exerciseChoices,
   materializeExercise,
 } from '../../lib/exerciseCatalog';
+import { triggerHaptic } from '../../lib/nativeBridge';
 import { summarizeTemplates } from '../../lib/templateCatalog';
 import { TemplateForm } from './TemplateForm';
 
@@ -27,8 +31,8 @@ export function TemplateLibrary() {
   const templates = useAtomValue(workoutTemplatesAtom);
   const templateExercises = useAtomValue(templateExercisesAtom);
   const update = useSetAtom(updateJournalAtom);
+  const showUndoToast = useSetAtom(showUndoToastAtom);
   const [editing, setEditing] = useState<TemplateData | 'new' | null>(null);
-  const [deleting, setDeleting] = useState<TemplateData | null>(null);
   const exercisesById = useMemo(
     () => new Map(exercises.map((row) => [row.id, row])),
     [exercises],
@@ -49,6 +53,38 @@ export function TemplateLibrary() {
 
     return matched ? matched.items.map(({ item }) => item) : [];
   }, [editing, templateSummaries]);
+
+  function handleDeleteTemplate(template: TemplateData) {
+    let snapshot: DeletedTemplateSnapshot | null = null;
+
+    triggerHaptic('medium');
+    if (editing && editing !== 'new' && editing.id === template.id) {
+      setEditing(null);
+    }
+
+    update((draft) => {
+      snapshot = captureTemplateSnapshot(draft, template.id);
+      if (snapshot) {
+        deleteTemplate(draft, template.id);
+      }
+    });
+
+    if (!snapshot) {
+      return;
+    }
+
+    const captured = snapshot;
+
+    showUndoToast({
+      message: `「${template.name}」を削除しました`,
+      onUndo: () => {
+        triggerHaptic('selection');
+        update((draft) => {
+          restoreDeletedTemplate(draft, captured);
+        });
+      },
+    });
+  }
 
   return (
     <>
@@ -157,7 +193,7 @@ export function TemplateLibrary() {
                   inline
                   clear
                   className="danger-text text-red-600! dark:text-red-300!"
-                  onClick={() => setDeleting(template)}
+                  onClick={() => handleDeleteTemplate(template)}
                 >
                   削除
                 </Button>
@@ -165,21 +201,6 @@ export function TemplateLibrary() {
             </div>
           ))}
         </Block>
-      )}
-      {deleting && (
-        <ConfirmSheet
-          title="テンプレートを削除"
-          message={`「${deleting.name}」を削除します。`}
-          confirmLabel="削除する"
-          onConfirm={() => {
-            const targetId = deleting.id;
-
-            update((draft) => {
-              deleteTemplate(draft, targetId);
-            });
-          }}
-          onClose={() => setDeleting(null)}
-        />
       )}
     </>
   );

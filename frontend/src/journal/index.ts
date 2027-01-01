@@ -12,7 +12,7 @@ import { clearViewCaches, preloadInitialRoute } from './viewCache';
 
 export { JournalLifecycle } from './JournalLifecycle';
 
-export { clearDraft, readDrafts } from './draftStorage';
+export { clearDraft, readDrafts, restoreDraft } from './draftStorage';
 
 export {
   dayContextsAtom,
@@ -69,15 +69,18 @@ export {
 
 export {
   applyTemplateToDate,
+  captureTemplateSnapshot,
   clonedSet,
   copyableSetValues,
   copyDayMenuToDate,
   deleteTemplate,
   freshSet,
+  restoreDeletedTemplate,
   saveSessionAsTemplate,
   saveTemplate,
   selectExerciseOnDate,
   type DayMenuCopyEntry,
+  type DeletedTemplateSnapshot,
 } from './recordState';
 
 export {
@@ -93,6 +96,14 @@ export {
   keepAwakeAtom,
   restTimerRunningAtom,
 } from './wakeLockAtoms';
+
+export {
+  dismissUndoToastAtom,
+  showUndoToastAtom,
+  undoToastAtom,
+  type ShowUndoToastInput,
+  type UndoToastItem,
+} from './undoToastAtoms';
 
 export type { UpdateJournal, UpdateSet } from './types';
 

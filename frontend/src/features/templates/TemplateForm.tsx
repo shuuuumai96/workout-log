@@ -1,14 +1,17 @@
 import { Block, Button } from 'konsta/react';
-import { useMemo, useState } from 'react';
+import { useSetAtom } from 'jotai';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AppState, ExerciseRecord } from '../../../../shared/schemas';
 import { BottomSheet } from '../../components/BottomSheet';
 import { ChevronIcon, CloseIcon } from '../../components/Icons';
+import { dismissUndoToastAtom, showUndoToastAtom } from '../../journal';
 import type { ExerciseChoice } from '../../lib/exerciseCatalog';
 import {
   equipmentNames,
   muscleGroups,
   normalizeSearchText,
 } from '../../lib/labels';
+import { triggerHaptic } from '../../lib/nativeBridge';
 
 type TemplateData = AppState['workout_templates'][number];
 type TemplateExerciseData = AppState['template_exercises'][number];
@@ -71,8 +74,49 @@ export function TemplateForm({
       ];
     }),
   );
+  const showUndoToast = useSetAtom(showUndoToastAtom);
+  const dismissUndoToast = useSetAtom(dismissUndoToastAtom);
+  const lastUndoIdRef = useRef<number | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(
+    () => () => {
+      if (lastUndoIdRef.current !== null) {
+        dismissUndoToast(lastUndoIdRef.current);
+      }
+    },
+    [dismissUndoToast],
+  );
+
+  function removeItem(index: number) {
+    const removed = items[index];
+
+    if (!removed) {
+      return;
+    }
+
+    triggerHaptic('medium');
+    setItems((current) => current.filter((_, idx) => idx !== index));
+    lastUndoIdRef.current = showUndoToast({
+      message: `${removed.choice.name}を削除しました`,
+      onUndo: () => {
+        triggerHaptic('selection');
+        setItems((current) => {
+          if (current.some((entry) => entry.key === removed.key)) {
+            return current;
+          }
+
+          const next = [...current];
+          const insertAt = Math.max(0, Math.min(index, next.length));
+
+          next.splice(insertAt, 0, removed);
+
+          return next;
+        });
+      },
+    });
+  }
 
   function addChoice(choice: ExerciseChoice) {
     setItems((current) => [
@@ -273,11 +317,7 @@ export function TemplateForm({
                         type="button"
                         aria-label="削除"
                         className="grid size-8 cursor-pointer place-items-center rounded-lg bg-red-500/8 text-red-600 transition-colors hover:bg-red-500/14 active:bg-red-500/20 dark:bg-red-500/12 dark:text-red-300"
-                        onClick={() =>
-                          setItems((current) =>
-                            current.filter((_, idx) => idx !== index),
-                          )
-                        }
+                        onClick={() => removeItem(index)}
                       >
                         <CloseIcon className="size-3.5" />
                       </button>

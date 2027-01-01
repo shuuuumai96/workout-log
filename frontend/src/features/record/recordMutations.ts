@@ -24,7 +24,10 @@ import {
 } from '../../../../shared/storagePrecision';
 import {
   clearSessionSupersets,
+  readSupersetPairs,
   removeLinkFromSupersets,
+  writeSupersetPairs,
+  type SupersetPair,
 } from '../../../../shared/superset';
 import type { WarmupStep } from '../../../../shared/warmup';
 import { clonedSet, freshSet } from '../../journal';
@@ -273,6 +276,38 @@ export function saveExerciseSettingNote(
   }
 }
 
+export type DeletedWorkoutExerciseSnapshot = {
+  link: AppState['workout_exercises'][number];
+  sets: SetData[];
+  supersetPair?: SupersetPair;
+};
+
+/** 実施種目枠と配下セット・スーパーセット紐付けの復元用スナップショットを採取する。 */
+export function captureWorkoutExerciseSnapshot(
+  state: AppState,
+  linkId: string,
+): DeletedWorkoutExerciseSnapshot | null {
+  const link = state.workout_exercises.find((row) => row.id === linkId);
+
+  if (!link) {
+    return null;
+  }
+
+  const sets = state.sets
+    .filter((row) => row.workout_exercise_id === linkId)
+    .sort((a, b) => a.set_index - b.set_index)
+    .map((row) => ({ ...row }));
+  const pair = readSupersetPairs(state.settings, link.session_id).find(
+    ([a, b]) => a === linkId || b === linkId,
+  );
+
+  return {
+    link: { ...link },
+    sets,
+    supersetPair: pair ? [pair[0], pair[1]] : undefined,
+  };
+}
+
 /** 実施種目枠とその配下セット・スーパーセット紐付けを削除し、残存種目の順序を詰める。 */
 export function deleteWorkoutExercise(draft: AppState, linkId: string) {
   const target = draft.workout_exercises.find((row) => row.id === linkId);
@@ -296,6 +331,105 @@ export function deleteWorkoutExercise(draft: AppState, linkId: string) {
   });
 }
 
+/** 削除直後の実施種目枠・配下セット・スーパーセット紐付けを元の順序へ冪等に復元する。 */
+export function restoreDeletedWorkoutExercise(
+  draft: AppState,
+  snapshot: DeletedWorkoutExerciseSnapshot,
+): boolean {
+  if (draft.workout_exercises.some((row) => row.id === snapshot.link.id)) {
+    return false;
+  }
+
+  if (!draft.workouts.some((row) => row.id === snapshot.link.session_id)) {
+    return false;
+  }
+
+  if (!draft.exercises.some((row) => row.id === snapshot.link.exercise_id)) {
+    return false;
+  }
+
+  const link = { ...snapshot.link };
+  const siblings = draft.workout_exercises
+    .filter((row) => row.session_id === link.session_id)
+    .sort((a, b) => a.order_index - b.order_index);
+  const insertAt = Math.max(0, Math.min(link.order_index, siblings.length));
+
+  siblings.splice(insertAt, 0, link);
+  siblings.forEach((row, index) => {
+    row.order_index = index;
+  });
+  draft.workout_exercises.push(link);
+
+  const existingSetIds = new Set(draft.sets.map((row) => row.id));
+  const restoredSets = [...snapshot.sets]
+    .filter((row) => !existingSetIds.has(row.id))
+    .sort((a, b) => a.set_index - b.set_index)
+    .map((row, index) => ({ ...row, set_index: index }));
+
+  draft.sets.push(...restoredSets);
+
+  if (snapshot.supersetPair) {
+    const [first, second] = snapshot.supersetPair;
+    const partnerId = first === link.id ? second : first;
+    const partnerExists = draft.workout_exercises.some(
+      (row) => row.id === partnerId && row.session_id === link.session_id,
+    );
+    const currentPairs = readSupersetPairs(draft.settings, link.session_id);
+    const alreadyPaired = currentPairs.some(
+      ([a, b]) =>
+        a === link.id || b === link.id || a === partnerId || b === partnerId,
+    );
+
+    if (partnerExists && !alreadyPaired) {
+      writeSupersetPairs(draft.settings, link.session_id, [
+        ...currentPairs,
+        [first, second],
+      ]);
+    }
+  }
+
+  return true;
+}
+
+export type DeletedWorkoutSessionSnapshot = {
+  workout: AppState['workouts'][number];
+  links: AppState['workout_exercises'];
+  sets: SetData[];
+  supersetPairs: SupersetPair[];
+};
+
+/** 1日分のトレーニング記録と配下データ・スーパーセット設定の復元用スナップショットを採取する。 */
+export function captureWorkoutSessionSnapshot(
+  state: AppState,
+  workoutId: string,
+): DeletedWorkoutSessionSnapshot | null {
+  const workout = state.workouts.find((row) => row.id === workoutId);
+
+  if (!workout) {
+    return null;
+  }
+
+  const links = state.workout_exercises
+    .filter((row) => row.session_id === workoutId)
+    .sort((a, b) => a.order_index - b.order_index)
+    .map((row) => ({ ...row }));
+  const linkIds = new Set(links.map((row) => row.id));
+  const sets = state.sets
+    .filter((row) => linkIds.has(row.workout_exercise_id))
+    .sort((a, b) => a.set_index - b.set_index)
+    .map((row) => ({ ...row }));
+  const supersetPairs = readSupersetPairs(state.settings, workoutId).map(
+    ([a, b]): SupersetPair => [a, b],
+  );
+
+  return {
+    workout: { ...workout },
+    links,
+    sets,
+    supersetPairs,
+  };
+}
+
 /** 1日分のトレーニング記録と配下の全実施種目・全セット・スーパーセット設定を孤児なく削除する。 */
 export function deleteWorkoutSession(draft: AppState, workoutId: string) {
   const linkIds = new Set(
@@ -312,6 +446,57 @@ export function deleteWorkoutSession(draft: AppState, workoutId: string) {
   );
   draft.workouts = draft.workouts.filter((row) => row.id !== workoutId);
   clearSessionSupersets(draft.settings, workoutId);
+}
+
+/** 削除直後の1日分のトレーニング記録を、同日重複と参照不整合を防ぎつつ冪等に復元する。 */
+export function restoreDeletedWorkoutSession(
+  draft: AppState,
+  snapshot: DeletedWorkoutSessionSnapshot,
+): boolean {
+  if (
+    draft.workouts.some(
+      (row) =>
+        row.id === snapshot.workout.id ||
+        row.local_date === snapshot.workout.local_date,
+    )
+  ) {
+    return false;
+  }
+
+  draft.workouts.push({ ...snapshot.workout });
+
+  const exerciseIds = new Set(draft.exercises.map((row) => row.id));
+  const existingLinkIds = new Set(draft.workout_exercises.map((row) => row.id));
+  const restoredLinks = [...snapshot.links]
+    .filter(
+      (row) => exerciseIds.has(row.exercise_id) && !existingLinkIds.has(row.id),
+    )
+    .sort((a, b) => a.order_index - b.order_index)
+    .map((row, index) => ({ ...row, order_index: index }));
+
+  draft.workout_exercises.push(...restoredLinks);
+
+  const restoredLinkIds = new Set(restoredLinks.map((row) => row.id));
+  const existingSetIds = new Set(draft.sets.map((row) => row.id));
+  const restoredSets = snapshot.sets
+    .filter(
+      (row) =>
+        restoredLinkIds.has(row.workout_exercise_id) &&
+        !existingSetIds.has(row.id),
+    )
+    .map((row) => ({ ...row }));
+
+  draft.sets.push(...restoredSets);
+
+  const validPairs = snapshot.supersetPairs.filter(
+    ([a, b]) => restoredLinkIds.has(a) && restoredLinkIds.has(b),
+  );
+
+  if (validPairs.length > 0) {
+    writeSupersetPairs(draft.settings, snapshot.workout.id, validPairs);
+  }
+
+  return true;
 }
 
 /** 種目別の休憩秒数を許容範囲へ正規化し、実施種目枠と設定マップ双方へ整合的に反映する。 */

@@ -13,6 +13,8 @@ import {
 } from '../frontend/src/features/record/recordDay';
 import {
   buildSetFieldSpec,
+  captureWorkoutExerciseSnapshot,
+  captureWorkoutSessionSnapshot,
   deleteSetFromDraft,
   deleteWorkoutExercise,
   deleteWorkoutSession,
@@ -21,15 +23,20 @@ import {
   reorderWorkoutExercises,
   replaceWorkoutExercise,
   restoreDeletedSet,
+  restoreDeletedWorkoutExercise,
+  restoreDeletedWorkoutSession,
   saveExerciseSettingNote,
   stepSetReps,
   stepSetWeight,
   updateExerciseRestSeconds,
 } from '../frontend/src/features/record/recordMutations';
 import {
+  captureTemplateSnapshot,
   clonedSet,
   copyableSetValues,
   copyDayMenuToDate,
+  deleteTemplate,
+  restoreDeletedTemplate,
   selectExerciseOnDate,
 } from '../frontend/src/journal/recordState';
 import {
@@ -663,5 +670,159 @@ test('ウォームアップ生成・種目差し替え・過去日メニュー�
       { tracking_type: 'cardio', equipment: 'cardio', uses_assistance: false },
     ),
     '3 km · 20分5秒 · 傾斜2%',
+  );
+});
+
+test('実施種目・日別記録・テンプレートの削除スナップショットと冪等復元が不変条件を保つ', () => {
+  const draft = fixture();
+  const workout = draft.workouts[0];
+  const [ex1] = draft.exercises;
+  const ex2 = { ...ex1, id: crypto.randomUUID(), name: 'ダンベルロウ' };
+  const ex3 = { ...ex1, id: crypto.randomUUID(), name: 'スクワット' };
+  const link1 = draft.workout_exercises[0];
+  const link2 = {
+    ...link1,
+    id: crypto.randomUUID(),
+    exercise_id: ex2.id,
+    order_index: 1,
+    notes: '背中を意識',
+  };
+  const link3 = {
+    ...link1,
+    id: crypto.randomUUID(),
+    exercise_id: ex3.id,
+    order_index: 2,
+    notes: '',
+  };
+  const set2 = {
+    ...draft.sets[0],
+    id: crypto.randomUUID(),
+    workout_exercise_id: link2.id,
+    set_index: 0,
+    weight_kg: 30,
+    reps: 12,
+  };
+
+  draft.exercises.push(ex2, ex3);
+  draft.workout_exercises.push(link2, link3);
+  draft.sets.push(set2);
+  toggleSupersetPair(draft.settings, workout.id, link1.id, link2.id);
+
+  // 1. 実施種目の削除と復元（元の位置・セット・スーパーセット紐付けを復元し、二重復元は拒否）
+  const exSnapshot = captureWorkoutExerciseSnapshot(draft, link2.id)!;
+
+  assert.ok(exSnapshot);
+  deleteWorkoutExercise(draft, link2.id);
+  assert.deepEqual(
+    draft.workout_exercises
+      .sort((a, b) => a.order_index - b.order_index)
+      .map((row) => [row.id, row.order_index]),
+    [
+      [link1.id, 0],
+      [link3.id, 1],
+    ],
+  );
+  assert.deepEqual(readSupersetPairs(draft.settings, workout.id), []);
+
+  assert.equal(restoreDeletedWorkoutExercise(draft, exSnapshot), true);
+  assert.equal(restoreDeletedWorkoutExercise(draft, exSnapshot), false);
+  assert.deepEqual(
+    draft.workout_exercises
+      .sort((a, b) => a.order_index - b.order_index)
+      .map((row) => [row.id, row.order_index]),
+    [
+      [link1.id, 0],
+      [link2.id, 1],
+      [link3.id, 2],
+    ],
+  );
+  assert.ok(draft.sets.some((row) => row.id === set2.id));
+  assert.deepEqual(readSupersetPairs(draft.settings, workout.id), [
+    [link1.id, link2.id],
+  ]);
+
+  // 2. パートナーが別種目と新しくスーパーセットを組んでいた場合は上書きしない
+  deleteWorkoutExercise(draft, link2.id);
+  toggleSupersetPair(draft.settings, workout.id, link1.id, link3.id);
+  assert.equal(restoreDeletedWorkoutExercise(draft, exSnapshot), true);
+  assert.deepEqual(readSupersetPairs(draft.settings, workout.id), [
+    [link1.id, link3.id],
+  ]);
+
+  // 3. 1日分の記録削除と復元（メモ・全種目・全セット・スーパーセット復元、同日重複と二重復元を拒否）
+  workout.notes = '好調だった';
+  const sessionSnapshot = captureWorkoutSessionSnapshot(draft, workout.id)!;
+
+  assert.ok(sessionSnapshot);
+  deleteWorkoutSession(draft, workout.id);
+  assert.equal(draft.workouts.length, 0);
+  assert.equal(draft.workout_exercises.length, 0);
+  assert.equal(draft.sets.length, 0);
+  assert.deepEqual(readSupersetPairs(draft.settings, workout.id), []);
+
+  // 親セッション欠落時の種目単独復元は孤児防止のため拒否される
+  assert.equal(restoreDeletedWorkoutExercise(draft, exSnapshot), false);
+
+  // 同日の別セッションが先に作られていた場合は日付一意性保護のため拒否される
+  const conflictingWorkout = {
+    ...workout,
+    id: crypto.randomUUID(),
+    notes: '別セッション',
+  };
+
+  draft.workouts.push(conflictingWorkout);
+  assert.equal(restoreDeletedWorkoutSession(draft, sessionSnapshot), false);
+  draft.workouts = [];
+
+  assert.equal(restoreDeletedWorkoutSession(draft, sessionSnapshot), true);
+  assert.equal(restoreDeletedWorkoutSession(draft, sessionSnapshot), false);
+  assert.equal(draft.workouts[0].notes, '好調だった');
+  assert.equal(draft.workout_exercises.length, 3);
+  assert.equal(draft.sets.length, 2);
+  assert.deepEqual(readSupersetPairs(draft.settings, workout.id), [
+    [link1.id, link3.id],
+  ]);
+
+  // 4. テンプレート削除と復元（元の並び順・明細復元、二重復元と存在しない種目参照の除外）
+  const tpl1 = {
+    id: crypto.randomUUID(),
+    name: '胸の日',
+    description: '高重量',
+    created_at: ex1.created_at,
+    updated_at: ex1.updated_at,
+  };
+  const tpl2 = { ...tpl1, id: crypto.randomUUID(), name: '背中の日' };
+  const tplItem1 = {
+    id: crypto.randomUUID(),
+    template_id: tpl1.id,
+    exercise_id: ex1.id,
+    order_index: 0,
+    target_sets: 4,
+    target_reps: 8,
+    notes: 'メイン',
+  };
+
+  draft.workout_templates.push(tpl1, tpl2);
+  draft.template_exercises.push(tplItem1);
+
+  const tplSnapshot = captureTemplateSnapshot(draft, tpl1.id)!;
+
+  assert.ok(tplSnapshot);
+  deleteTemplate(draft, tpl1.id);
+  assert.deepEqual(
+    draft.workout_templates.map((row) => row.id),
+    [tpl2.id],
+  );
+  assert.equal(draft.template_exercises.length, 0);
+
+  assert.equal(restoreDeletedTemplate(draft, tplSnapshot), true);
+  assert.equal(restoreDeletedTemplate(draft, tplSnapshot), false);
+  assert.deepEqual(
+    draft.workout_templates.map((row) => row.id),
+    [tpl1.id, tpl2.id],
+  );
+  assert.deepEqual(
+    draft.template_exercises.map((row) => row.id),
+    [tplItem1.id],
   );
 });

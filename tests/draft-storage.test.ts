@@ -6,6 +6,7 @@ import {
   DRAFT_PREFIX,
   keepDraft,
   readDrafts,
+  restoreDraft,
   resumeDraft,
 } from '../frontend/src/journal/draftStorage';
 import {
@@ -301,4 +302,65 @@ test('createDraftStore の遅延保存がストレージ制限で失敗したと
   await new Promise((resolve) => setTimeout(resolve, 30));
   assert.equal(errors.length, 1);
   store.cancel();
+});
+
+test('restoreDraft は破棄直後の下書きを復元し、既存キー上書き防止・容量逼迫時キャッシュ退避・想定外例外再送出を行う', (context) => {
+  const values = new Map<string, string>();
+  let failOnceWithQuota = false;
+  let throwUnexpected = false;
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      get length() {
+        return values.size;
+      },
+      key: (index: number) => [...values.keys()][index] ?? null,
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, text: string) => {
+        if (throwUnexpected) {
+          throw new Error('Unexpected storage failure');
+        }
+
+        if (failOnceWithQuota) {
+          failOnceWithQuota = false;
+          throw new DOMException('Quota exceeded', 'QuotaExceededError');
+        }
+
+        values.set(key, text);
+      },
+      removeItem: (key: string) => {
+        values.delete(key);
+      },
+    },
+  });
+  context.after(() => {
+    if (original) {
+      Object.defineProperty(globalThis, 'localStorage', original);
+    } else {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+  });
+
+  const draft = { key: `${DRAFT_PREFIX}2026-11-01:test`, text: '{"v":3}' };
+
+  // 1. 破棄後の復元と冪等性（既存キーは上書きしない）
+  assert.equal(restoreDraft(draft), true);
+  assert.equal(values.get(draft.key), draft.text);
+  assert.equal(restoreDraft({ key: draft.key, text: '{"v":99}' }), false);
+  assert.equal(values.get(draft.key), draft.text);
+
+  // 2. QuotaExceededError 時は bootstrap キャッシュを退避して再試行
+  values.delete(draft.key);
+  values.set(BOOTSTRAP_CACHE_KEY, '{"revision":1}');
+  failOnceWithQuota = true;
+  assert.equal(restoreDraft(draft), true);
+  assert.equal(values.has(BOOTSTRAP_CACHE_KEY), false);
+  assert.equal(values.get(draft.key), draft.text);
+
+  // 3. 想定外エラーは握りつぶさず再送出
+  values.delete(draft.key);
+  throwUnexpected = true;
+  assert.throws(() => restoreDraft(draft), /Unexpected storage failure/);
 });
