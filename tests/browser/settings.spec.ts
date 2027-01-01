@@ -641,18 +641,41 @@ test('表示テーマが端末の配色に追従し、手動設定が再読み�
 test('画面消灯防止のON/OFFが保存され、再読み込み後も維持される', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/settings');
   const toggleRow = page.locator('li', {
     hasText: '記録中は画面を消灯しない',
   });
+  const toggleLabel = toggleRow.locator('label');
+  const description = toggleRow.getByText(
+    '記録画面の表示中とタイマー計測中の自動ロックを防ぎます',
+  );
   const checkbox = toggleRow.locator('input[type="checkbox"]');
 
+  const [rowBox, toggleBox, descBox] = await Promise.all([
+    toggleRow.boundingBox(),
+    toggleLabel.boundingBox(),
+    description.boundingBox(),
+  ]);
+
+  expect(rowBox).not.toBeNull();
+  expect(toggleBox).not.toBeNull();
+  expect(descBox).not.toBeNull();
+
+  if (rowBox && toggleBox && descBox) {
+    const rowCenterY = rowBox.y + rowBox.height / 2;
+    const toggleCenterY = toggleBox.y + toggleBox.height / 2;
+
+    expect(Math.abs(rowCenterY - toggleCenterY)).toBeLessThanOrEqual(4);
+    expect(descBox.x + descBox.width).toBeLessThanOrEqual(toggleBox.x);
+  }
+
   await expect(checkbox).not.toBeChecked();
-  await toggleRow.locator('label').click();
+  await toggleLabel.click();
   await expect(checkbox).toBeChecked();
   await page.reload();
   await expect(checkbox).toBeChecked();
-  await toggleRow.locator('label').click();
+  await toggleLabel.click();
   await expect(checkbox).not.toBeChecked();
 });
 

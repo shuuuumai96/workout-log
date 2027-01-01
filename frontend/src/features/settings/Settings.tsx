@@ -96,8 +96,15 @@ export default function Settings({
             titleFontSizeIos="text-[15px]"
             innerClassName="py-2.5!"
             mediaClassName="me-3! py-1.5!"
-            title="記録中は画面を消灯しない"
-            subtitle="記録画面の表示中とタイマー計測中の自動ロックを防ぎます"
+            titleWrapClassName="gap-3"
+            title={
+              <span className="grid gap-0.5">
+                <span>記録中は画面を消灯しない</span>
+                <span className="text-xs leading-snug text-app-ink/50">
+                  記録画面の表示中とタイマー計測中の自動ロックを防ぎます
+                </span>
+              </span>
+            }
             media={
               <SettingsIcon tone="amber">
                 <circle cx="12" cy="12" r="4" />
