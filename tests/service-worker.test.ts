@@ -12,6 +12,7 @@ type RequestDetails = {
 
 type WorkerEvent = {
   request?: RequestDetails;
+  preloadResponse?: Promise<Response | undefined>;
   notification?: { close: () => void; data?: { url?: string } };
   respondWith?: (response: Promise<Response>) => void;
   waitUntil: (completion: Promise<unknown>) => void;
@@ -316,4 +317,93 @@ test('Service Worker は fetch の TypeError は無音にし、cache.put の Typ
   throwOnCachePut = true;
   await dispatch('/assets/index-cachebug.js');
   assert.equal(errors.length, 1);
+});
+
+test('Service Worker は activate 時に Navigation Preload を有効化し、ナビゲーション応答へ優先利用する', async () => {
+  const origin = 'https://workout.example';
+  const listeners = new Map<string, (event: WorkerEvent) => void>();
+  const cached = new Map<string, Response>();
+  let preloadEnabled = false;
+  let fetchCalls = 0;
+
+  runInNewContext(
+    readFileSync(new URL('../frontend/public/sw.js', import.meta.url), 'utf8'),
+    {
+      URL,
+      Response,
+      TypeError,
+      console: { warn: () => undefined, error: () => undefined },
+      self: {
+        location: { origin },
+        registration: {
+          navigationPreload: {
+            enable: async () => {
+              preloadEnabled = true;
+            },
+          },
+          showNotification: async () => undefined,
+        },
+        clients: {
+          claim: async () => undefined,
+          matchAll: async () => [],
+          openWindow: async () => undefined,
+        },
+        addEventListener: (
+          type: string,
+          listener: (event: WorkerEvent) => void,
+        ) => listeners.set(type, listener),
+      },
+      caches: {
+        keys: async () => [],
+        delete: async () => true,
+        open: async () => ({
+          match: async (key: string | RequestDetails) =>
+            cached.get(typeof key === 'string' ? key : key.url)?.clone(),
+          put: async (key: string | RequestDetails, response: Response) => {
+            cached.set(typeof key === 'string' ? key : key.url, response);
+          },
+        }),
+      },
+      fetch: async () => {
+        fetchCalls += 1;
+
+        return new Response('<!doctype html>fallback', {
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        });
+      },
+    },
+  );
+
+  let activated: Promise<unknown> | undefined;
+
+  listeners.get('activate')?.({
+    waitUntil: (value) => {
+      activated = value;
+    },
+  });
+  await activated;
+  assert.equal(preloadEnabled, true);
+
+  let response: Promise<Response> | undefined;
+  let completion: Promise<unknown> | undefined;
+
+  listeners.get('fetch')?.({
+    request: { url: `${origin}/record`, method: 'GET', mode: 'navigate' },
+    preloadResponse: Promise.resolve(
+      new Response('<!doctype html>preloaded', {
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      }),
+    ),
+    respondWith: (value) => {
+      response = value;
+    },
+    waitUntil: (value) => {
+      completion = value;
+    },
+  });
+  await completion;
+
+  assert.equal(fetchCalls, 0);
+  assert.equal(await (await response)?.text(), '<!doctype html>preloaded');
+  assert.equal(cached.has('/'), true);
 });

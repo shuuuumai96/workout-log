@@ -945,7 +945,7 @@ test('ホームから種目を作成し、その場で3セットを記録・保�
   await page.getByRole('link', { name: '分析', exact: true }).click();
   await expect(page.locator('.history-chart')).toBeVisible();
   await expect(
-    page.locator('.history-chart .recharts-surface').first(),
+    page.locator('.history-chart .chart-surface').first(),
   ).toBeVisible();
   await expectNoHorizontalScroll(page);
   await maybeScreenshot(page, {
@@ -1324,7 +1324,7 @@ test('デスクトップ幅でも記録・履歴・分析を操作できる', as
   await page.getByRole('link', { name: '分析', exact: true }).click();
   await expect(page.locator('.history-chart')).toBeVisible();
   await expect(
-    page.locator('.history-chart .recharts-surface').first(),
+    page.locator('.history-chart .chart-surface').first(),
   ).toBeVisible();
   await maybeScreenshot(page, {
     path: 'docs/desktop-history.png',

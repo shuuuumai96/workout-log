@@ -444,7 +444,7 @@ async function generateHeroImages(browser, today) {
       .first()
       .click();
     await page
-      .locator('.history-chart .recharts-surface')
+      .locator('.history-chart .chart-surface')
       .first()
       .waitFor({ state: 'visible' });
     await page.locator('.app-scroll').evaluate((el) => el.scrollTo(0, 0));
@@ -711,7 +711,7 @@ async function generateDemoGif(browser) {
   // 6. 分析タブへ移動し、ベンチプレスの推移グラフを表示
   await page.getByRole('link', { name: '分析', exact: true }).click();
   await page
-    .locator('.history-chart .recharts-surface')
+    .locator('.history-chart .chart-surface')
     .first()
     .waitFor({ state: 'visible' });
   await waitForPageSettled(page);
@@ -722,7 +722,7 @@ async function generateDemoGif(browser) {
     .first()
     .click();
   await page
-    .locator('.history-chart .recharts-surface')
+    .locator('.history-chart .chart-surface')
     .first()
     .waitFor({ state: 'visible' });
   await waitForPageSettled(page);

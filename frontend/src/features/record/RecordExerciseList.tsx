@@ -1,4 +1,4 @@
-import type { RefObject } from 'react';
+import { memo, useCallback, type RefObject } from 'react';
 import type { WorkoutRecord } from '../../../../shared/schemas';
 import {
   findSupersetPartner,
@@ -10,7 +10,7 @@ import { ExercisePanel } from './ExercisePanel';
 import { useRecordEditor } from './RecordEditorContext';
 import type { RecordExercise } from './recordDay';
 
-export function RecordExerciseList({
+export const RecordExerciseList = memo(function RecordExerciseList({
   containerRef,
   displayBlocks,
   entries,
@@ -40,6 +40,20 @@ export function RecordExerciseList({
   const {
     actions: { update },
   } = useRecordEditor();
+  const workoutId = workout?.id;
+  // 各種目パネルへ安定したコールバックを渡すことで、無関係な種目の React.memo を維持する。
+  const handleToggleSuperset = useCallback(
+    (linkId: string, targetPartnerId: string) => {
+      if (!workoutId) {
+        return;
+      }
+
+      update((draft) => {
+        toggleSupersetPair(draft.settings, workoutId, linkId, targetPartnerId);
+      });
+    },
+    [workoutId, update],
+  );
 
   const renderPanel = (
     entry: RecordExercise,
@@ -53,7 +67,7 @@ export function RecordExerciseList({
       id !== null && entry.sets.some((set) => set.id === id) ? id : null;
     const nextEntry = entries[linkIndex + 1];
     const canPairNext =
-      Boolean(workout) &&
+      Boolean(workoutId) &&
       !options?.partner &&
       Boolean(nextEntry) &&
       !findSupersetPartner(supersetPairs, nextEntry.link.id);
@@ -71,28 +85,12 @@ export function RecordExerciseList({
         active={entry.link.id === currentLinkId}
         onActivate={onActivateLink}
         onBeforeReorder={onBeforeReorder}
+        supersetPartnerId={partnerId}
         supersetPartnerName={options?.partner?.exercise.name}
-        canPairNext={canPairNext}
+        nextLinkId={canPairNext ? nextEntry?.link.id : undefined}
         inSupersetGroup={options?.inSupersetGroup}
-        onToggleSuperset={
-          workout && (partnerId || nextEntry)
-            ? () => {
-                const targetPartnerId = partnerId ?? nextEntry!.link.id;
-
-                update((draft) => {
-                  toggleSupersetPair(
-                    draft.settings,
-                    workout.id,
-                    entry.link.id,
-                    targetPartnerId,
-                  );
-                });
-              }
-            : undefined
-        }
-        onJumpToPartner={
-          partnerId ? () => onJumpToExercise(partnerId) : undefined
-        }
+        onToggleSuperset={workoutId ? handleToggleSuperset : undefined}
+        onJumpToPartner={partnerId ? onJumpToExercise : undefined}
       />
     );
   };
@@ -163,4 +161,4 @@ export function RecordExerciseList({
       })}
     </div>
   );
-}
+});

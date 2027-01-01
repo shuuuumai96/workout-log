@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'workout-static-';
-const CACHE_VERSION = 'v9';
+const CACHE_VERSION = /*__SW_CACHE_VERSION__*/ 'v9';
 const CACHE = `${CACHE_PREFIX}${CACHE_VERSION}`;
 const SHELL_CACHE_KEY = '/';
 const RECORD_URL = '/record';
@@ -18,7 +18,10 @@ const REST_TIMER_NOTIFICATION = {
     data: { url: RECORD_URL },
   },
 };
-const PRECACHE_URLS = [SHELL_CACHE_KEY, '/icon-192.png'];
+const PRECACHE_URLS = /*__SW_PRECACHE_URLS__*/ [
+  SHELL_CACHE_KEY,
+  '/icon-192.png',
+];
 const GET_METHOD = 'GET';
 const NAVIGATE_MODE = 'navigate';
 const HTTP_STATUS_OK = 200;
@@ -72,11 +75,19 @@ class NetworkFetchError extends Error {
   }
 }
 
-async function fetchAndCache(cache, request, cacheKey, expectedType) {
+async function fetchAndCache(
+  cache,
+  request,
+  cacheKey,
+  expectedType,
+  preloadResponse,
+) {
   let result;
 
   try {
-    result = await fetch(request);
+    const preloaded = preloadResponse ? await preloadResponse : undefined;
+
+    result = preloaded ?? (await fetch(request));
   } catch (error) {
     if (error instanceof TypeError) {
       throw new NetworkFetchError(error);
@@ -152,7 +163,13 @@ const FETCH_STRATEGIES = {
   staleWhileRevalidate: (event, { request, cacheKey, expectedType }) => {
     const cachePromise = caches.open(CACHE);
     const network = cachePromise.then((cache) =>
-      fetchAndCache(cache, request, cacheKey, expectedType),
+      fetchAndCache(
+        cache,
+        request,
+        cacheKey,
+        expectedType,
+        request.mode === NAVIGATE_MODE ? event.preloadResponse : undefined,
+      ),
     );
     const response = cachePromise
       .then(async (cache) => {
@@ -248,16 +265,18 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE)
-            .map((key) => caches.delete(key)),
+    Promise.all([
+      caches
+        .keys()
+        .then((keys) =>
+          Promise.all(
+            keys
+              .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE)
+              .map((key) => caches.delete(key)),
+          ),
         ),
-      )
-      .then(() => self.clients.claim()),
+      self.registration.navigationPreload?.enable?.(),
+    ]).then(() => self.clients.claim()),
   );
 });
 

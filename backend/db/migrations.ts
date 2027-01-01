@@ -84,6 +84,9 @@ const NORMALIZED_SCHEMA_DDL = `
   DROP INDEX IF EXISTS workout_exercises_exercise_cover;
   CREATE INDEX IF NOT EXISTS workout_exercises_session_order ON workout_exercises(session_id, order_index);
   CREATE INDEX IF NOT EXISTS workout_exercises_exercise ON workout_exercises(exercise_id);
+  CREATE INDEX IF NOT EXISTS workout_exercises_exercise_session ON workout_exercises(exercise_id, session_id, id);
+  CREATE INDEX IF NOT EXISTS workout_sessions_notes_partial ON workout_sessions(local_date, notes) WHERE notes != '';
+  CREATE INDEX IF NOT EXISTS workout_exercises_notes_partial ON workout_exercises(session_id, notes) WHERE notes != '';
 
   CREATE TABLE IF NOT EXISTS strength_sets(
     id TEXT PRIMARY KEY,
@@ -107,6 +110,8 @@ const NORMALIZED_SCHEMA_DDL = `
   DROP INDEX IF EXISTS strength_sets_input;
   DROP INDEX IF EXISTS strength_sets_link_cover;
   CREATE INDEX IF NOT EXISTS strength_sets_exercise ON strength_sets(workout_exercise_id, set_index);
+  CREATE INDEX IF NOT EXISTS strength_sets_pr_cover ON strength_sets(workout_exercise_id, weight_g, reps) WHERE is_completed = 1 AND set_type != 'warmup' AND reps > 0;
+  CREATE INDEX IF NOT EXISTS strength_sets_notes_partial ON strength_sets(workout_exercise_id, notes) WHERE notes != '';
 
   CREATE TABLE IF NOT EXISTS cardio_sets(
     id TEXT PRIMARY KEY,
@@ -130,6 +135,7 @@ const NORMALIZED_SCHEMA_DDL = `
   DROP INDEX IF EXISTS cardio_sets_input;
   DROP INDEX IF EXISTS cardio_sets_link_cover;
   CREATE INDEX IF NOT EXISTS cardio_sets_exercise ON cardio_sets(workout_exercise_id, set_index);
+  CREATE INDEX IF NOT EXISTS cardio_sets_notes_partial ON cardio_sets(workout_exercise_id, notes) WHERE notes != '';
 
   CREATE TABLE IF NOT EXISTS link_metrics(
     local_date TEXT NOT NULL,
@@ -157,6 +163,7 @@ const NORMALIZED_SCHEMA_DDL = `
   CREATE INDEX IF NOT EXISTS link_metrics_exercise_date ON link_metrics(exercise_id, local_date);
   CREATE INDEX IF NOT EXISTS link_metrics_completed_date ON link_metrics(local_date) WHERE completed_sets > 0;
   CREATE INDEX IF NOT EXISTS link_metrics_exercise_completed_date ON link_metrics(exercise_id, local_date DESC, completed_sets) WHERE completed_sets > 0;
+  CREATE INDEX IF NOT EXISTS link_metrics_non_warmup_exercise_date ON link_metrics(exercise_id, local_date) WHERE non_warmup_completed_sets > 0;
 
   CREATE TABLE IF NOT EXISTS workout_templates(
     id TEXT PRIMARY KEY,

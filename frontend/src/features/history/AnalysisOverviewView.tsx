@@ -1,5 +1,5 @@
 import { Button } from 'konsta/react';
-import { lazy, Suspense, useMemo } from 'react';
+import { useMemo } from 'react';
 import type {
   AnalyticsExerciseHighlightData,
   AnalyticsMuscleSummaryData,
@@ -22,12 +22,7 @@ import {
   type OverviewMetric,
   type OverviewTotals,
 } from './analyticsModel';
-
-const OverviewBarChart = lazy(() =>
-  import('./HistoryChart').then((module) => ({
-    default: module.OverviewBarChart,
-  })),
-);
+import { OverviewBarChart } from './HistoryChart';
 
 const GRANULARITY_LABELS: Record<BucketGranularity, string> = {
   day: '日別',
@@ -478,24 +473,13 @@ export function AnalysisOverviewView() {
           </div>
         ) : (
           <div className="history-chart h-56 min-w-0 md:h-64">
-            <Suspense
-              fallback={
-                <p
-                  role="status"
-                  className="py-16 text-center text-xs text-app-ink/55"
-                >
-                  グラフを読み込んでいます…
-                </p>
-              }
-            >
-              <OverviewBarChart
-                data={chartData}
-                accent={descriptor.accent}
-                activeKey={activeChartKey}
-                averageValue={averageValue}
-                onSelectKey={selectChartKey}
-              />
-            </Suspense>
+            <OverviewBarChart
+              data={chartData}
+              accent={descriptor.accent}
+              activeKey={activeChartKey}
+              averageValue={averageValue}
+              onSelectKey={selectChartKey}
+            />
           </div>
         )}
       </AnalysisSection>

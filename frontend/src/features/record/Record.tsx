@@ -123,11 +123,27 @@ export default function Record({
   const revision = useAtomValue(journalRevisionAtom);
   const ensureDay = useSetAtom(ensureRecordDayAtom);
   const ensureExerciseContext = useSetAtom(ensureExerciseContextAtom);
-  const dayContexts = useAtomValue(dayContextsAtom);
-  const dayLoadErrors = useAtomValue(dayLoadErrorsAtom);
-  const loadedDays = useAtomValue(loadedRecordDaysAtom);
-  const loadingDays = useAtomValue(loadingRecordDaysAtom);
-  const dayLoadError = dayLoadErrors.get(date);
+  // 対象日だけに購読を絞り、前日プリフェッチなど他日の読込状態変化で表示中の記録画面を再描画しない。
+  const dayContextAtom = useMemo(
+    () => atom((get) => get(dayContextsAtom).get(date)),
+    [date],
+  );
+  const dayLoadErrorAtom = useMemo(
+    () => atom((get) => get(dayLoadErrorsAtom).get(date)),
+    [date],
+  );
+  const dayLoadedAtom = useMemo(
+    () => atom((get) => get(loadedRecordDaysAtom).has(date)),
+    [date],
+  );
+  const dayLoadingAtom = useMemo(
+    () => atom((get) => get(loadingRecordDaysAtom).has(date)),
+    [date],
+  );
+  const dayContext = useAtomValue(dayContextAtom);
+  const dayLoadError = useAtomValue(dayLoadErrorAtom);
+  const isDayLoaded = useAtomValue(dayLoadedAtom);
+  const isDayLoading = useAtomValue(dayLoadingAtom);
 
   const dayDataAtom = useMemo(
     () =>
@@ -352,7 +368,6 @@ export default function Record({
     });
   }, [date, revision, visible, ensureDay]);
 
-  const dayContext = dayContexts.get(date);
   const dayIndex = useMemo(
     () =>
       visible
@@ -397,7 +412,7 @@ export default function Record({
   );
   const hasExercises = entries.length > 0;
   const initialDayLoading =
-    loadingDays.has(date) && !loadedDays.has(date) && !hasExercises && !workout;
+    isDayLoading && !isDayLoaded && !hasExercises && !workout;
   const hasCardio = entries.some(
     ({ exercise }) => exercise.tracking_type === 'cardio',
   );
@@ -414,35 +429,68 @@ export default function Record({
   const expandedSetId =
     activeSheet?.kind === 'setDetail' ? activeSheet.setId : null;
 
+  const currentRestLinkId = currentEntry?.link.id;
+  const currentRestExerciseId = currentEntry?.exercise.id;
   const handleChangeExerciseRestSeconds = useCallback(
     (seconds: number) => {
-      if (!currentEntry) {
+      if (!currentRestLinkId || !currentRestExerciseId) {
         return;
       }
-
-      const targetLinkId = currentEntry.link.id;
-      const targetExerciseId = currentEntry.exercise.id;
 
       update((draft) => {
         updateExerciseRestSeconds(
           draft,
-          targetLinkId,
-          targetExerciseId,
+          currentRestLinkId,
+          currentRestExerciseId,
           seconds,
         );
       });
     },
-    [currentEntry, update],
+    [currentRestLinkId, currentRestExerciseId, update],
   );
 
-  const timerSlot = renderTimer?.({
-    shown: !summary && hasExercises,
-    exerciseId: currentEntry?.exercise.id,
-    exerciseName: currentEntry?.exercise.name,
-    exerciseRestSeconds: currentEntry?.link.rest_seconds,
-    onChangeExerciseRestSeconds: handleChangeExerciseRestSeconds,
-    autoStartTrigger,
-  });
+  const currentRestExerciseName = currentEntry?.exercise.name;
+  const currentRestSeconds = currentEntry?.link.rest_seconds;
+  const timerShown = !summary && hasExercises;
+  const timerSlot = useMemo(
+    () =>
+      renderTimer?.({
+        shown: timerShown,
+        exerciseId: currentRestExerciseId,
+        exerciseName: currentRestExerciseName,
+        exerciseRestSeconds: currentRestSeconds,
+        onChangeExerciseRestSeconds: handleChangeExerciseRestSeconds,
+        autoStartTrigger,
+      }),
+    [
+      renderTimer,
+      timerShown,
+      currentRestExerciseId,
+      currentRestExerciseName,
+      currentRestSeconds,
+      handleChangeExerciseRestSeconds,
+      autoStartTrigger,
+    ],
+  );
+  const handleOpenMenuBoard = useCallback(() => {
+    openSheet({ kind: 'menuBoard' });
+  }, [openSheet]);
+  const handleOpenMoveWorkout = useCallback(() => {
+    openSheet({ kind: 'moveWorkout' });
+  }, [openSheet]);
+  const handleOpenSaveTemplate = useCallback(() => {
+    setTemplateFeedback('');
+    openSheet({ kind: 'saveTemplate' });
+  }, [openSheet]);
+  const workoutId = workout?.id;
+  const handleChangeWorkoutNotes = useCallback(
+    (notes: string) => {
+      if (workoutId) {
+        changeWorkoutNotes(date, workoutId, notes);
+      }
+    },
+    [changeWorkoutNotes, date, workoutId],
+  );
 
   const supersetPairs = useMemo(
     () => (workout ? readSupersetPairs(data.settings, workout.id) : []),
@@ -522,9 +570,7 @@ export default function Record({
     setActiveSheet(null);
   }, [date, hash]);
 
-  const showLoadError = Boolean(
-    dayLoadError && !loadedDays.has(date) && !workout,
-  );
+  const showLoadError = Boolean(dayLoadError && !isDayLoaded && !workout);
 
   return (
     <RecordEditorContext value={editorContextValue}>
@@ -546,21 +592,10 @@ export default function Record({
           timeUnit={timeUnit}
           setUnit={setUnit}
           setTimeUnit={setTimeUnit}
-          onOpenMenuBoard={
-            renderMenuBoard ? () => openSheet({ kind: 'menuBoard' }) : undefined
-          }
+          onOpenMenuBoard={renderMenuBoard ? handleOpenMenuBoard : undefined}
           hasWorkout={Boolean(workout)}
-          onMoveWorkout={
-            workout ? () => openSheet({ kind: 'moveWorkout' }) : undefined
-          }
-          onSaveTemplate={
-            workout
-              ? () => {
-                  setTemplateFeedback('');
-                  openSheet({ kind: 'saveTemplate' });
-                }
-              : undefined
-          }
+          onMoveWorkout={workout ? handleOpenMoveWorkout : undefined}
+          onSaveTemplate={workout ? handleOpenSaveTemplate : undefined}
           onDeleteWorkout={workout ? handleDeleteWorkout : undefined}
           timerSlot={timerSlot}
         />
@@ -586,13 +621,12 @@ export default function Record({
                     {templateFeedback}
                   </p>
                 )}
-                {dayLoadError &&
-                  (hasExercises || workout || loadedDays.has(date)) && (
-                    <RetryAlert
-                      message={dayLoadError}
-                      onRetry={() => void ensureDay(date)}
-                    />
-                  )}
+                {dayLoadError && (hasExercises || workout || isDayLoaded) && (
+                  <RetryAlert
+                    message={dayLoadError}
+                    onRetry={() => void ensureDay(date)}
+                  />
+                )}
                 {initialDayLoading ? (
                   PANEL_FALLBACK
                 ) : !hasExercises ? (
@@ -667,9 +701,7 @@ export default function Record({
                 {workout && (
                   <RecordDayFooter
                     workout={workout}
-                    onChangeNotes={(notes) =>
-                      changeWorkoutNotes(date, workout.id, notes)
-                    }
+                    onChangeNotes={handleChangeWorkoutNotes}
                   />
                 )}
                 <RecordSheetHost

@@ -1,4 +1,4 @@
-import { useAtomValue, useSetAtom } from 'jotai';
+import { useAtomValue, useSetAtom, useStore } from 'jotai';
 import {
   lazy,
   Suspense,
@@ -100,8 +100,8 @@ function UndoToastHost() {
 }
 
 export default function App() {
+  const store = useStore();
   const ready = useAtomValue(journalReadyAtom);
-  const revision = useAtomValue(journalRevisionAtom);
   const keepAwake = useAtomValue(keepAwakeAtom);
   const restTimerRunning = useAtomValue(restTimerRunningAtom);
   const clearPreview = useSetAtom(clearRecordPreviewAtom);
@@ -181,9 +181,10 @@ export default function App() {
         preloadAnalysisChunks();
       }
 
-      prefetchRouteView(path, { revision });
+      // 保存完了ごとの最上位 App 再描画を避けるため、revision は購読せず呼び出し時に取得する。
+      prefetchRouteView(path, { revision: store.get(journalRevisionAtom) });
     },
-    [ready, revision, date, ensureRecordDay],
+    [ready, store, date, ensureRecordDay],
   );
 
   const handleScroll = useCallback(() => {

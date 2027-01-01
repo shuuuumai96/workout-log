@@ -1,0 +1,59 @@
+/*
+ * Konsta UI の既定テーマ（konsta/react/theme.css）は全 65 コンポーネントを @source で走査するため、
+ * 未使用コンポーネントや Material 専用クラスが大量に出力される。
+ * 実際に使用しているコンポーネントと依存ファイルだけを明示的に @source して CSS サイズを抑える。
+ * コンポーネントを追加した際は tests/architecture-rules.test.ts の整合チェックが漏れを検出する。
+ */
+@source '../../../node_modules/konsta/react/components/App.js';
+@source '../../../node_modules/konsta/react/components/Block.js';
+@source '../../../node_modules/konsta/react/components/BlockFooter.js';
+@source '../../../node_modules/konsta/react/components/BlockTitle.js';
+@source '../../../node_modules/konsta/react/components/Button.js';
+@source '../../../node_modules/konsta/react/components/Chip.js';
+@source '../../../node_modules/konsta/react/components/Glass.js';
+@source '../../../node_modules/konsta/react/components/Link.js';
+@source '../../../node_modules/konsta/react/components/List.js';
+@source '../../../node_modules/konsta/react/components/ListInput.js';
+@source '../../../node_modules/konsta/react/components/ListItem.js';
+@source '../../../node_modules/konsta/react/components/Segmented.js';
+@source '../../../node_modules/konsta/react/components/SegmentedButton.js';
+@source '../../../node_modules/konsta/react/components/Tabbar.js';
+@source '../../../node_modules/konsta/react/components/TabbarLink.js';
+@source '../../../node_modules/konsta/react/components/Toggle.js';
+@source '../../../node_modules/konsta/react/components/Toolbar.js';
+@source '../../../node_modules/konsta/react/components/icons/ChevronIcon.js';
+@source '../../../node_modules/konsta/react/components/icons/DeleteIcon.js';
+@source '../../../node_modules/konsta/react/components/icons/DropdownIcon.js';
+@source '../../../node_modules/konsta/shared/classes/AppClasses.js';
+@source '../../../node_modules/konsta/shared/classes/BlockClasses.js';
+@source '../../../node_modules/konsta/shared/classes/BlockFooterClasses.js';
+@source '../../../node_modules/konsta/shared/classes/BlockTitleClasses.js';
+@source '../../../node_modules/konsta/shared/classes/ButtonClasses.js';
+@source '../../../node_modules/konsta/shared/classes/ChipClasses.js';
+@source '../../../node_modules/konsta/shared/classes/GlassClasses.js';
+@source '../../../node_modules/konsta/shared/classes/LinkClasses.js';
+@source '../../../node_modules/konsta/shared/classes/ListClasses.js';
+@source '../../../node_modules/konsta/shared/classes/ListInputClasses.js';
+@source '../../../node_modules/konsta/shared/classes/ListItemClasses.js';
+@source '../../../node_modules/konsta/shared/classes/SegmentedClasses.js';
+@source '../../../node_modules/konsta/shared/classes/TabbarLinkClasses.js';
+@source '../../../node_modules/konsta/shared/classes/ToggleClasses.js';
+@source '../../../node_modules/konsta/shared/classes/ToolbarClasses.js';
+@source '../../../node_modules/konsta/shared/colors/BlockColors.js';
+@source '../../../node_modules/konsta/shared/colors/BlockFooterColors.js';
+@source '../../../node_modules/konsta/shared/colors/BlockTitleColors.js';
+@source '../../../node_modules/konsta/shared/colors/ButtonColors.js';
+@source '../../../node_modules/konsta/shared/colors/ChipColors.js';
+@source '../../../node_modules/konsta/shared/colors/GlassColors.js';
+@source '../../../node_modules/konsta/shared/colors/LinkColors.js';
+@source '../../../node_modules/konsta/shared/colors/ListColors.js';
+@source '../../../node_modules/konsta/shared/colors/ListInputColors.js';
+@source '../../../node_modules/konsta/shared/colors/ListItemColors.js';
+@source '../../../node_modules/konsta/shared/colors/SegmentedColors.js';
+@source '../../../node_modules/konsta/shared/colors/TabbarLinkColors.js';
+@source '../../../node_modules/konsta/shared/colors/ToggleColors.js';
+@source '../../../node_modules/konsta/shared/colors/ToolbarColors.js';
+@source '../../../node_modules/konsta/shared/touch-ripple-class.js';
+@source '../../../node_modules/konsta/shared/use-ios-highlight.js';
+
+@import 'konsta/theme.css';

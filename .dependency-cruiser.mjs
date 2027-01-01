@@ -47,7 +47,7 @@ export default {
         'フロントエンドのlib層からUIフレームワーク・状態管理・DOM・グラフ・ルーターへの依存を禁止する',
       from: { path: '^frontend/src/lib/' },
       to: {
-        path: '^node_modules/(konsta|jotai|recharts|react-dom|react-router|react-router-dom)/',
+        path: '^node_modules/(konsta|jotai|react-dom|react-router|react-router-dom)/',
       },
     },
     {
@@ -73,7 +73,7 @@ export default {
         '共通UI部品（components/）からJotai・ルーター・グラフへの直接依存を禁止する',
       from: { path: '^frontend/src/components/' },
       to: {
-        path: '^node_modules/(jotai|recharts|react-router|react-router-dom)/',
+        path: '^node_modules/(jotai|react-router|react-router-dom)/',
       },
     },
     {
@@ -91,7 +91,7 @@ export default {
         '状態・永続化層（journal/）からUIライブラリ・グラフ・ルーターへの依存を禁止する',
       from: { path: '^frontend/src/journal/' },
       to: {
-        path: '^node_modules/(konsta|recharts|react-router|react-router-dom)/',
+        path: '^node_modules/(konsta|react-router|react-router-dom)/',
       },
     },
     {
@@ -136,7 +136,7 @@ export default {
         '起動層（main.tsx）はapp/Root.tsxとstyles/のみを参照し、他層・共有層・UI/状態ライブラリへの直接依存を禁止する',
       from: { path: '^frontend/src/main\\.tsx$' },
       to: {
-        path: '(^frontend/src/(?!app/Root\\.tsx$|styles/)|^shared/|^node_modules/(konsta|jotai|recharts|react-router|react-router-dom)/)',
+        path: '(^frontend/src/(?!app/Root\\.tsx$|styles/)|^shared/|^node_modules/(konsta|jotai|react-router|react-router-dom)/)',
       },
     },
     {
@@ -153,14 +153,6 @@ export default {
         'app/内の他モジュールから最上位エントリ（app/Root.tsx）への逆方向依存を禁止する',
       from: { path: '^frontend/src/app/(?!Root\\.tsx$)' },
       to: { path: '^frontend/src/app/Root\\.tsx$' },
-    },
-    {
-      name: 'no-frontend-app-to-recharts',
-      severity: 'error',
-      comment:
-        'アプリ層（app/）からグラフ描画ライブラリ（recharts）への直接依存を禁止する',
-      from: { path: '^frontend/src/app/' },
-      to: { path: '^node_modules/recharts/' },
     },
     {
       name: 'no-frontend-external-to-api-internals',

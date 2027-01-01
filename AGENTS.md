@@ -76,7 +76,7 @@ Workout Log は、個人用の筋力トレーニング・有酸素運動記録�
 
 ## 5. 技術スタックと品質基準
 
-- **フロントエンド**：TypeScript / React / Vite / React Router / Jotai / Konsta UI / Tailwind CSS / Recharts / Fetch API。Konsta UI 標準コンポーネントと Tailwind CSS を優先し、共通 CSS は `frontend/src/styles/index.css` に最小限のみ置く。画面間共有状態（記録・保存状態・テーマ）に Jotai を使い購読を絞る。入力途中文字列やフォーカス等の画面内完結状態は利用箇所へ置く。
+- **フロントエンド**：TypeScript / React / Vite / React Router / Jotai / Konsta UI / Tailwind CSS / Fetch API。Konsta UI 標準コンポーネントと Tailwind CSS を優先し、共通 CSS は `frontend/src/styles/index.css` に最小限のみ置く。画面間共有状態（記録・保存状態・テーマ）に Jotai を使い購読を絞る。入力途中文字列やフォーカス等の画面内完結状態は利用箇所へ置く。
 - **バックエンド**：Bun / Fastify 5 / TypeBox / Drizzle ORM + SQLite / REST API（`/api/v1/`）/ OpenAPI 3.x。フレームワークを無断変更せず、React・特定ブラウザ・Tailscale 固有 API に依存させない。
 - **TypeScript と構成**：TypeScript 7・strict mode を維持し、安易な `any` や型アサーションを避ける。共通スキーマ・計算・単位変換は `shared/` へ置き、フロント／バック固有実装へ依存させない。業務ロジックを HTTP ハンドラーや React コンポーネントへ集中させない。
 - **API とスキーマ**：TypeBox で入出力を定義しサーバー側で検証、`@fastify/swagger` で OpenAPI を生成する（API 変更時は生成物も更新）。フィールド名・ID・日時・単位・HTTP ステータス・共通エラー形式の互換性を保ち、スキーマ重複を避ける。

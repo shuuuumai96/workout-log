@@ -1,6 +1,6 @@
 import { Button } from 'konsta/react';
 import { useAtomValue } from 'jotai';
-import { useCallback, useState } from 'react';
+import { lazy, Suspense, useCallback, useState } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { journalRevisionAtom } from '../../journal';
 import {
@@ -16,8 +16,6 @@ import {
   isLocalStorageMode,
   readConnectionConfig,
 } from '../../lib/connectionConfig';
-import { AnalysisExportSheet } from './AnalysisExportSheet';
-import { ConnectionSheet } from './ConnectionSheet';
 import { ImportPanel } from './ImportPanel';
 import {
   SettingsActionRow,
@@ -25,6 +23,17 @@ import {
   SettingsSection,
 } from './SettingsIcon';
 import { useWorkoutExport } from './useWorkoutExport';
+
+const AnalysisExportSheet = lazy(() =>
+  import('./AnalysisExportSheet').then((module) => ({
+    default: module.AnalysisExportSheet,
+  })),
+);
+const ConnectionSheet = lazy(() =>
+  import('./ConnectionSheet').then((module) => ({
+    default: module.ConnectionSheet,
+  })),
+);
 
 type ActiveSheet = 'connection' | 'analysis' | 'restore' | null;
 
@@ -180,7 +189,9 @@ export default function DataManagement() {
           closeLabel="閉じる"
           onClose={() => setActiveSheet(null)}
         >
-          <ConnectionSheet />
+          <Suspense fallback={null}>
+            <ConnectionSheet />
+          </Suspense>
         </BottomSheet>
       )}
 
@@ -190,7 +201,9 @@ export default function DataManagement() {
           closeLabel="閉じる"
           onClose={() => setActiveSheet(null)}
         >
-          <AnalysisExportSheet />
+          <Suspense fallback={null}>
+            <AnalysisExportSheet />
+          </Suspense>
         </BottomSheet>
       )}
 

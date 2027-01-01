@@ -1,5 +1,5 @@
 import { Button } from 'konsta/react';
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ChevronIcon } from '../../components/Icons';
 import { dateLabel } from '../../lib/dates';
 import { equipmentNames } from '../../lib/labels';
@@ -10,12 +10,7 @@ import {
   formatPerformedSetChip,
   summarizeExerciseProgress,
 } from './analyticsModel';
-
-const ExerciseTrendChart = lazy(() =>
-  import('./HistoryChart').then((module) => ({
-    default: module.ExerciseTrendChart,
-  })),
-);
+import { ExerciseTrendChart } from './HistoryChart';
 
 const INITIAL_SESSION_LIST_LIMIT = 8;
 
@@ -237,25 +232,14 @@ export function AnalysisExerciseDetailView() {
             </div>
 
             <div className="history-chart h-56 min-w-0 md:h-64">
-              <Suspense
-                fallback={
-                  <p
-                    role="status"
-                    className="py-16 text-center text-xs text-app-ink/55"
-                  >
-                    グラフを読み込んでいます…
-                  </p>
-                }
-              >
-                <ExerciseTrendChart
-                  data={chartData}
-                  accent={descriptor.accent}
-                  activeKey={activeChartKey}
-                  bestKey={bestPoint.key}
-                  isPace={metric === 'pace'}
-                  onSelectKey={selectChartKey}
-                />
-              </Suspense>
+              <ExerciseTrendChart
+                data={chartData}
+                accent={descriptor.accent}
+                activeKey={activeChartKey}
+                bestKey={bestPoint.key}
+                isPace={metric === 'pace'}
+                onSelectKey={selectChartKey}
+              />
             </div>
 
             {metric === 'estimated_1rm' && (

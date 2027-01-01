@@ -826,3 +826,98 @@ test('実施種目・日別記録・テンプレートの削除スナップシ�
     [tplItem1.id],
   );
 });
+
+test('indexScopedRecordDay を再実行しても、未変更種目の RecordExercise 参照と前回実績参照を再利用する', () => {
+  const data = fixture();
+  const [bench] = data.exercises;
+  const squat = {
+    ...bench,
+    id: 'ex-squat',
+    name: 'スクワット',
+    muscle_group: '脚',
+  };
+  const date = '2026-11-05';
+  const prevSquatWorkout = {
+    ...data.workouts[0],
+    id: 'prev-squat-workout',
+    local_date: '2026-11-01',
+  };
+  const prevSquatLink = {
+    ...data.workout_exercises[0],
+    id: 'prev-squat-link',
+    session_id: prevSquatWorkout.id,
+    exercise_id: squat.id,
+  };
+  const prevSquatSet = {
+    ...data.sets[0],
+    id: 'prev-squat-set',
+    workout_exercise_id: prevSquatLink.id,
+    weight_kg: 100,
+    reps: 5,
+  };
+  const todayWorkout = {
+    ...data.workouts[0],
+    id: 'today-workout',
+    local_date: date,
+  };
+  const benchLink = {
+    ...data.workout_exercises[0],
+    id: 'today-bench-link',
+    session_id: todayWorkout.id,
+    exercise_id: bench.id,
+    order_index: 0,
+  };
+  const squatLink = {
+    ...data.workout_exercises[0],
+    id: 'today-squat-link',
+    session_id: todayWorkout.id,
+    exercise_id: squat.id,
+    order_index: 1,
+  };
+  const benchSet = {
+    ...data.sets[0],
+    id: 'today-bench-set',
+    workout_exercise_id: benchLink.id,
+    weight_kg: 60,
+    reps: 8,
+  };
+  const squatSet = {
+    ...data.sets[0],
+    id: 'today-squat-set',
+    workout_exercise_id: squatLink.id,
+    weight_kg: 100,
+    reps: 5,
+  };
+
+  data.exercises.push(squat);
+  data.workouts.push(prevSquatWorkout, todayWorkout);
+  data.workout_exercises.push(prevSquatLink, benchLink, squatLink);
+  data.sets.push(prevSquatSet, benchSet, squatSet);
+
+  const previousMap = buildPreviousMap(data, date);
+  const firstIndex = indexScopedRecordDay(data, date, previousMap);
+  const before = recordDay(firstIndex, data.sets, data.workouts);
+
+  const editedBenchSet = { ...benchSet, weight_kg: 65 };
+  const nextData = {
+    ...data,
+    sets: data.sets.map((row) =>
+      row.id === benchSet.id ? editedBenchSet : row,
+    ),
+  };
+  const secondIndex = indexScopedRecordDay(nextData, date, previousMap);
+  const after = recordDay(
+    secondIndex,
+    nextData.sets,
+    nextData.workouts,
+    before.entries,
+  );
+
+  assert.notEqual(after.entries[0], before.entries[0]);
+  assert.equal(after.entries[0].previousSets, before.entries[0].previousSets);
+  assert.equal(
+    after.entries[0].previousBaseline,
+    before.entries[0].previousBaseline,
+  );
+  assert.equal(after.entries[1], before.entries[1]);
+});

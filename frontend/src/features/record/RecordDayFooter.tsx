@@ -1,7 +1,8 @@
+import { memo } from 'react';
 import type { WorkoutRecord } from '../../../../shared/schemas';
 import { DisclosureChevron } from '../../components/Icons';
 
-export function RecordDayFooter({
+export const RecordDayFooter = memo(function RecordDayFooter({
   workout,
   onChangeNotes,
 }: {
@@ -34,4 +35,4 @@ export function RecordDayFooter({
       </details>
     </div>
   );
-}
+});

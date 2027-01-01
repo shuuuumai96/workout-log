@@ -135,7 +135,7 @@ test('標準ゴシックと各ページのスマートフォン表示を確認�
   await page.goto('/analysis');
   await expect(page.locator('.history-chart')).toBeVisible();
   await expect(
-    page.locator('.history-chart .recharts-surface').first(),
+    page.locator('.history-chart .chart-surface').first(),
   ).toBeVisible();
   await capture('05-analysis');
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -148,7 +148,7 @@ test('標準ゴシックと各ページのスマートフォン表示を確認�
     .getByRole('button', { name: /ベンチプレス/ })
     .click();
   await expect(
-    page.locator('.history-chart .recharts-surface').first(),
+    page.locator('.history-chart .chart-surface').first(),
   ).toBeVisible();
   await page.screenshot({
     path: 'docs/screenshots/05-analysis-detail-desktop.png',

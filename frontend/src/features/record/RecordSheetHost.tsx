@@ -10,8 +10,6 @@ import {
 } from '../../journal';
 import { dateLabel } from '../../lib/dates';
 import { materializeExercise } from '../../lib/exerciseCatalog';
-import { ExerciseHistorySheet } from './ExerciseHistorySheet';
-import { PlateCalculatorSheet } from './PlateCalculatorSheet';
 import type { RecordExercise } from './recordDay';
 import type { ActiveRecordSheet } from './RecordEditorContext';
 import {
@@ -21,7 +19,6 @@ import {
 } from './recordMutations';
 import { SetDetailSheet } from './SetDetailSheet';
 import type { TimeUnit, WeightUnit } from './setPresentation';
-import { SwapExerciseSheet } from './SwapExerciseSheet';
 
 const MoveWorkoutSheet = lazy(() =>
   import('./MoveWorkoutSheet').then((module) => ({
@@ -31,6 +28,21 @@ const MoveWorkoutSheet = lazy(() =>
 const SaveTemplateSheet = lazy(() =>
   import('./SaveTemplateSheet').then((module) => ({
     default: module.SaveTemplateSheet,
+  })),
+);
+const PlateCalculatorSheet = lazy(() =>
+  import('./PlateCalculatorSheet').then((module) => ({
+    default: module.PlateCalculatorSheet,
+  })),
+);
+const SwapExerciseSheet = lazy(() =>
+  import('./SwapExerciseSheet').then((module) => ({
+    default: module.SwapExerciseSheet,
+  })),
+);
+const ExerciseHistorySheet = lazy(() =>
+  import('./ExerciseHistorySheet').then((module) => ({
+    default: module.ExerciseHistorySheet,
   })),
 );
 
@@ -259,14 +271,16 @@ export function RecordSheetHost({
       }
 
       return (
-        <PlateCalculatorSheet
-          weightKg={ctx.set.weight_kg}
-          unit={unit}
-          onApplyWeightKg={(weightKg) =>
-            updateSet(ctx.set, { weight_kg: weightKg }, ctx.entry.exercise)
-          }
-          onClose={onClose}
-        />
+        <Suspense fallback={null}>
+          <PlateCalculatorSheet
+            weightKg={ctx.set.weight_kg}
+            unit={unit}
+            onApplyWeightKg={(weightKg) =>
+              updateSet(ctx.set, { weight_kg: weightKg }, ctx.entry.exercise)
+            }
+            onClose={onClose}
+          />
+        </Suspense>
       );
     }
 
@@ -278,33 +292,37 @@ export function RecordSheetHost({
       }
 
       return (
-        <SwapExerciseSheet
-          currentExercise={entry.exercise}
-          exercises={data.exercises}
-          hasInputSets={entry.sets.some(hasSetInput)}
-          lastUsed={lastUsed}
-          onSelect={(choice) => {
-            update((draft) => {
-              const nextExercise = materializeExercise(draft, choice);
+        <Suspense fallback={null}>
+          <SwapExerciseSheet
+            currentExercise={entry.exercise}
+            exercises={data.exercises}
+            hasInputSets={entry.sets.some(hasSetInput)}
+            lastUsed={lastUsed}
+            onSelect={(choice) => {
+              update((draft) => {
+                const nextExercise = materializeExercise(draft, choice);
 
-              replaceWorkoutExercise(draft, entry.link.id, nextExercise);
-            });
-          }}
-          onClose={onClose}
-        />
+                replaceWorkoutExercise(draft, entry.link.id, nextExercise);
+              });
+            }}
+            onClose={onClose}
+          />
+        </Suspense>
       );
     }
 
     case 'exerciseHistory':
       return (
-        <ExerciseHistorySheet
-          exercise={activeSheet.exercise}
-          currentDate={date}
-          unit={unit}
-          timeUnit={timeUnit}
-          onOpenAnalysis={onOpenExerciseAnalysis}
-          onClose={onClose}
-        />
+        <Suspense fallback={null}>
+          <ExerciseHistorySheet
+            exercise={activeSheet.exercise}
+            currentDate={date}
+            unit={unit}
+            timeUnit={timeUnit}
+            onOpenAnalysis={onOpenExerciseAnalysis}
+            onClose={onClose}
+          />
+        </Suspense>
       );
 
     case 'exerciseNote': {

@@ -298,6 +298,8 @@ export function readAnalyticsSummary(
 /**
  * 分析全体ビュー用の集計を `link_metrics` から算出する。
  * 部位フィルタ指定時も `muscles` は期間全体の部位バランスを返し、UI上で他部位へ切り替えられる状態を保つ。
+ * 期間内の `muscles` / `daily` / `exercises` は主キー昇順（`local_date` 順）の単一範囲スキャンで
+ * 1 パス同時集約し、3 回の重複 JOIN と `USE TEMP B-TREE` を排除する。
  */
 export function readAnalyticsOverview(
   db: DbExecutor,
@@ -309,6 +311,7 @@ export function readAnalyticsOverview(
   const muscle = options.muscle || '';
   const revision = new RevisionLedger(db).read().value;
 
+  // 部分カバリングインデックス(WHERE non_warmup_completed_sets > 0)を確実に使うためリテラル条件を指定する
   const activeRows = db
     .select({
       exercise_id: linkMetrics.exercise_id,
@@ -316,7 +319,7 @@ export function readAnalyticsOverview(
       total_days: sql<number>`COUNT(DISTINCT ${linkMetrics.local_date})`,
     })
     .from(linkMetrics)
-    .where(gt(linkMetrics.non_warmup_completed_sets, 0))
+    .where(sql`${linkMetrics.non_warmup_completed_sets} > 0`)
     .groupBy(linkMetrics.exercise_id)
     .all();
 
@@ -327,67 +330,190 @@ export function readAnalyticsOverview(
       compareCodeUnits(a.exercise_id, b.exercise_id),
   );
 
-  const muscleRows = db
+  const exerciseMeta = new Map(
+    db
+      .select({
+        id: exercises.id,
+        muscle_group: exercises.muscle_group,
+        tracking_type: exercises.tracking_type,
+      })
+      .from(exercises)
+      .all()
+      .map((row) => [row.id, row]),
+  );
+
+  const metricRows = db
     .select({
-      muscle_group: exercises.muscle_group,
-      sets: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_sets}), 0)`,
-      volume_g: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_volume_g}), 0)`,
-      duration_seconds: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_duration_s}), 0)`,
-      distance_m: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_distance_m}), 0)`,
-      exercise_count: sql<number>`COUNT(DISTINCT ${linkMetrics.exercise_id})`,
+      local_date: linkMetrics.local_date,
+      exercise_id: linkMetrics.exercise_id,
+      sets: linkMetrics.non_warmup_completed_sets,
+      volume_g: linkMetrics.non_warmup_completed_volume_g,
+      max_weight_g: linkMetrics.non_warmup_completed_max_g,
+      max_1rm_x40g: linkMetrics.non_warmup_completed_1rm_x40g,
+      reps: linkMetrics.non_warmup_completed_reps,
+      distance_m: linkMetrics.non_warmup_completed_distance_m,
+      duration_s: linkMetrics.non_warmup_completed_duration_s,
     })
     .from(linkMetrics)
-    .innerJoin(exercises, eq(exercises.id, linkMetrics.exercise_id))
     .where(
       and(
         gte(linkMetrics.local_date, start),
         lte(linkMetrics.local_date, end),
-        gt(linkMetrics.non_warmup_completed_sets, 0),
+        sql`${linkMetrics.non_warmup_completed_sets} > 0`,
       ),
     )
-    .groupBy(exercises.muscle_group)
+    .orderBy(asc(linkMetrics.local_date))
     .all();
 
-  const muscles = muscleRows
+  type MuscleAccumulator = {
+    muscle_group: string;
+    sets: number;
+    volume_g: number;
+    duration_seconds: number;
+    distance_m: number;
+    exerciseIds: Set<string>;
+  };
+
+  type DailyAccumulator = {
+    date: string;
+    sets: number;
+    strength_sets: number;
+    cardio_sets: number;
+    volume_g: number;
+    reps: number;
+    distance_m: number;
+    duration_seconds: number;
+  };
+
+  type ExerciseAccumulator = {
+    exercise_id: string;
+    days: number;
+    sets: number;
+    volume_g: number;
+    max_weight_g: number;
+    max_1rm_x40g: number;
+    reps: number;
+    distance_m: number;
+    duration_seconds: number;
+    last_date: string;
+  };
+
+  const muscleAcc = new Map<string, MuscleAccumulator>();
+  const dailyAcc: DailyAccumulator[] = [];
+  let currentDaily: DailyAccumulator | undefined;
+  const exerciseAcc = new Map<string, ExerciseAccumulator>();
+
+  for (const row of metricRows) {
+    const meta = exerciseMeta.get(row.exercise_id);
+
+    if (!meta) {
+      continue;
+    }
+
+    let m = muscleAcc.get(meta.muscle_group);
+
+    if (!m) {
+      m = {
+        muscle_group: meta.muscle_group,
+        sets: 0,
+        volume_g: 0,
+        duration_seconds: 0,
+        distance_m: 0,
+        exerciseIds: new Set<string>(),
+      };
+      muscleAcc.set(meta.muscle_group, m);
+    }
+
+    m.sets += row.sets;
+    m.volume_g += row.volume_g;
+    m.duration_seconds += row.duration_s;
+    m.distance_m += row.distance_m;
+    m.exerciseIds.add(row.exercise_id);
+
+    if (muscle && meta.muscle_group !== muscle) {
+      continue;
+    }
+
+    if (!currentDaily || currentDaily.date !== row.local_date) {
+      currentDaily = {
+        date: row.local_date,
+        sets: 0,
+        strength_sets: 0,
+        cardio_sets: 0,
+        volume_g: 0,
+        reps: 0,
+        distance_m: 0,
+        duration_seconds: 0,
+      };
+      dailyAcc.push(currentDaily);
+    }
+
+    currentDaily.sets += row.sets;
+    if (meta.tracking_type === 'cardio') {
+      currentDaily.cardio_sets += row.sets;
+    } else {
+      currentDaily.strength_sets += row.sets;
+    }
+
+    currentDaily.volume_g += row.volume_g;
+    currentDaily.reps += row.reps;
+    currentDaily.distance_m += row.distance_m;
+    currentDaily.duration_seconds += row.duration_s;
+
+    let ex = exerciseAcc.get(row.exercise_id);
+
+    if (!ex) {
+      ex = {
+        exercise_id: row.exercise_id,
+        days: 1,
+        sets: row.sets,
+        volume_g: row.volume_g,
+        max_weight_g: row.max_weight_g ?? 0,
+        max_1rm_x40g: row.max_1rm_x40g,
+        reps: row.reps,
+        distance_m: row.distance_m,
+        duration_seconds: row.duration_s,
+        last_date: row.local_date,
+      };
+      exerciseAcc.set(row.exercise_id, ex);
+    } else {
+      // metricRows は local_date 昇順のため、直前日付との比較だけで O(1) のユニーク日数カウントができる
+      if (ex.last_date !== row.local_date) {
+        ex.days += 1;
+        ex.last_date = row.local_date;
+      }
+
+      ex.sets += row.sets;
+      ex.volume_g += row.volume_g;
+      if (row.max_weight_g !== null && row.max_weight_g > ex.max_weight_g) {
+        ex.max_weight_g = row.max_weight_g;
+      }
+
+      if (row.max_1rm_x40g > ex.max_1rm_x40g) {
+        ex.max_1rm_x40g = row.max_1rm_x40g;
+      }
+
+      ex.reps += row.reps;
+      ex.distance_m += row.distance_m;
+      ex.duration_seconds += row.duration_s;
+    }
+  }
+
+  const muscles = [...muscleAcc.values()]
     .map((row) => ({
       muscle_group: row.muscle_group,
       sets: row.sets,
       volume: row.volume_g / GRAMS_PER_KG,
       duration_seconds: row.duration_seconds,
       distance_km: row.distance_m / METERS_PER_KM,
-      exercise_count: row.exercise_count,
+      exercise_count: row.exerciseIds.size,
     }))
     .sort(
       (a, b) =>
         b.sets - a.sets || compareCodeUnits(a.muscle_group, b.muscle_group),
     );
 
-  const dailyRows = db
-    .select({
-      date: linkMetrics.local_date,
-      sets: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_sets}), 0)`,
-      strength_sets: sql<number>`COALESCE(SUM(CASE WHEN ${EXERCISE_IS_STRENGTH_SQL} THEN ${linkMetrics.non_warmup_completed_sets} ELSE 0 END), 0)`,
-      cardio_sets: sql<number>`COALESCE(SUM(CASE WHEN ${EXERCISE_IS_CARDIO_SQL} THEN ${linkMetrics.non_warmup_completed_sets} ELSE 0 END), 0)`,
-      volume_g: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_volume_g}), 0)`,
-      reps: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_reps}), 0)`,
-      distance_m: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_distance_m}), 0)`,
-      duration_seconds: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_duration_s}), 0)`,
-    })
-    .from(linkMetrics)
-    .innerJoin(exercises, eq(exercises.id, linkMetrics.exercise_id))
-    .where(
-      and(
-        gte(linkMetrics.local_date, start),
-        lte(linkMetrics.local_date, end),
-        gt(linkMetrics.non_warmup_completed_sets, 0),
-        muscle ? eq(exercises.muscle_group, muscle) : undefined,
-      ),
-    )
-    .groupBy(linkMetrics.local_date)
-    .orderBy(asc(linkMetrics.local_date))
-    .all();
-
-  const daily = dailyRows.map((row) => ({
+  const daily = dailyAcc.map((row) => ({
     date: row.date,
     sets: row.sets,
     strength_sets: row.strength_sets,
@@ -398,33 +524,7 @@ export function readAnalyticsOverview(
     duration_seconds: row.duration_seconds,
   }));
 
-  const exerciseRows = db
-    .select({
-      exercise_id: linkMetrics.exercise_id,
-      days: sql<number>`COUNT(DISTINCT ${linkMetrics.local_date})`,
-      sets: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_sets}), 0)`,
-      volume_g: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_volume_g}), 0)`,
-      max_weight_g: sql<number>`COALESCE(MAX(${linkMetrics.non_warmup_completed_max_g}), 0)`,
-      max_1rm_x40g: sql<number>`COALESCE(MAX(${linkMetrics.non_warmup_completed_1rm_x40g}), 0)`,
-      reps: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_reps}), 0)`,
-      distance_m: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_distance_m}), 0)`,
-      duration_seconds: sql<number>`COALESCE(SUM(${linkMetrics.non_warmup_completed_duration_s}), 0)`,
-      last_date: sql<string>`MAX(${linkMetrics.local_date})`,
-    })
-    .from(linkMetrics)
-    .innerJoin(exercises, eq(exercises.id, linkMetrics.exercise_id))
-    .where(
-      and(
-        gte(linkMetrics.local_date, start),
-        lte(linkMetrics.local_date, end),
-        gt(linkMetrics.non_warmup_completed_sets, 0),
-        muscle ? eq(exercises.muscle_group, muscle) : undefined,
-      ),
-    )
-    .groupBy(linkMetrics.exercise_id)
-    .all();
-
-  const exerciseHighlights = exerciseRows
+  const exerciseHighlights = [...exerciseAcc.values()]
     .map((row) => ({
       exercise_id: row.exercise_id,
       days: row.days,

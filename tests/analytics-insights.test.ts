@@ -20,6 +20,10 @@ import {
   metricsForExercise,
   summarizeExerciseProgress,
 } from '../frontend/src/features/history/analyticsModel.js';
+import {
+  buildMonotoneLinePath,
+  computeNiceAxis,
+} from '../frontend/src/features/history/HistoryChart.js';
 
 function createMixedTrainingState() {
   const state = emptyState();
@@ -488,4 +492,47 @@ test('器具と記録方式が食い違う編集済み種目でも SQLite 集計
   } finally {
     store.close();
   }
+});
+
+test('ゼロ依存SVGチャートのY軸計算と単調エルミート補間が境界値・極値で破綻しない', () => {
+  // 空配列・同値・整数モード・ゼロ基点
+  assert.deepEqual(computeNiceAxis([]), { min: 0, max: 1, ticks: [0, 1] });
+
+  const integerAxis = computeNiceAxis([1, 3, 7], {
+    forceZeroMin: true,
+    integerOnly: true,
+  });
+
+  assert.equal(integerAxis.min, 0);
+  assert.ok(integerAxis.max >= 7);
+  assert.ok(integerAxis.ticks.every((tick) => Number.isInteger(tick)));
+
+  const flatAxis = computeNiceAxis([60, 60, 60], { forceZeroMin: false });
+
+  assert.ok(flatAxis.min < 60 && flatAxis.max > 60);
+
+  // 単調3次ベジェ補間: 0〜2点のエッジケースと複数点での非オーバーシュート確認
+  assert.equal(buildMonotoneLinePath([]), '');
+  assert.equal(buildMonotoneLinePath([{ x: 10, y: 20 }]), 'M 10.00,20.00');
+  assert.equal(
+    buildMonotoneLinePath([
+      { x: 0, y: 100 },
+      { x: 50, y: 20 },
+    ]),
+    'M 0.00,100.00 L 50.00,20.00',
+  );
+
+  // 急激なステップ（0 -> 0 -> 100 -> 100）でも制御点 Y が [0, 100] の範囲外へ飛び出さない
+  const stepPath = buildMonotoneLinePath([
+    { x: 0, y: 100 },
+    { x: 50, y: 100 },
+    { x: 100, y: 0 },
+    { x: 150, y: 0 },
+  ]);
+  const ys = [...stepPath.matchAll(/,(-?\d+(?:\.\d+)?)/g)].map((m) =>
+    Number(m[1]),
+  );
+
+  assert.ok(ys.length > 4);
+  assert.ok(ys.every((y) => y >= -0.01 && y <= 100.01));
 });

@@ -27,6 +27,65 @@ export type ScopedRecordDayIndex = {
   indexedEntries: IndexedRecordEntry[];
 };
 
+type CachedPreviousArtifacts = {
+  baseline: PersonalBestBaseline;
+  setsByOccurrence: Map<number, SetData[]>;
+};
+
+const previousArtifactsCache = new WeakMap<
+  ExercisePreviousData,
+  CachedPreviousArtifacts
+>();
+
+/**
+ * 同一の `ExercisePreviousData` 参照から派生するベースラインと前回セット配列を再利用する。
+ * `indexScopedRecordDay` が再実行されても変更のない種目の参照同一性を保ち、`recordDay` の
+ * `RecordExercise` 再利用と `ExercisePanel` の `React.memo` を効かせ続ける。
+ */
+function resolvePreviousArtifacts(
+  previous: ExercisePreviousData | undefined,
+  occurrenceIndex: number,
+): {
+  previousBaseline: PersonalBestBaseline | undefined;
+  previousSets: SetData[];
+} {
+  if (!previous) {
+    return { previousBaseline: undefined, previousSets: EMPTY_PREVIOUS_SETS };
+  }
+
+  let cached = previousArtifactsCache.get(previous);
+
+  if (!cached) {
+    cached = {
+      baseline: {
+        previousMaximum: previous.previousMaximum,
+        previousMaxEstimated1rm: previous.previousMaxEstimated1rm,
+        previousMaxRepsByWeight: previous.previousMaxRepsByWeight,
+      },
+      setsByOccurrence: new Map(),
+    };
+    previousArtifactsCache.set(previous, cached);
+  }
+
+  let previousSets = cached.setsByOccurrence.get(occurrenceIndex);
+
+  if (!previousSets) {
+    const previousLinks = previous.links;
+    const previousLink = previousLinks[occurrenceIndex] ?? previousLinks.at(-1);
+
+    previousSets = previousLink
+      ? previous.sets
+          .filter((set) => set.workout_exercise_id === previousLink.id)
+          .sort((a, b) => a.set_index - b.set_index)
+      : EMPTY_PREVIOUS_SETS;
+    cached.setsByOccurrence.set(occurrenceIndex, previousSets);
+  }
+
+  return { previousBaseline: cached.baseline, previousSets };
+}
+
+const EMPTY_PREVIOUS_SETS: SetData[] = [];
+
 /** 指定日の記録スライスと前回実績マップから、表示・差分更新用の索引を組み立てる。 */
 export function indexScopedRecordDay(
   data: AppState,
@@ -76,24 +135,13 @@ export function indexScopedRecordDay(
 
     seenByExercise.set(link.exercise_id, occurrenceIndex + 1);
     const previous = previousByExercise?.get(link.exercise_id);
-    const previousLinks = previous?.links ?? [];
-    const previousLink = previousLinks[occurrenceIndex] ?? previousLinks.at(-1);
-    const previousSets = previousLink
-      ? (previous?.sets ?? [])
-          .filter((set) => set.workout_exercise_id === previousLink.id)
-          .sort((a, b) => a.set_index - b.set_index)
-      : [];
+    const { previousBaseline, previousSets } = resolvePreviousArtifacts(
+      previous,
+      occurrenceIndex,
+    );
     const positions = positionsByLink.get(link.id)!;
 
     positions.sort((a, b) => data.sets[a].set_index - data.sets[b].set_index);
-
-    const previousBaseline: PersonalBestBaseline | undefined = previous
-      ? {
-          previousMaximum: previous.previousMaximum,
-          previousMaxEstimated1rm: previous.previousMaxEstimated1rm,
-          previousMaxRepsByWeight: previous.previousMaxRepsByWeight,
-        }
-      : undefined;
 
     return {
       link,

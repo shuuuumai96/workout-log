@@ -13,7 +13,7 @@
 
 ```mermaid
 flowchart TB
-  subgraph Frontend["Frontend (React 19 / Vite / Jotai / Konsta UI / Recharts)"]
+  subgraph Frontend["Frontend (React 19 / Vite / Jotai / Konsta UI / SVG Charts)"]
     App["app/\nルーティング・遷移制御・保存/下書きフィードバック"]
     Features["features/\nhome / record / exercises / history / timer / templates / settings"]
     Components["components/\n共有プレゼンテーションUI部品（物理スプリング・ボトムシートドラッグ含む）"]

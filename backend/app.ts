@@ -6,8 +6,10 @@ import Fastify, {
 import type { FastifySerializerCompiler } from 'fastify/types/schema.js';
 import swagger from '@fastify/swagger';
 import staticFiles from '@fastify/static';
-import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import { HTTP_STATUS } from '../shared/httpStatus.js';
 import { APPLICATION_VERSION } from './version.js';
 import { registerErrorHandler } from './errorHandler.js';
@@ -39,6 +41,98 @@ const INDEX_HTML_FILE = 'index.html';
 const NOT_FOUND_ERROR_CODE = 'NOT_FOUND';
 const NOT_FOUND_ERROR_MESSAGE = 'APIがありません';
 const REVALIDATE_FILES = new Set([INDEX_HTML_FILE, 'sw.js']);
+const HTML_CONTENT_TYPE = 'text/html; charset=utf-8';
+const ETAG_HEADER = 'ETag';
+const LINK_HEADER = 'Link';
+const VARY_HEADER = 'Vary';
+const CONTENT_ENCODING_HEADER = 'Content-Encoding';
+
+type PreloadedHtmlShell = {
+  etag: string;
+  identity: Buffer;
+  brotli: Buffer;
+  gzipped: Buffer;
+  preloadLinkHeader: string;
+};
+
+/**
+ * ビルド済み `dist/index.html` を起動時にメモリへ事前圧縮常駐させ、
+ * 全 SPA ルートの HTML 応答からディスク I/O を排除する。
+ * 同時に初期クリティカル JS/CSS の HTTP `Link` ヘッダーを生成して先読みを前倒しする。
+ */
+function loadPreloadedHtmlShell(htmlPath: string): PreloadedHtmlShell {
+  const identity = readFileSync(htmlPath);
+  const html = identity.toString('utf8');
+  const etag = `"${createHash('sha256').update(identity).digest('hex').slice(0, 16)}"`;
+  const brotli = brotliCompressSync(identity, {
+    params: {
+      [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_TEXT,
+      [constants.BROTLI_PARAM_QUALITY]: 11,
+    },
+  });
+  const gzipped = gzipSync(identity, { level: constants.Z_BEST_COMPRESSION });
+  const linkParts: string[] = [];
+
+  for (const match of html.matchAll(
+    /<script type="module"[^>]+src="(\/assets\/[^"]+\.js)"/g,
+  )) {
+    linkParts.push(`<${match[1]}>; rel=modulepreload; crossorigin`);
+  }
+
+  for (const match of html.matchAll(
+    /<link rel="stylesheet"[^>]+href="(\/assets\/[^"]+\.css)"/g,
+  )) {
+    linkParts.push(`<${match[1]}>; rel=preload; as=style; crossorigin`);
+  }
+
+  return {
+    etag,
+    identity,
+    brotli,
+    gzipped,
+    preloadLinkHeader: linkParts.join(', '),
+  };
+}
+
+function sendPreloadedHtmlShell(
+  shell: PreloadedHtmlShell,
+  acceptEncoding: string | undefined,
+  ifNoneMatch: string | undefined,
+  reply: import('fastify').FastifyReply,
+) {
+  reply.header(CACHE_CONTROL_HEADER, STATIC_CACHE_CONTROL.revalidate);
+  reply.header(ETAG_HEADER, shell.etag);
+  reply.header(VARY_HEADER, 'Accept-Encoding');
+  if (shell.preloadLinkHeader) {
+    reply.header(LINK_HEADER, shell.preloadLinkHeader);
+  }
+
+  if (
+    ifNoneMatch &&
+    ifNoneMatch
+      .split(',')
+      .some((tag) => tag.trim().replace(/^W\//, '') === shell.etag)
+  ) {
+    return reply.code(HTTP_STATUS.NOT_MODIFIED).send();
+  }
+
+  reply.type(HTML_CONTENT_TYPE);
+  const encoding = acceptEncoding ?? '';
+
+  if (/\bbr\b/i.test(encoding)) {
+    reply.header(CONTENT_ENCODING_HEADER, 'br');
+
+    return reply.send(shell.brotli);
+  }
+
+  if (/\bgzip\b/i.test(encoding)) {
+    reply.header(CONTENT_ENCODING_HEADER, 'gzip');
+
+    return reply.send(shell.gzipped);
+  }
+
+  return reply.send(shell.identity);
+}
 
 const STATIC_CACHE_CONTROL = {
   immutable: `public, max-age=${IMMUTABLE_MAX_AGE_SECONDS}, immutable`,
@@ -235,10 +329,21 @@ export async function createApp(
     },
   });
   registerRoutes(app, services);
-  app.get(apiPath(API_PATHS.openapi), async () => app.swagger());
-  if (existsSync(resolve('dist/index.html'))) {
+  let cachedOpenApi: unknown;
+
+  app.get(apiPath(API_PATHS.openapi), async () => {
+    cachedOpenApi ??= app.swagger();
+
+    return cachedOpenApi;
+  });
+  const distIndexPath = resolve('dist/index.html');
+
+  if (existsSync(distIndexPath)) {
+    const htmlShell = loadPreloadedHtmlShell(distIndexPath);
+
     await app.register(staticFiles, {
       root: resolve('dist'),
+      index: false,
       preCompressed: true,
       setHeaders: (reply, filePath) => {
         reply.header(
@@ -247,6 +352,14 @@ export async function createApp(
         );
       },
     });
+    app.get('/', { schema: { hide: true } }, (req, reply) =>
+      sendPreloadedHtmlShell(
+        htmlShell,
+        req.headers['accept-encoding'],
+        req.headers['if-none-match'],
+        reply,
+      ),
+    );
     app.setNotFoundHandler((req, reply) => {
       const path = normalizedRequestPath(req.url);
 
@@ -264,7 +377,12 @@ export async function createApp(
         return reply.code(NOT_FOUND).send();
       }
 
-      return reply.sendFile(INDEX_HTML_FILE);
+      return sendPreloadedHtmlShell(
+        htmlShell,
+        req.headers['accept-encoding'],
+        req.headers['if-none-match'],
+        reply,
+      );
     });
   }
 

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import test from 'node:test';
 import type { IConfiguration, IForbiddenRuleType } from 'dependency-cruiser';
 
@@ -361,11 +363,6 @@ test('フロントエンドの禁止依存（main飛び越し、feature/journal/
       'no-frontend-external-to-feature-internals',
     ],
     [
-      'frontend/src/app/App.tsx',
-      'node_modules/recharts/es6/index.js',
-      'no-frontend-app-to-recharts',
-    ],
-    [
       'frontend/src/features/settings/Settings.tsx',
       'frontend/src/lib/demoTransport.ts',
       'no-frontend-external-to-api-internals',
@@ -530,5 +527,102 @@ test('ソース依存関係グラフの生成HTMLは全グループ定義・全�
   assert.doesNotThrow(
     () => new Function(scriptBody),
     '生成されたインラインスクリプトに構文エラーがあってはならない',
+  );
+});
+
+function walkSourceFiles(dir: string, results: string[] = []): string[] {
+  for (const entry of readdirSync(dir)) {
+    const fullPath = join(dir, entry);
+
+    if (statSync(fullPath).isDirectory()) {
+      walkSourceFiles(fullPath, results);
+    } else if (entry.endsWith('.ts') || entry.endsWith('.tsx')) {
+      results.push(fullPath);
+    }
+  }
+
+  return results;
+}
+
+test('使用中のKonsta UIコンポーネントと依存スタイル定義が konsta.css の @source に網羅されている', () => {
+  const rootDir = resolve(process.cwd());
+  const konstaCssPath = join(rootDir, 'frontend/src/styles/konsta.css');
+  const konstaCss = readFileSync(konstaCssPath, 'utf8');
+  const declaredSources = new Set(
+    [...konstaCss.matchAll(/@source\s+'([^']+)';/g)].map((match) =>
+      resolve(dirname(konstaCssPath), match[1]),
+    ),
+  );
+
+  const usedComponents = new Set<string>();
+
+  for (const file of walkSourceFiles(join(rootDir, 'frontend/src'))) {
+    const source = readFileSync(file, 'utf8');
+
+    for (const match of source.matchAll(
+      /import\s*\{([^}]+)\}\s*from\s*['"]konsta\/react['"]/g,
+    )) {
+      for (const spec of match[1].split(',')) {
+        const imported = spec
+          .trim()
+          .split(/\s+as\s+/)[0]
+          ?.trim();
+
+        if (imported) {
+          usedComponents.add(imported);
+        }
+      }
+    }
+  }
+
+  const reachable = new Set<string>();
+  const visit = (filePath: string) => {
+    const abs = resolve(filePath);
+
+    if (reachable.has(abs) || !existsSync(abs)) {
+      return;
+    }
+
+    reachable.add(abs);
+    const source = readFileSync(abs, 'utf8');
+
+    for (const match of source.matchAll(/from\s+['"](\.[^'"]+)['"]/g)) {
+      let next = resolve(dirname(abs), match[1]);
+
+      if (!next.endsWith('.js') && existsSync(`${next}.js`)) {
+        next = `${next}.js`;
+      } else if (existsSync(join(next, 'index.js'))) {
+        next = join(next, 'index.js');
+      }
+
+      visit(next);
+    }
+  };
+
+  for (const name of usedComponents) {
+    visit(join(rootDir, 'node_modules/konsta/react/components', `${name}.js`));
+  }
+
+  const requiredStyleFiles = [...reachable].filter((abs) => {
+    const rel = relative(rootDir, abs).replaceAll('\\', '/');
+
+    return (
+      /^node_modules\/konsta\/react\/components\/(?!.*Context\.js$).+\.js$/.test(
+        rel,
+      ) ||
+      /^node_modules\/konsta\/shared\/(classes|colors)\/.+\.js$/.test(rel) ||
+      rel === 'node_modules/konsta/shared/touch-ripple-class.js' ||
+      rel === 'node_modules/konsta/shared/use-ios-highlight.js'
+    );
+  });
+
+  const missing = requiredStyleFiles
+    .filter((abs) => !declaredSources.has(abs))
+    .map((abs) => relative(rootDir, abs).replaceAll('\\', '/'));
+
+  assert.deepEqual(
+    missing,
+    [],
+    `frontend/src/styles/konsta.css に @source が不足しています: ${missing.join(', ')}`,
   );
 });

@@ -1,3 +1,4 @@
+import { consumePreparsedStorageJson } from '../lib/earlyFetch';
 import {
   isStorageConstraintError,
   logClassifiedError,
@@ -104,19 +105,24 @@ export function readStoredValidated<T>(
     return undefined;
   }
 
+  const preparsed = consumePreparsedStorageJson(key, raw);
   let parsed: unknown;
 
-  try {
-    parsed = JSON.parse(raw);
-  } catch (error) {
-    if (error instanceof SyntaxError) {
-      logRecoverable(`${label}が破損していたため破棄します`, error);
-      removeStorageKey(key, label);
+  if (preparsed.hit) {
+    parsed = preparsed.value;
+  } else {
+    try {
+      parsed = JSON.parse(raw);
+    } catch (error) {
+      if (error instanceof SyntaxError) {
+        logRecoverable(`${label}が破損していたため破棄します`, error);
+        removeStorageKey(key, label);
 
-      return undefined;
+        return undefined;
+      }
+
+      throw error;
     }
-
-    throw error;
   }
 
   if (!isValid(parsed)) {

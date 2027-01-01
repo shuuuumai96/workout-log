@@ -57,13 +57,14 @@ function filterDatesByNoteTerms(
     const activeDates = [...matchedDates];
     const termHits = new Set<string>();
 
-    // 日別メモ
+    // 日別メモ（notes != '' の部分カバリングインデックスを活用）
     for (const row of queryInSqliteChunks(activeDates, (slice) =>
       db
         .select({ local_date: workoutSessions.local_date })
         .from(workoutSessions)
         .where(
           and(
+            sql`${workoutSessions.notes} != ''`,
             inArray(workoutSessions.local_date, slice),
             sql`LOWER(${workoutSessions.notes}) LIKE ${pattern} ESCAPE '\\'`,
           ),
@@ -73,7 +74,7 @@ function filterDatesByNoteTerms(
       termHits.add(row.local_date);
     }
 
-    // 種目メモ
+    // 種目メモ（notes != '' の部分カバリングインデックスを活用）
     for (const row of queryInSqliteChunks(activeDates, (slice) =>
       db
         .selectDistinct({ local_date: workoutSessions.local_date })
@@ -84,6 +85,7 @@ function filterDatesByNoteTerms(
         )
         .where(
           and(
+            sql`${workoutExercises.notes} != ''`,
             inArray(workoutSessions.local_date, slice),
             sql`LOWER(${workoutExercises.notes}) LIKE ${pattern} ESCAPE '\\'`,
           ),
@@ -93,7 +95,7 @@ function filterDatesByNoteTerms(
       termHits.add(row.local_date);
     }
 
-    // 筋力セットメモ
+    // 筋力セットメモ（notes != '' の部分カバリングインデックスを活用）
     for (const row of queryInSqliteChunks(activeDates, (slice) =>
       db
         .selectDistinct({ local_date: workoutSessions.local_date })
@@ -108,6 +110,7 @@ function filterDatesByNoteTerms(
         )
         .where(
           and(
+            sql`${strengthSets.notes} != ''`,
             inArray(workoutSessions.local_date, slice),
             sql`LOWER(${strengthSets.notes}) LIKE ${pattern} ESCAPE '\\'`,
           ),
@@ -117,7 +120,7 @@ function filterDatesByNoteTerms(
       termHits.add(row.local_date);
     }
 
-    // 有酸素セットメモ
+    // 有酸素セットメモ（notes != '' の部分カバリングインデックスを活用）
     for (const row of queryInSqliteChunks(activeDates, (slice) =>
       db
         .selectDistinct({ local_date: workoutSessions.local_date })
@@ -132,6 +135,7 @@ function filterDatesByNoteTerms(
         )
         .where(
           and(
+            sql`${cardioSets.notes} != ''`,
             inArray(workoutSessions.local_date, slice),
             sql`LOWER(${cardioSets.notes}) LIKE ${pattern} ESCAPE '\\'`,
           ),

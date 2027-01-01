@@ -23,7 +23,11 @@ import {
   prefetchRouteView,
   preloadInitialRoute,
 } from '../frontend/src/journal/viewCache';
-import { createViewResource } from '../frontend/src/journal/viewResource';
+import {
+  createViewResource,
+  isRecord,
+  readStoredValidated,
+} from '../frontend/src/journal/viewResource';
 import {
   CACHE_STORAGE_KEYS,
   consumeEarlyFetch,
@@ -386,6 +390,54 @@ test('earlyFetchは初期URLとlocalStorageキャッシュから先行取得対�
     consumeEarlyFetch('home?today=2026-12-23&month=2026-12', '"99"'),
     undefined,
   );
+
+  // 先読み時に解析したキャッシュJSONは、直後の readStoredValidated で二重 JSON.parse せずに再利用する
+  const originalParse = JSON.parse;
+  let parseCount = 0;
+
+  JSON.parse = ((...args: Parameters<typeof JSON.parse>) => {
+    parseCount += 1;
+
+    return originalParse(...args);
+  }) as typeof JSON.parse;
+
+  try {
+    const isRevisionPayload = (value: unknown): value is { revision: number } =>
+      isRecord(value) && typeof value.revision === 'number';
+    const reused = readStoredValidated(
+      CACHE_STORAGE_KEYS.bootstrap,
+      'bootstrapテスト',
+      isRevisionPayload,
+    );
+
+    assert.deepEqual(reused, { revision: 12 });
+    assert.equal(parseCount, 0);
+
+    // 1回消費した後の再読込は通常の JSON.parse へ戻る
+    const reparsed = readStoredValidated(
+      CACHE_STORAGE_KEYS.bootstrap,
+      'bootstrapテスト',
+      isRevisionPayload,
+    );
+
+    assert.deepEqual(reparsed, { revision: 12 });
+    assert.equal(parseCount, 1);
+
+    // 先読み後に localStorage が書き換わっていた場合は古いキャッシュを使わず最新文字列を解析する
+    startEarlyFetches('/', '', today, fakeFetch);
+    parseCount = 0;
+    storage.set(CACHE_STORAGE_KEYS.bootstrap, JSON.stringify({ revision: 99 }));
+    const updated = readStoredValidated(
+      CACHE_STORAGE_KEYS.bootstrap,
+      'bootstrapテスト',
+      isRevisionPayload,
+    );
+
+    assert.deepEqual(updated, { revision: 99 });
+    assert.equal(parseCount, 1);
+  } finally {
+    JSON.parse = originalParse;
+  }
 });
 
 test('loadJournalAtomは同リビジョンの200応答でも並行取得済みの日別スライスを保持する', async (context) => {

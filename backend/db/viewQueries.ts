@@ -254,19 +254,22 @@ export function readHomeOverview(
     };
   });
 
+  // 種目数（数十件）から link_metrics_exercise_completed_date カバリングインデックスを
+  // 1行ずつシークし、全履歴の JOIN + TEMP B-TREE GROUP BY を避けて O(種目数 × log N) に抑える。
   const muscleLastUsedRows = db
     .select({
       muscle_group: exercises.muscle_group,
-      last_date: sql<string>`MAX(${linkMetrics.local_date})`,
+      last_date: sql<string | null>`MAX((
+        SELECT ${linkMetrics.local_date}
+        FROM ${linkMetrics}
+        WHERE ${linkMetrics.exercise_id} = ${exercises.id}
+          AND ${linkMetrics.completed_sets} > 0
+          AND ${linkMetrics.local_date} <= ${todayValue}
+        ORDER BY ${linkMetrics.local_date} DESC
+        LIMIT 1
+      ))`,
     })
-    .from(linkMetrics)
-    .innerJoin(exercises, eq(exercises.id, linkMetrics.exercise_id))
-    .where(
-      and(
-        gt(linkMetrics.completed_sets, 0),
-        lte(linkMetrics.local_date, todayValue),
-      ),
-    )
+    .from(exercises)
     .groupBy(exercises.muscle_group)
     .all();
 
@@ -506,25 +509,29 @@ export function readRecordDay(db: DbExecutor, date: LocalDate): RecordDayData {
   ];
   const previous = readExercisesPreviousContext(db, date, distinctExerciseIds);
 
-  // 部分カバリングインデックス(WHERE completed_sets > 0)を確実に使うためリテラル条件を指定する
+  // 種目数（数十件）から link_metrics_exercise_completed_date 部分カバリングインデックスを
+  // 1行ずつシークし、全履歴 link_metrics のスキャン＋GROUP BY を避けて O(種目数 × log N) に抑える。
   const lastUsedRows = db
     .select({
-      exercise_id: linkMetrics.exercise_id,
-      local_date: sql<string>`MAX(${linkMetrics.local_date})`,
+      exercise_id: exercises.id,
+      local_date: sql<string | null>`(
+        SELECT ${linkMetrics.local_date}
+        FROM ${linkMetrics}
+        WHERE ${linkMetrics.exercise_id} = ${exercises.id}
+          AND ${linkMetrics.completed_sets} > 0
+          AND ${linkMetrics.local_date} <= ${dateValue}
+        ORDER BY ${linkMetrics.local_date} DESC
+        LIMIT 1
+      )`,
     })
-    .from(linkMetrics)
-    .where(
-      and(
-        sql`${linkMetrics.completed_sets} > 0`,
-        lte(linkMetrics.local_date, dateValue),
-      ),
-    )
-    .groupBy(linkMetrics.exercise_id)
+    .from(exercises)
     .all();
   const lastUsedMap: Record<string, string> = {};
 
   for (const row of lastUsedRows) {
-    lastUsedMap[row.exercise_id] = row.local_date;
+    if (row.local_date) {
+      lastUsedMap[row.exercise_id] = row.local_date;
+    }
   }
 
   return {

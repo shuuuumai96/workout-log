@@ -29,9 +29,15 @@ type PendingEarlyFetch = {
   promise: Promise<Response>;
 };
 
+type PreparsedStorageEntry = {
+  raw: string;
+  value: unknown;
+};
+
 type RouteTargetResolver = (search: string, today: string) => EarlyFetchTarget;
 
 const pendingEarlyFetches = new Map<string, PendingEarlyFetch>();
+const preparsedStorageCache = new Map<string, PreparsedStorageEntry>();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -57,10 +63,49 @@ function readStoredJson(key: string): unknown {
   try {
     const raw = localStorage.getItem(key);
 
-    return raw ? JSON.parse(raw) : undefined;
+    if (!raw) {
+      preparsedStorageCache.delete(key);
+
+      return undefined;
+    }
+
+    const cached = preparsedStorageCache.get(key);
+
+    if (cached && cached.raw === raw) {
+      return cached.value;
+    }
+
+    const parsed: unknown = JSON.parse(raw);
+
+    preparsedStorageCache.set(key, { raw, value: parsed });
+
+    return parsed;
   } catch {
+    preparsedStorageCache.delete(key);
+
     return undefined;
   }
+}
+
+/**
+ * 初期先読み時に解析済みの localStorage JSON が同じ生文字列で残っていれば 1 回だけ再利用する。
+ * 起動直後のキャッシュ読込で同じ大きな JSON を二重に `JSON.parse` するコストを避ける。
+ */
+export function consumePreparsedStorageJson(
+  key: string,
+  raw: string,
+): { hit: true; value: unknown } | { hit: false } {
+  const cached = preparsedStorageCache.get(key);
+
+  if (!cached) {
+    return { hit: false };
+  }
+
+  preparsedStorageCache.delete(key);
+
+  return cached.raw === raw
+    ? { hit: true, value: cached.value }
+    : { hit: false };
 }
 
 /** YYYY-MM-DD形式かつ実在する日付であればそのまま返し、不正値はnullを返す。 */
@@ -263,4 +308,5 @@ export function consumeEarlyFetch(
 /** テスト用に先行fetchレジストリを初期化する。 */
 export function resetEarlyFetches() {
   pendingEarlyFetches.clear();
+  preparsedStorageCache.clear();
 }

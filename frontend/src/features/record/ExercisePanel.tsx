@@ -28,8 +28,9 @@ export const ExercisePanel = memo(function ExercisePanel({
   active,
   onActivate,
   onBeforeReorder,
+  supersetPartnerId,
   supersetPartnerName,
-  canPairNext = false,
+  nextLinkId,
   inSupersetGroup = false,
   onToggleSuperset,
   onJumpToPartner,
@@ -43,11 +44,12 @@ export const ExercisePanel = memo(function ExercisePanel({
   active: boolean;
   onActivate: (linkId: string) => void;
   onBeforeReorder?: () => void;
+  supersetPartnerId?: string;
   supersetPartnerName?: string;
-  canPairNext?: boolean;
+  nextLinkId?: string;
   inSupersetGroup?: boolean;
-  onToggleSuperset?: () => void;
-  onJumpToPartner?: () => void;
+  onToggleSuperset?: (linkId: string, partnerId: string) => void;
+  onJumpToPartner?: (partnerId: string) => void;
 }) {
   const {
     meta: { unit, timeUnit },
@@ -94,6 +96,7 @@ export const ExercisePanel = memo(function ExercisePanel({
 
   const setOrderKey = sets.map((set) => set.id).join(',');
   const setFlip = useFlipList(setOrderKey);
+  const supersetToggleTargetId = supersetPartnerId ?? nextLinkId;
   const openNoteEditor = () =>
     openSheet({ kind: 'exerciseNote', linkId: link.id });
 
@@ -172,11 +175,11 @@ export const ExercisePanel = memo(function ExercisePanel({
               ★ {formatPersonalBestLabel(bestKinds, exercise)}
             </span>
           )}
-          {supersetPartnerName && onJumpToPartner && (
+          {supersetPartnerId && supersetPartnerName && onJumpToPartner && (
             <button
               type="button"
               className="mt-1.5 inline-flex cursor-pointer items-center gap-1 rounded-lg bg-primary/10 px-2 py-1 text-xs font-medium text-primary active:bg-primary/18"
-              onClick={onJumpToPartner}
+              onClick={() => onJumpToPartner(supersetPartnerId)}
             >
               <svg
                 viewBox="0 0 16 16"
@@ -231,9 +234,15 @@ export const ExercisePanel = memo(function ExercisePanel({
           >
             別の種目に差し替え
           </Button>
-          {onToggleSuperset && (supersetPartnerName || canPairNext) && (
-            <Button rounded large inline clear onClick={onToggleSuperset}>
-              {supersetPartnerName
+          {onToggleSuperset && supersetToggleTargetId && (
+            <Button
+              rounded
+              large
+              inline
+              clear
+              onClick={() => onToggleSuperset(link.id, supersetToggleTargetId)}
+            >
+              {supersetPartnerId
                 ? 'スーパーセットを解除'
                 : '次の種目とスーパーセット'}
             </Button>
