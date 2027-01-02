@@ -63,39 +63,180 @@ function PageHeadingSkeleton({
   );
 }
 
+function HomeTodayBones() {
+  return (
+    <div className="grid gap-3.5">
+      <div className="rounded-2xl bg-app-panel p-5 ring-1 ring-app-ink/6">
+        <Bone className="h-3.5 w-28 rounded-md" />
+        <div className="my-4 flex items-baseline gap-2.5">
+          <Bone className="h-14 w-20 rounded-xl" />
+          <Bone className="h-5 w-20 rounded-md" />
+        </div>
+        <Bone className="mt-1 h-11 w-full rounded-full" />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        {[0, 1].map((card) => (
+          <div
+            key={card}
+            className="rounded-2xl bg-app-panel p-4 ring-1 ring-app-ink/6"
+          >
+            <Bone className="h-3.5 w-16 rounded-md" />
+            <Bone className="mt-3 h-8 w-24 rounded-lg" />
+            <Bone className="mt-2 h-3 w-20 rounded-md" />
+            <div className="mt-3 flex h-8 items-end gap-1.5">
+              {SPARKLINE_HEIGHTS.map((height, index) => (
+                <Bone key={index} className={`flex-1 rounded-sm ${height}`} />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function HomeRecentBones() {
+  return (
+    <div className="my-6 rounded-2xl bg-app-panel p-4 ring-1 ring-app-ink/6">
+      <div className="mb-2 flex items-baseline justify-between gap-2">
+        <Bone className="h-5 w-24 rounded-md" />
+        <Bone className="h-3.5 w-28 rounded-md" />
+      </div>
+      <div className="divide-y divide-app-ink/8">
+        {[0, 1, 2].map((row) => (
+          <div key={row} className="space-y-2 py-3 last:pb-1">
+            <Bone className="h-4 w-28 rounded-md" />
+            <Bone className="h-3.5 w-3/4 rounded-md" />
+            <Bone className="h-3 w-24 rounded-md" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function RecordCardsBones() {
+  return (
+    <div className="space-y-4">
+      {[0, 1].map((card) => (
+        <div
+          key={card}
+          className="rounded-2xl bg-app-panel p-4 ring-1 ring-app-ink/6"
+        >
+          <div className="mb-3 space-y-1.5">
+            <Bone className="h-5 w-36 rounded-md" />
+            <Bone className="h-3.5 w-24 rounded-md" />
+          </div>
+          <div className="space-y-2.5">
+            {[0, 1, 2].map((row) => (
+              <div
+                key={row}
+                className="grid grid-cols-[1.5rem_3.5rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2"
+              >
+                <Bone className="mx-auto size-5 rounded-md" />
+                <Bone className="h-3.5 w-12 rounded-md" />
+                <Bone className="h-10 flex-1 rounded-lg" />
+                <Bone className="h-10 flex-1 rounded-lg" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function HistoryCardsBones() {
+  return (
+    <div className="space-y-4">
+      {[0, 1].map((card) => (
+        <div
+          key={card}
+          className="space-y-3 rounded-2xl bg-app-panel p-4 ring-1 ring-app-ink/6"
+        >
+          <div className="flex items-baseline justify-between gap-2">
+            <Bone className="h-5 w-28 rounded-md" />
+            <Bone className="h-3.5 w-16 rounded-md" />
+          </div>
+          <div className="space-y-2">
+            <Bone className="h-4 w-32 rounded-md" />
+            <div className="flex flex-wrap gap-1.5">
+              <Bone className="h-7 w-20 rounded-lg" />
+              <Bone className="h-7 w-24 rounded-lg" />
+              <Bone className="h-7 w-20 rounded-lg" />
+            </div>
+          </div>
+          <div className="space-y-2 border-t border-app-ink/8 pt-3">
+            <Bone className="h-4 w-28 rounded-md" />
+            <div className="flex flex-wrap gap-1.5">
+              <Bone className="h-7 w-22 rounded-lg" />
+              <Bone className="h-7 w-20 rounded-lg" />
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function AnalysisOverviewBones() {
+  return (
+    <div className="space-y-3.5">
+      <div className="rounded-2xl bg-app-panel p-4 ring-1 ring-app-ink/6">
+        <Bone className="mb-4 h-9 w-full rounded-full" />
+        <div className="space-y-2">
+          <Bone className="h-3.5 w-24 rounded-md" />
+          <Bone className="h-10 w-32 rounded-lg" />
+          <Bone className="h-3 w-40 rounded-md" />
+        </div>
+        <div className="mt-5 flex h-44 items-end gap-2">
+          {CHART_BAR_HEIGHTS.map((height, index) => (
+            <Bone key={index} className={`flex-1 rounded-t-md ${height}`} />
+          ))}
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-2.5">
+        {[0, 1, 2, 3].map((tile) => (
+          <div
+            key={tile}
+            className="space-y-2 rounded-2xl bg-app-panel p-3.5 ring-1 ring-app-ink/6"
+          >
+            <Bone className="h-3 w-16 rounded-md" />
+            <Bone className="h-7 w-20 rounded-lg" />
+            <Bone className="h-3 w-24 rounded-md" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ListCardBones() {
+  return (
+    <div className="divide-y divide-app-ink/8 rounded-2xl bg-app-panel p-4 ring-1 ring-app-ink/6">
+      {[0, 1, 2, 3].map((row) => (
+        <div
+          key={row}
+          className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
+        >
+          <div className="min-w-0 flex-1 space-y-2">
+            <Bone className="h-4 w-3/5 rounded-md" />
+            <Bone className="h-3 w-2/5 rounded-md" />
+          </div>
+          <Bone className="size-5 shrink-0 rounded-md" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function HomeTodaySkeleton({
   className = '',
   label = '今日の概要を読み込んでいます…',
 }: SkeletonBaseProps) {
   return (
     <StatusShell className={className} label={label}>
-      <div className="grid gap-3.5">
-        <div className="rounded-2xl bg-app-panel p-5 ring-1 ring-app-ink/6">
-          <Bone className="h-3.5 w-28 rounded-md" />
-          <div className="my-4 flex items-baseline gap-2.5">
-            <Bone className="h-14 w-20 rounded-xl" />
-            <Bone className="h-5 w-20 rounded-md" />
-          </div>
-          <Bone className="mt-1 h-11 w-full rounded-full" />
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          {[0, 1].map((card) => (
-            <div
-              key={card}
-              className="rounded-2xl bg-app-panel p-4 ring-1 ring-app-ink/6"
-            >
-              <Bone className="h-3.5 w-16 rounded-md" />
-              <Bone className="mt-3 h-8 w-24 rounded-lg" />
-              <Bone className="mt-2 h-3 w-20 rounded-md" />
-              <div className="mt-3 flex h-8 items-end gap-1.5">
-                {SPARKLINE_HEIGHTS.map((height, index) => (
-                  <Bone key={index} className={`flex-1 rounded-sm ${height}`} />
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      <HomeTodayBones />
     </StatusShell>
   );
 }
@@ -106,21 +247,7 @@ export function HomeRecentSkeleton({
 }: SkeletonBaseProps) {
   return (
     <StatusShell className={className} label={label}>
-      <div className="my-6 rounded-2xl bg-app-panel p-4 ring-1 ring-app-ink/6">
-        <div className="mb-2 flex items-baseline justify-between gap-2">
-          <Bone className="h-5 w-24 rounded-md" />
-          <Bone className="h-3.5 w-28 rounded-md" />
-        </div>
-        <div className="divide-y divide-app-ink/8">
-          {[0, 1, 2].map((row) => (
-            <div key={row} className="space-y-2 py-3 last:pb-1">
-              <Bone className="h-4 w-28 rounded-md" />
-              <Bone className="h-3.5 w-3/4 rounded-md" />
-              <Bone className="h-3 w-24 rounded-md" />
-            </div>
-          ))}
-        </div>
-      </div>
+      <HomeRecentBones />
     </StatusShell>
   );
 }
@@ -131,32 +258,7 @@ export function RecordBodySkeleton({
 }: SkeletonBaseProps) {
   return (
     <StatusShell className={className} label={label}>
-      <div className="space-y-4">
-        {[0, 1].map((card) => (
-          <div
-            key={card}
-            className="rounded-2xl bg-app-panel p-4 ring-1 ring-app-ink/6"
-          >
-            <div className="mb-3 space-y-1.5">
-              <Bone className="h-5 w-36 rounded-md" />
-              <Bone className="h-3.5 w-24 rounded-md" />
-            </div>
-            <div className="space-y-2.5">
-              {[0, 1, 2].map((row) => (
-                <div
-                  key={row}
-                  className="grid grid-cols-[1.5rem_3.5rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2"
-                >
-                  <Bone className="mx-auto size-5 rounded-md" />
-                  <Bone className="h-3.5 w-12 rounded-md" />
-                  <Bone className="h-10 flex-1 rounded-lg" />
-                  <Bone className="h-10 flex-1 rounded-lg" />
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
+      <RecordCardsBones />
     </StatusShell>
   );
 }
@@ -167,34 +269,7 @@ export function HistoryListSkeleton({
 }: SkeletonBaseProps) {
   return (
     <StatusShell className={className} label={label}>
-      <div className="space-y-4">
-        {[0, 1].map((card) => (
-          <div
-            key={card}
-            className="space-y-3 rounded-2xl bg-app-panel p-4 ring-1 ring-app-ink/6"
-          >
-            <div className="flex items-baseline justify-between gap-2">
-              <Bone className="h-5 w-28 rounded-md" />
-              <Bone className="h-3.5 w-16 rounded-md" />
-            </div>
-            <div className="space-y-2">
-              <Bone className="h-4 w-32 rounded-md" />
-              <div className="flex flex-wrap gap-1.5">
-                <Bone className="h-7 w-20 rounded-lg" />
-                <Bone className="h-7 w-24 rounded-lg" />
-                <Bone className="h-7 w-20 rounded-lg" />
-              </div>
-            </div>
-            <div className="space-y-2 border-t border-app-ink/8 pt-3">
-              <Bone className="h-4 w-28 rounded-md" />
-              <div className="flex flex-wrap gap-1.5">
-                <Bone className="h-7 w-22 rounded-lg" />
-                <Bone className="h-7 w-20 rounded-lg" />
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
+      <HistoryCardsBones />
     </StatusShell>
   );
 }
@@ -205,33 +280,7 @@ export function AnalysisOverviewSkeleton({
 }: SkeletonBaseProps) {
   return (
     <StatusShell className={className} label={label}>
-      <div className="space-y-3.5">
-        <div className="rounded-2xl bg-app-panel p-4 ring-1 ring-app-ink/6">
-          <Bone className="mb-4 h-9 w-full rounded-full" />
-          <div className="space-y-2">
-            <Bone className="h-3.5 w-24 rounded-md" />
-            <Bone className="h-10 w-32 rounded-lg" />
-            <Bone className="h-3 w-40 rounded-md" />
-          </div>
-          <div className="mt-5 flex h-44 items-end gap-2">
-            {CHART_BAR_HEIGHTS.map((height, index) => (
-              <Bone key={index} className={`flex-1 rounded-t-md ${height}`} />
-            ))}
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-2.5">
-          {[0, 1, 2, 3].map((tile) => (
-            <div
-              key={tile}
-              className="space-y-2 rounded-2xl bg-app-panel p-3.5 ring-1 ring-app-ink/6"
-            >
-              <Bone className="h-3 w-16 rounded-md" />
-              <Bone className="h-7 w-20 rounded-lg" />
-              <Bone className="h-3 w-24 rounded-md" />
-            </div>
-          ))}
-        </div>
-      </div>
+      <AnalysisOverviewBones />
     </StatusShell>
   );
 }
@@ -268,20 +317,7 @@ export function ListPageSkeleton({
 }: SkeletonBaseProps) {
   return (
     <StatusShell className={className} label={label}>
-      <div className="divide-y divide-app-ink/8 rounded-2xl bg-app-panel p-4 ring-1 ring-app-ink/6">
-        {[0, 1, 2, 3].map((row) => (
-          <div
-            key={row}
-            className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
-          >
-            <div className="min-w-0 flex-1 space-y-2">
-              <Bone className="h-4 w-3/5 rounded-md" />
-              <Bone className="h-3 w-2/5 rounded-md" />
-            </div>
-            <Bone className="size-5 shrink-0 rounded-md" />
-          </div>
-        ))}
-      </div>
+      <ListCardBones />
     </StatusShell>
   );
 }
@@ -320,51 +356,8 @@ export function StartupSkeleton({
       {variant === 'home' && (
         <>
           <PageHeadingSkeleton trailingWidth="w-24" />
-          <div className="grid gap-3.5">
-            <div className="rounded-2xl bg-app-panel p-5 ring-1 ring-app-ink/6">
-              <Bone className="h-3.5 w-28 rounded-md" />
-              <div className="my-4 flex items-baseline gap-2.5">
-                <Bone className="h-14 w-20 rounded-xl" />
-                <Bone className="h-5 w-20 rounded-md" />
-              </div>
-              <Bone className="mt-1 h-11 w-full rounded-full" />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              {[0, 1].map((card) => (
-                <div
-                  key={card}
-                  className="rounded-2xl bg-app-panel p-4 ring-1 ring-app-ink/6"
-                >
-                  <Bone className="h-3.5 w-16 rounded-md" />
-                  <Bone className="mt-3 h-8 w-24 rounded-lg" />
-                  <Bone className="mt-2 h-3 w-20 rounded-md" />
-                  <div className="mt-3 flex h-8 items-end gap-1.5">
-                    {SPARKLINE_HEIGHTS.map((height, index) => (
-                      <Bone
-                        key={index}
-                        className={`flex-1 rounded-sm ${height}`}
-                      />
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="my-6 rounded-2xl bg-app-panel p-4 ring-1 ring-app-ink/6">
-            <div className="mb-2 flex items-baseline justify-between gap-2">
-              <Bone className="h-5 w-24 rounded-md" />
-              <Bone className="h-3.5 w-28 rounded-md" />
-            </div>
-            <div className="divide-y divide-app-ink/8">
-              {[0, 1, 2].map((row) => (
-                <div key={row} className="space-y-2 py-3 last:pb-1">
-                  <Bone className="h-4 w-28 rounded-md" />
-                  <Bone className="h-3.5 w-3/4 rounded-md" />
-                  <Bone className="h-3 w-24 rounded-md" />
-                </div>
-              ))}
-            </div>
-          </div>
+          <HomeTodayBones />
+          <HomeRecentBones />
         </>
       )}
       {variant === 'record' && (
@@ -379,57 +372,14 @@ export function StartupSkeleton({
               <Bone className="h-7 w-24 rounded-full" />
             </div>
           </div>
-          {[0, 1].map((card) => (
-            <div
-              key={card}
-              className="rounded-2xl bg-app-panel p-4 ring-1 ring-app-ink/6"
-            >
-              <div className="mb-3 space-y-1.5">
-                <Bone className="h-5 w-36 rounded-md" />
-                <Bone className="h-3.5 w-24 rounded-md" />
-              </div>
-              <div className="space-y-2.5">
-                {[0, 1, 2].map((row) => (
-                  <div
-                    key={row}
-                    className="grid grid-cols-[1.5rem_3.5rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2"
-                  >
-                    <Bone className="mx-auto size-5 rounded-md" />
-                    <Bone className="h-3.5 w-12 rounded-md" />
-                    <Bone className="h-10 flex-1 rounded-lg" />
-                    <Bone className="h-10 flex-1 rounded-lg" />
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
+          <RecordCardsBones />
         </div>
       )}
       {variant === 'history' && (
         <>
           <PageHeadingSkeleton trailingWidth="w-16" />
           <Bone className="mb-4 h-11 w-full rounded-xl" />
-          <div className="space-y-4">
-            {[0, 1].map((card) => (
-              <div
-                key={card}
-                className="space-y-3 rounded-2xl bg-app-panel p-4 ring-1 ring-app-ink/6"
-              >
-                <div className="flex items-baseline justify-between gap-2">
-                  <Bone className="h-5 w-28 rounded-md" />
-                  <Bone className="h-3.5 w-16 rounded-md" />
-                </div>
-                <div className="space-y-2">
-                  <Bone className="h-4 w-32 rounded-md" />
-                  <div className="flex flex-wrap gap-1.5">
-                    <Bone className="h-7 w-20 rounded-lg" />
-                    <Bone className="h-7 w-24 rounded-lg" />
-                    <Bone className="h-7 w-20 rounded-lg" />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+          <HistoryCardsBones />
         </>
       )}
       {variant === 'analysis' && (
@@ -441,54 +391,10 @@ export function StartupSkeleton({
             <Bone className="h-8 w-24 shrink-0 rounded-full" />
             <Bone className="ml-auto h-8 w-20 shrink-0 rounded-full" />
           </div>
-          <div className="space-y-3.5">
-            <div className="rounded-2xl bg-app-panel p-4 ring-1 ring-app-ink/6">
-              <Bone className="mb-4 h-9 w-full rounded-full" />
-              <div className="space-y-2">
-                <Bone className="h-3.5 w-24 rounded-md" />
-                <Bone className="h-10 w-32 rounded-lg" />
-                <Bone className="h-3 w-40 rounded-md" />
-              </div>
-              <div className="mt-5 flex h-44 items-end gap-2">
-                {CHART_BAR_HEIGHTS.map((height, index) => (
-                  <Bone
-                    key={index}
-                    className={`flex-1 rounded-t-md ${height}`}
-                  />
-                ))}
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2.5">
-              {[0, 1, 2, 3].map((tile) => (
-                <div
-                  key={tile}
-                  className="space-y-2 rounded-2xl bg-app-panel p-3.5 ring-1 ring-app-ink/6"
-                >
-                  <Bone className="h-3 w-16 rounded-md" />
-                  <Bone className="h-7 w-20 rounded-lg" />
-                  <Bone className="h-3 w-24 rounded-md" />
-                </div>
-              ))}
-            </div>
-          </div>
+          <AnalysisOverviewBones />
         </>
       )}
-      {variant === 'list' && (
-        <div className="divide-y divide-app-ink/8 rounded-2xl bg-app-panel p-4 ring-1 ring-app-ink/6">
-          {[0, 1, 2, 3].map((row) => (
-            <div
-              key={row}
-              className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
-            >
-              <div className="min-w-0 flex-1 space-y-2">
-                <Bone className="h-4 w-3/5 rounded-md" />
-                <Bone className="h-3 w-2/5 rounded-md" />
-              </div>
-              <Bone className="size-5 shrink-0 rounded-md" />
-            </div>
-          ))}
-        </div>
-      )}
+      {variant === 'list' && <ListCardBones />}
     </StatusShell>
   );
 }

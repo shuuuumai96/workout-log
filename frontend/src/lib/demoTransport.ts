@@ -1,5 +1,3 @@
-import type { ExportKind } from '../../../shared/exportFiles';
-import type { ExportPeriodInput } from './apiErrors';
 import {
   loadDemoSnapshot,
   resetDemoSnapshot,
@@ -14,13 +12,6 @@ const engine = createLocalApiEngine({
 });
 
 export const demoTransport = engine.transport;
-
-export function exportDemoJson(
-  kind: ExportKind,
-  period: ExportPeriodInput,
-): Promise<string> {
-  return engine.exportJson(kind, period);
-}
 
 export function resetDemoData() {
   engine.clearAppliedMutations();

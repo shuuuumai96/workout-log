@@ -7,6 +7,8 @@ import { registerResourceRoutes } from './resources.js';
 import { registerTransferRoutes } from './transfer.js';
 import { registerViewRoutes } from './views.js';
 
+export { matchesEtag, selectEncoding } from './httpCache.js';
+
 export { ApiErrorResponse, ConflictErrorResponse } from './responses.js';
 
 /** すべてのHTTP APIルートを公開ファサード経由でFastifyへ登録する。 */

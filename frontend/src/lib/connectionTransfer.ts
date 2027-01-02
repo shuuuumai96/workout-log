@@ -1,10 +1,11 @@
-import { API_PATHS, apiPath, exportPath } from '../../../shared/apiPaths';
+import { API_PATHS } from '../../../shared/apiPaths';
 import type {
   BackupImportResult,
   BootstrapData,
 } from '../../../shared/schemas';
+import type { ApiTransport } from './apiErrors';
 import type { ConnectionConfig } from './connectionConfig';
-import { fetchServerExportText, requestServerJson } from './platformTransport';
+import { createServerTransport } from './platformTransport';
 
 export type PreparedConnectionTransfer = {
   backup: unknown;
@@ -12,30 +13,16 @@ export type PreparedConnectionTransfer = {
   targetRevision: number;
 };
 
-async function readSourceBackup(source: ConnectionConfig): Promise<unknown> {
-  if (source.mode === 'local') {
-    const { exportLocalJson } = await import('./localTransport');
-
-    return JSON.parse(await exportLocalJson('backup', {})) as unknown;
-  }
-
-  const url = `${source.serverUrl}${apiPath(exportPath('backup'))}`;
-
-  return JSON.parse(await fetchServerExportText(url)) as unknown;
-}
-
-async function requestTarget<T>(
-  target: ConnectionConfig,
-  path: string,
-  body?: unknown,
-): Promise<T> {
-  if (target.mode === 'local') {
+async function resolveTransport(
+  config: ConnectionConfig,
+): Promise<ApiTransport> {
+  if (config.mode === 'local') {
     const { localTransport } = await import('./localTransport');
 
-    return localTransport.request<T>(path, body);
+    return localTransport;
   }
 
-  return requestServerJson<T>(target.serverUrl, path, body);
+  return createServerTransport(config.serverUrl);
 }
 
 /**
@@ -45,13 +32,17 @@ export async function prepareConnectionTransfer(
   source: ConnectionConfig,
   target: ConnectionConfig,
 ): Promise<PreparedConnectionTransfer> {
-  const [backup, targetBootstrap] = await Promise.all([
-    readSourceBackup(source),
-    requestTarget<BootstrapData>(target, API_PATHS.bootstrap),
+  const [sourceTransport, targetTransport] = await Promise.all([
+    resolveTransport(source),
+    resolveTransport(target),
   ]);
+  const [backupText, targetBootstrap] = await Promise.all([
+    sourceTransport.exportJson('backup', {}),
+    targetTransport.request<BootstrapData>(API_PATHS.bootstrap),
+  ]);
+  const backup = JSON.parse(backupText) as unknown;
 
-  const preview = await requestTarget<BackupImportResult>(
-    target,
+  const preview = await targetTransport.request<BackupImportResult>(
     API_PATHS.importBackup,
     {
       backup,
@@ -72,7 +63,9 @@ export async function commitConnectionTransfer(
   target: ConnectionConfig,
   prepared: PreparedConnectionTransfer,
 ): Promise<void> {
-  await requestTarget<BackupImportResult>(target, API_PATHS.importBackup, {
+  const targetTransport = await resolveTransport(target);
+
+  await targetTransport.request<BackupImportResult>(API_PATHS.importBackup, {
     backup: prepared.backup,
     confirm: true,
     revision: prepared.targetRevision,

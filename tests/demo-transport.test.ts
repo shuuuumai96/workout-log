@@ -14,7 +14,6 @@ import type {
 } from '../shared/schemas';
 import {
   demoTransport,
-  exportDemoJson,
   resetDemoData,
 } from '../frontend/src/lib/demoTransport';
 import { ApiError } from '../frontend/src/lib/apiErrors';
@@ -114,7 +113,7 @@ describe('demoTransport', () => {
 
     expect(retry.revision).toBe(2);
 
-    const backupJson = await exportDemoJson('backup', {});
+    const backupJson = await demoTransport.exportJson('backup', {});
     const backup = JSON.parse(backupJson) as unknown;
     const preview = await demoTransport.request<BackupImportResult>(
       API_PATHS.importBackup,
@@ -130,7 +129,7 @@ describe('demoTransport', () => {
 
     expect(restored.revision).toBe(3);
 
-    const analysisJson = await exportDemoJson('analysis', {});
+    const analysisJson = await demoTransport.exportJson('analysis', {});
     const analysis = JSON.parse(analysisJson) as unknown;
 
     await expect(

@@ -27,7 +27,7 @@ const ENCODING_PREFERENCE =
 
 type ResponseEncoding = typeof BROTLI_ENCODING | typeof GZIP_ENCODING;
 
-function selectEncoding(header = ''): ResponseEncoding | undefined {
+export function selectEncoding(header = ''): ResponseEncoding | undefined {
   const qualities = new Map<string, number>();
 
   for (const entry of header.split(',')) {
@@ -79,7 +79,7 @@ function compressPayload(
   return compressGzip(payload, { level: constants.Z_BEST_SPEED });
 }
 
-function matchesEtag(header: string | undefined, etag: string) {
+export function matchesEtag(header: string | undefined, etag: string) {
   if (!header) {
     return false;
   }
@@ -97,30 +97,27 @@ type CachedJsonEntry = {
   gzipped?: Buffer;
 };
 
-/**
- * ペイロード長と `Accept-Encoding` に応じて Brotli / Gzip 圧縮して応答する。
- * 圧縮失敗時はクライアントへエラーを返さず非圧縮レスポンスへ安全にフォールバックする。
- */
-export async function sendMaybeCompressed(
+async function sendEncodedPayload(
   req: FastifyRequest,
   reply: FastifyReply,
-  payload: Buffer,
-  contentType = JSON_CONTENT_TYPE,
+  identity: Buffer,
+  contentType: string,
+  getOrCreateCompressed: (encoding: ResponseEncoding) => Promise<Buffer>,
 ) {
   reply.header(VARY_HEADER, ACCEPT_ENCODING_HEADER);
   reply.type(contentType);
 
   const encoding =
-    payload.byteLength >= MIN_COMPRESS_CHARACTERS
+    identity.byteLength >= MIN_COMPRESS_CHARACTERS
       ? selectEncoding(req.headers['accept-encoding'])
       : undefined;
 
   if (!encoding) {
-    return reply.send(payload);
+    return reply.send(identity);
   }
 
   try {
-    const compressed = await compressPayload(payload, encoding);
+    const compressed = await getOrCreateCompressed(encoding);
 
     reply.header(CONTENT_ENCODING_HEADER, encoding);
 
@@ -128,8 +125,23 @@ export async function sendMaybeCompressed(
   } catch (err) {
     req.log.warn({ err, encoding }, 'レスポンスの圧縮に失敗しました');
 
-    return reply.send(payload);
+    return reply.send(identity);
   }
+}
+
+/**
+ * ペイロード長と `Accept-Encoding` に応じて Brotli / Gzip 圧縮して応答する。
+ * 圧縮失敗時はクライアントへエラーを返さず非圧縮レスポンスへ安全にフォールバックする。
+ */
+export function sendMaybeCompressed(
+  req: FastifyRequest,
+  reply: FastifyReply,
+  payload: Buffer,
+  contentType = JSON_CONTENT_TYPE,
+) {
+  return sendEncodedPayload(req, reply, payload, contentType, (encoding) =>
+    compressPayload(payload, encoding),
+  );
 }
 
 function buildViewCacheKey(
@@ -219,38 +231,29 @@ export function createRevisionViewCache(
     const cacheKey = buildViewCacheKey(req, resolvedParams);
     const cached = getOrCompute(cacheKey, revision, compute);
 
-    reply.header(VARY_HEADER, ACCEPT_ENCODING_HEADER);
-    reply.type(JSON_CONTENT_TYPE);
+    return sendEncodedPayload(
+      req,
+      reply,
+      cached.identity,
+      JSON_CONTENT_TYPE,
+      async (encoding) => {
+        const existing =
+          encoding === BROTLI_ENCODING ? cached.brotli : cached.gzipped;
 
-    const encoding =
-      cached.identity.byteLength >= MIN_COMPRESS_CHARACTERS
-        ? selectEncoding(req.headers['accept-encoding'])
-        : undefined;
+        if (existing) {
+          return existing;
+        }
 
-    if (!encoding) {
-      return reply.send(cached.identity);
-    }
+        const compressed = await compressPayload(cached.identity, encoding);
 
-    let compressed =
-      encoding === BROTLI_ENCODING ? cached.brotli : cached.gzipped;
-
-    if (!compressed) {
-      try {
-        compressed = await compressPayload(cached.identity, encoding);
         if (encoding === BROTLI_ENCODING) {
           cached.brotli = compressed;
         } else {
           cached.gzipped = compressed;
         }
-      } catch (err) {
-        req.log.warn({ err, encoding }, 'レスポンスの圧縮に失敗しました');
 
-        return reply.send(cached.identity);
-      }
-    }
-
-    reply.header(CONTENT_ENCODING_HEADER, encoding);
-
-    return reply.send(compressed);
+        return compressed;
+      },
+    );
   };
 }

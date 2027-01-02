@@ -8,7 +8,6 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { SECONDS_PER_MINUTE } from '../../../../shared/domain';
 import {
   createSpringAnimator,
   stepSpring,
@@ -17,6 +16,20 @@ import {
 import { triggerHaptic } from '../../lib/nativeBridge';
 import { useReducedMotion } from '../../lib/useReducedMotion';
 import type { MetricAccent } from './analyticsModel';
+import {
+  buildAreaPath,
+  buildMonotoneLinePath,
+  cascadeDelayMs,
+  computeNiceAxis,
+  formatYAxisTick,
+  mapValueToY,
+  roundedTopBarPath,
+  selectVisibleXTickIndices,
+  type ChartDatum,
+  type Point2D,
+} from './chartGeometry';
+
+export type { ChartDatum } from './chartGeometry';
 
 const SCRUB_START_PX = 8;
 const DEFAULT_CHART_WIDTH = 320;
@@ -26,8 +39,6 @@ const BAR_MARGIN = { top: 12, right: 48, bottom: X_AXIS_HEIGHT, left: 6 };
 const AREA_MARGIN = { top: 14, right: 52, bottom: X_AXIS_HEIGHT, left: 10 };
 const MAX_BAR_WIDTH = 28;
 const BAR_CATEGORY_GAP_RATIO = 0.22;
-const MAX_CASCADE_DELAY_MS = 120;
-const NICE_STEPS = [1, 2, 2.5, 5, 10] as const;
 
 const MORPH_SPRING: SpringParams = {
   dampingRatio: 1.0,
@@ -84,283 +95,6 @@ const CURSOR_LINE_STROKE =
 const CURSOR_BAR_FILL = 'color-mix(in srgb, var(--app-ink) 5.5%, transparent)';
 const X_AXIS_TEXT_FILL = 'color-mix(in srgb, var(--app-ink) 55%, transparent)';
 const Y_AXIS_TEXT_FILL = 'color-mix(in srgb, var(--app-ink) 50%, transparent)';
-
-export type ChartDatum = {
-  key: string;
-  axisLabel: string;
-  value: number;
-};
-
-type Point2D = {
-  x: number;
-  y: number;
-};
-
-const compactAxisNumber = new Intl.NumberFormat('ja-JP', {
-  maximumFractionDigits: 1,
-});
-
-function roundedTopBarPath(
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  topRadius: number,
-): string {
-  if (height <= 0.1 || width <= 0.1) {
-    return '';
-  }
-
-  const r = Math.max(0, Math.min(topRadius, width / 2, height));
-  const right = x + width;
-  const bottom = y + height;
-
-  return [
-    `M ${x.toFixed(2)},${bottom.toFixed(2)}`,
-    `L ${x.toFixed(2)},${(y + r).toFixed(2)}`,
-    `Q ${x.toFixed(2)},${y.toFixed(2)} ${(x + r).toFixed(2)},${y.toFixed(2)}`,
-    `L ${(right - r).toFixed(2)},${y.toFixed(2)}`,
-    `Q ${right.toFixed(2)},${y.toFixed(2)} ${right.toFixed(2)},${(y + r).toFixed(2)}`,
-    `L ${right.toFixed(2)},${bottom.toFixed(2)}`,
-    'Z',
-  ].join(' ');
-}
-
-function buildAreaPath(
-  linePath: string,
-  points: readonly Point2D[],
-  plotBottom: number,
-): string {
-  if (!linePath || points.length < 2) {
-    return '';
-  }
-
-  const first = points[0];
-  const last = points[points.length - 1];
-
-  return `${linePath} L ${last.x.toFixed(2)},${plotBottom.toFixed(2)} L ${first.x.toFixed(2)},${plotBottom.toFixed(2)} Z`;
-}
-
-function formatYAxisTick(value: number, isPace: boolean): string {
-  if (!Number.isFinite(value)) {
-    return '';
-  }
-
-  if (isPace) {
-    const totalSec = Math.max(0, Math.round(value * SECONDS_PER_MINUTE));
-    const mins = Math.floor(totalSec / SECONDS_PER_MINUTE);
-    const secs = totalSec % SECONDS_PER_MINUTE;
-
-    return `${mins}:${String(secs).padStart(2, '0')}`;
-  }
-
-  if (value >= 10_000) {
-    return `${compactAxisNumber.format(value / 1000)}k`;
-  }
-
-  return compactAxisNumber.format(value);
-}
-
-/**
- * Heckbert 法で読みやすい Y 軸ドメインと目盛り配列（4〜5 本）を算出する。
- * ゼロ基点（棒グラフ）とオートレンジ（推移グラフ）を共通アルゴリズムで扱う。
- */
-export function computeNiceAxis(
-  values: readonly number[],
-  options: {
-    forceZeroMin?: boolean;
-    integerOnly?: boolean;
-    targetTicks?: number;
-  } = {},
-): { min: number; max: number; ticks: number[] } {
-  const {
-    forceZeroMin = false,
-    integerOnly = false,
-    targetTicks = 4,
-  } = options;
-  const finite = values.filter(Number.isFinite);
-
-  if (finite.length === 0) {
-    return { min: 0, max: 1, ticks: [0, 1] };
-  }
-
-  let rawMin = forceZeroMin ? 0 : Math.min(...finite);
-  let rawMax = Math.max(...finite);
-
-  if (forceZeroMin) {
-    rawMin = Math.min(0, rawMin);
-    rawMax = Math.max(rawMax, 0);
-  }
-
-  if (rawMax === rawMin) {
-    const pad =
-      rawMax === 0
-        ? 1
-        : integerOnly
-          ? Math.max(1, Math.ceil(Math.abs(rawMax) * 0.2))
-          : Math.abs(rawMax) * 0.15;
-
-    rawMin = forceZeroMin ? 0 : Math.max(0, rawMin - pad);
-    rawMax += pad;
-  } else if (!forceZeroMin) {
-    const span = rawMax - rawMin;
-
-    rawMin = Math.max(0, rawMin - span * 0.08);
-    rawMax += span * 0.08;
-  }
-
-  const rawStep = (rawMax - rawMin) / Math.max(1, targetTicks);
-  const magnitude = 10 ** Math.floor(Math.log10(rawStep));
-  const normalized = rawStep / magnitude;
-  const niceFactor =
-    NICE_STEPS.find((candidate) => candidate >= normalized) ?? 10;
-  let step = niceFactor * magnitude;
-
-  if (integerOnly) {
-    step = Math.max(1, Math.ceil(step));
-  }
-
-  const min = forceZeroMin ? 0 : Math.floor(rawMin / step) * step;
-  const max = Math.ceil(rawMax / step) * step;
-  const safeMax = max <= min ? min + step : max;
-  const ticks: number[] = [];
-  const count = Math.min(8, Math.round((safeMax - min) / step));
-
-  for (let index = 0; index <= count; index += 1) {
-    const tick = Number((min + step * index).toPrecision(12));
-
-    ticks.push(tick);
-  }
-
-  return { min, max: safeMax, ticks };
-}
-
-/**
- * Fritsch-Carlson の単調 3 次エルミート補間で滑らかな折れ線 SVG パスを生成する。
- * データ点の上下を超えるオーバーシュートを起こさないため、重量・ペース推移の誤読を防ぐ。
- */
-export function buildMonotoneLinePath(points: readonly Point2D[]): string {
-  if (points.length === 0) {
-    return '';
-  }
-
-  if (points.length === 1) {
-    return `M ${points[0].x.toFixed(2)},${points[0].y.toFixed(2)}`;
-  }
-
-  if (points.length === 2) {
-    return `M ${points[0].x.toFixed(2)},${points[0].y.toFixed(2)} L ${points[1].x.toFixed(2)},${points[1].y.toFixed(2)}`;
-  }
-
-  const n = points.length;
-  const dx = new Array<number>(n - 1);
-  const slope = new Array<number>(n - 1);
-
-  for (let i = 0; i < n - 1; i += 1) {
-    dx[i] = points[i + 1].x - points[i].x;
-    slope[i] = dx[i] === 0 ? 0 : (points[i + 1].y - points[i].y) / dx[i];
-  }
-
-  const tangent = new Array<number>(n);
-
-  tangent[0] = slope[0];
-  tangent[n - 1] = slope[n - 2];
-
-  for (let i = 1; i < n - 1; i += 1) {
-    if (slope[i - 1] * slope[i] <= 0) {
-      tangent[i] = 0;
-    } else {
-      tangent[i] = (slope[i - 1] + slope[i]) / 2;
-    }
-  }
-
-  for (let i = 0; i < n - 1; i += 1) {
-    if (slope[i] === 0) {
-      tangent[i] = 0;
-      tangent[i + 1] = 0;
-      continue;
-    }
-
-    const alpha = tangent[i] / slope[i];
-    const beta = tangent[i + 1] / slope[i];
-    const magnitudeSquared = alpha * alpha + beta * beta;
-
-    if (magnitudeSquared > 9) {
-      const scale = 3 / Math.sqrt(magnitudeSquared);
-
-      tangent[i] = scale * alpha * slope[i];
-      tangent[i + 1] = scale * beta * slope[i];
-    }
-  }
-
-  let path = `M ${points[0].x.toFixed(2)},${points[0].y.toFixed(2)}`;
-
-  for (let i = 0; i < n - 1; i += 1) {
-    const p0 = points[i];
-    const p1 = points[i + 1];
-    const segmentDx = dx[i] / 3;
-    const cp1x = p0.x + segmentDx;
-    const cp1y = p0.y + tangent[i] * segmentDx;
-    const cp2x = p1.x - segmentDx;
-    const cp2y = p1.y - tangent[i + 1] * segmentDx;
-
-    path += ` C ${cp1x.toFixed(2)},${cp1y.toFixed(2)} ${cp2x.toFixed(2)},${cp2y.toFixed(2)} ${p1.x.toFixed(2)},${p1.y.toFixed(2)}`;
-  }
-
-  return path;
-}
-
-function mapValueToY(
-  value: number,
-  min: number,
-  max: number,
-  top: number,
-  height: number,
-  inverted: boolean,
-): number {
-  const ratio = (value - min) / Math.max(1e-9, max - min);
-  const clamped = Math.min(1, Math.max(0, ratio));
-
-  return inverted ? top + clamped * height : top + height - clamped * height;
-}
-
-function selectVisibleXTickIndices(
-  count: number,
-  plotWidth: number,
-  minTickSpacingPx: number,
-): Set<number> {
-  const visible = new Set<number>();
-
-  if (count <= 0) {
-    return visible;
-  }
-
-  const maxTicks = Math.max(2, Math.floor(plotWidth / minTickSpacingPx));
-
-  if (count <= maxTicks) {
-    for (let i = 0; i < count; i += 1) {
-      visible.add(i);
-    }
-
-    return visible;
-  }
-
-  const step = Math.ceil((count - 1) / (maxTicks - 1));
-
-  for (let i = 0; i < count; i += step) {
-    visible.add(i);
-  }
-
-  return visible;
-}
-
-function cascadeDelayMs(index: number, total: number): number {
-  if (total <= 1) {
-    return 0;
-  }
-
-  return Math.round((index / (total - 1)) * MAX_CASCADE_DELAY_MS);
-}
 
 /**
  * コンテナの実寸を `ResizeObserver` で追従する。
@@ -684,6 +418,7 @@ export function OverviewBarChart({
 }) {
   const reducedMotion = useReducedMotion();
   const palette = ACCENT_COLORS[accent];
+  const barGradientId = `${palette.barGradientId}-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const scrub = useChartScrub(
     data,
     BAR_MARGIN.left,
@@ -865,13 +600,7 @@ export function OverviewBarChart({
         aria-hidden="true"
       >
         <defs>
-          <linearGradient
-            id={palette.barGradientId}
-            x1="0"
-            y1="0"
-            x2="0"
-            y2="1"
-          >
+          <linearGradient id={barGradientId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={palette.fill} stopOpacity={1} />
             <stop
               offset="100%"
@@ -973,7 +702,7 @@ export function OverviewBarChart({
                   bar.barHeight,
                   5,
                 )}
-                fill={`url(#${palette.barGradientId})`}
+                fill={`url(#${barGradientId})`}
                 fillOpacity={dimmed ? 0.24 : isSelected ? 1 : 0.94}
                 style={reducedMotion ? undefined : barStyle}
                 className={`cursor-pointer transition-opacity duration-150 ${
@@ -1037,6 +766,7 @@ export function ExerciseTrendChart({
   const reducedMotion = useReducedMotion();
   const palette = ACCENT_COLORS[accent];
   const rawClipBaseId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const areaGradientId = `${palette.areaGradientId}-${rawClipBaseId}`;
   const clipGenerationRef = useRef({ key: '', count: 0 });
   const scrub = useChartScrub(
     data,
@@ -1264,13 +994,7 @@ export function ExerciseTrendChart({
         aria-hidden="true"
       >
         <defs>
-          <linearGradient
-            id={palette.areaGradientId}
-            x1="0"
-            y1="0"
-            x2="0"
-            y2="1"
-          >
+          <linearGradient id={areaGradientId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={palette.fill} stopOpacity={0.28} />
             <stop offset="65%" stopColor={palette.fill} stopOpacity={0.07} />
             <stop offset="100%" stopColor={palette.fill} stopOpacity={0.0} />
@@ -1338,7 +1062,7 @@ export function ExerciseTrendChart({
             <path
               ref={areaPathRef}
               d={areaPath}
-              fill={`url(#${palette.areaGradientId})`}
+              fill={`url(#${areaGradientId})`}
               clipPath={reducedMotion ? undefined : `url(#${clipPathId})`}
               className={reducedMotion ? undefined : 'chart-area-fade'}
             />

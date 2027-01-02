@@ -36,12 +36,11 @@ import {
   saveLocalSnapshot,
 } from '../frontend/src/lib/localStore';
 import {
-  exportLocalJson,
   localTransport,
   resetLocalTransportCache,
 } from '../frontend/src/lib/localTransport';
 import {
-  requestServerJson,
+  createServerTransport,
   testServerConnection,
 } from '../frontend/src/lib/platformTransport';
 import {
@@ -119,7 +118,7 @@ describe('localTransport', () => {
 
     expect(day.workout?.notes).toBe('オフライン端末記録');
 
-    const backupText = await exportLocalJson('backup', {});
+    const backupText = await localTransport.exportJson('backup', {});
     const backup = JSON.parse(backupText) as unknown;
     const preview = await localTransport.request<BackupImportResult>(
       API_PATHS.importBackup,
@@ -562,7 +561,9 @@ describe('platformTransport 例外安全性の回帰テスト', () => {
 
     try {
       await expect(
-        requestServerJson('https://example.com', API_PATHS.bootstrap),
+        createServerTransport('https://example.com').request(
+          API_PATHS.bootstrap,
+        ),
       ).rejects.toThrow(SyntaxError);
     } finally {
       nativeSpy.mockRestore();
@@ -587,7 +588,9 @@ describe('platformTransport 例外安全性の回帰テスト', () => {
 
     try {
       await expect(
-        requestServerJson('https://example.com', API_PATHS.bootstrap),
+        createServerTransport('https://example.com').request(
+          API_PATHS.bootstrap,
+        ),
       ).rejects.toThrow(ApiError);
     } finally {
       nativeSpy.mockRestore();

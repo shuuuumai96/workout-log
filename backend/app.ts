@@ -18,7 +18,7 @@ import {
   normalizedRequestPath,
   registerRequestSecurity,
 } from './requestSecurity.js';
-import { registerRoutes } from './routes/index.js';
+import { matchesEtag, registerRoutes, selectEncoding } from './routes/index.js';
 import {
   buildOpenApiComponentSchemas,
   deduplicateOpenApiObject,
@@ -107,25 +107,20 @@ function sendPreloadedHtmlShell(
     reply.header(LINK_HEADER, shell.preloadLinkHeader);
   }
 
-  if (
-    ifNoneMatch &&
-    ifNoneMatch
-      .split(',')
-      .some((tag) => tag.trim().replace(/^W\//, '') === shell.etag)
-  ) {
+  if (matchesEtag(ifNoneMatch, shell.etag)) {
     return reply.code(HTTP_STATUS.NOT_MODIFIED).send();
   }
 
   reply.type(HTML_CONTENT_TYPE);
-  const encoding = acceptEncoding ?? '';
+  const encoding = selectEncoding(acceptEncoding);
 
-  if (/\bbr\b/i.test(encoding)) {
+  if (encoding === 'br') {
     reply.header(CONTENT_ENCODING_HEADER, 'br');
 
     return reply.send(shell.brotli);
   }
 
-  if (/\bgzip\b/i.test(encoding)) {
+  if (encoding === 'gzip') {
     reply.header(CONTENT_ENCODING_HEADER, 'gzip');
 
     return reply.send(shell.gzipped);

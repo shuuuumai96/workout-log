@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createApp } from '../backend/app.js';
 import { resolveHealthcheckHosts } from '../backend/healthcheck.js';
+import { matchesEtag, selectEncoding } from '../backend/routes/index.js';
 import { HTTP_STATUS } from '../shared/httpStatus.js';
 import { emptyState } from '../shared/state.js';
 
@@ -215,4 +216,13 @@ test('ヘルスチェック対象 Host は許可オリジン設定時その Host
     () => resolveHealthcheckHosts('', 3000, true),
     /WORKOUT_ALLOWED_ORIGINS/,
   );
+});
+
+test('HTTPコンテンツネゴシエーションはq=0拒否とIf-None-MatchワイルドカードをRFC通りに判定する', () => {
+  assert.equal(selectEncoding('br;q=0, gzip'), 'gzip');
+  assert.equal(selectEncoding('br;q=0, gzip;q=0'), undefined);
+  assert.equal(selectEncoding('br, gzip;q=0.5'), 'br');
+  assert.equal(matchesEtag('*', '"123"'), true);
+  assert.equal(matchesEtag('W/"123"', '"123"'), true);
+  assert.equal(matchesEtag('"999"', '"123"'), false);
 });

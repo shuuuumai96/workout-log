@@ -254,8 +254,7 @@ export async function testServerConnection(
   }
 }
 
-/** サーバーからテキスト形式のエクスポートファイルを取得する（ネイティブHTTP対応）。 */
-export async function fetchServerExportText(url: string): Promise<string> {
+async function fetchServerExportText(url: string): Promise<string> {
   if (Capacitor.isNativePlatform()) {
     const response = await CapacitorHttp.request({
       url,
@@ -281,46 +280,42 @@ export async function fetchServerExportText(url: string): Promise<string> {
   return response.text();
 }
 
-/** 指定したサーバーURLへ直接JSONリクエストを送る（保存先切替時のデータ移行用）。 */
-export async function requestServerJson<T>(
-  baseUrl: string,
-  path: string,
-  body?: unknown,
-  method = DEFAULT_METHOD,
-): Promise<T> {
-  const result = await sendJsonRequest<T>(path, {
-    method: body === undefined ? GET_METHOD : method,
-    body,
-    baseUrl,
-  });
+/** 指定したサーバーURL（省略時は現在の接続設定）へ向かう `ApiTransport` アダプタを生成する。 */
+export function createServerTransport(explicitBaseUrl?: string): ApiTransport {
+  const resolveBaseUrl = () => explicitBaseUrl ?? getConfiguredServerUrl();
 
-  return result as T;
+  return {
+    async request<T>(
+      path: string,
+      body?: unknown,
+      method = DEFAULT_METHOD,
+    ): Promise<T> {
+      const result = await sendJsonRequest<T>(path, {
+        method: body === undefined ? GET_METHOD : method,
+        body,
+        baseUrl: resolveBaseUrl(),
+      });
+
+      return result as T;
+    },
+    getIfModified<T>(path: string, etag?: string): Promise<T | undefined> {
+      return sendJsonRequest<T>(path, {
+        method: GET_METHOD,
+        etag,
+        baseUrl: resolveBaseUrl(),
+      });
+    },
+    exportJson(kind: ExportKind, { start, end }: ExportPeriodInput) {
+      const { period } = EXPORT_FILES[kind];
+      const query = new URLSearchParams([
+        ...(period && start ? [['start', start]] : []),
+        ...(period && end ? [['end', end]] : []),
+      ]);
+      const path = `${exportPath(kind)}${query.size ? `?${query}` : ''}`;
+
+      return fetchServerExportText(buildUrl(path, resolveBaseUrl()));
+    },
+  };
 }
 
-export const platformTransport: ApiTransport = {
-  async request<T>(
-    path: string,
-    body?: unknown,
-    method = DEFAULT_METHOD,
-  ): Promise<T> {
-    const result = await sendJsonRequest<T>(path, {
-      method: body === undefined ? GET_METHOD : method,
-      body,
-    });
-
-    return result as T;
-  },
-  getIfModified<T>(path: string, etag?: string): Promise<T | undefined> {
-    return sendJsonRequest<T>(path, { method: GET_METHOD, etag });
-  },
-  exportJson(kind: ExportKind, { start, end }: ExportPeriodInput) {
-    const { period } = EXPORT_FILES[kind];
-    const query = new URLSearchParams([
-      ...(period && start ? [['start', start]] : []),
-      ...(period && end ? [['end', end]] : []),
-    ]);
-    const path = `${exportPath(kind)}${query.size ? `?${query}` : ''}`;
-
-    return fetchServerExportText(buildUrl(path, getConfiguredServerUrl()));
-  },
-};
+export const platformTransport: ApiTransport = createServerTransport();

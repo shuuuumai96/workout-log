@@ -23,7 +23,7 @@ import {
 import {
   buildMonotoneLinePath,
   computeNiceAxis,
-} from '../frontend/src/features/history/HistoryChart.js';
+} from '../frontend/src/features/history/chartGeometry.js';
 
 function createMixedTrainingState() {
   const state = emptyState();
