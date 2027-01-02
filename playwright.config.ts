@@ -18,5 +18,7 @@ export default defineConfig({
     ...(channel ? { channel } : {}),
     viewport: { width: 390, height: 844 },
     reducedMotion: 'reduce',
+    // SW がテスト途中で clients.claim() すると page.route() の通信横取りがバイパスされるため E2E 全体で無効化する。
+    serviceWorkers: 'block',
   },
 });

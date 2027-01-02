@@ -264,8 +264,6 @@ test('履歴を初めて開いたときも読み込み表示を挟まず描画�
 });
 
 test.describe('設定の初回表示', () => {
-  test.use({ serviceWorkers: 'block' });
-
   test('設定を開くと追加のJavaScriptを待たずにデータ管理を操作できる', async ({
     page,
   }) => {
