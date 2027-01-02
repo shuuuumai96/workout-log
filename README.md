@@ -9,7 +9,7 @@
 <p align="center">前回の記録を、次のセットへ。</p>
 
 <p align="center">
-  <a href="https://github.com/shuuuumai96/workout-log/releases/latest"><img src="https://img.shields.io/badge/Version-1.8.1-0f766e" alt="Version 1.8.1" /></a>
+  <a href="https://github.com/shuuuumai96/workout-log/releases/latest"><img src="https://img.shields.io/badge/Version-1.9.0-0f766e" alt="Version 1.9.0" /></a>
   <a href="https://github.com/shuuuumai96/workout-log/actions/workflows/deploy-pages.yml"><img src="https://github.com/shuuuumai96/workout-log/actions/workflows/deploy-pages.yml/badge.svg" alt="Deploy GitHub Pages Demo" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" alt="License: AGPL-3.0" /></a>
   <a href="https://shuuuumai96.github.io/workout-log/"><img src="https://img.shields.io/badge/Demo-GitHub%20Pages-2ea44f?logo=githubpages&logoColor=white" alt="Demo on GitHub Pages" /></a>
@@ -84,7 +84,7 @@
   - 種目メニューから **別種目へのその場差し替え**、画面を離れない **種目の直近履歴シート確認**、メイン重量からの **ウォームアップセット一括追加** が行えます。
   - 入力中の筋力セットでは **クイック調整バー**（`±2.5kg` / `±5lbs`・`±1回`）や、バーベル種目の **プレート計算機** が使えます。
   - 隣り合う種目を **スーパーセット** としてまとめ、交互に入力できます。
-  - 各セットの `…` メニューから **メモ・RIR（あと何回できそうだったか）・セット種別（通常 / ウォームアップ / ドロップ）** を記録できます。スマートフォンではセット行の左スワイプ削除にも対応しており、削除直後は画面下部のトーストから **元に戻す** こともできます。
+  - 各セットの `…` メニューから **メモ・RIR（あと何回できそうだったか）・セット種別（通常 / ウォームアップ / ドロップ）** を記録できます。セット・種目・日別記録・テンプレートの削除は確認ダイアログなしで即時に実行でき（スマートフォンではセット行の左スワイプ削除にも対応）、削除直後は画面下部のトーストから **元に戻す** ことができます。
   - 同じ日の最初と最後に同じ種目を行っても「1回目・2回目」として別々に残せます。日付を間違えて入力した場合は、専用操作から別の日へ移動・統合できます。
   - 記録画面上部で重量の `kg` / `lbs` 表示と、有酸素運動の `分` / `秒` 入力を切り替えられます（選択した単位は端末に記憶され、切り替えても内部の保存値は丸め直されません）。
 
@@ -199,7 +199,7 @@ flowchart LR
 
 ## バージョン・利用上の注意・関連ドキュメント
 
-- **現在のバージョン**: **1.8.1**
+- **現在のバージョン**: **1.9.0**
 - **アクセス制限**: アプリ独自のログイン・認証機能はありません。必ずローカル環境または Tailnet などアクセス制限された環境で利用してください。
 - **データ保全**: 通信断や保存失敗時は端末に下書きが退避されます。ブラウザのサイトデータを消すと下書きも消えるため、定期的に **設定 → データ → バックアップを保存** から JSON バックアップを取ってください。サーバー運用時の SQLite オンラインバックアップ手順は開発・運用ガイドに記載しています。
 
