@@ -80,6 +80,46 @@ bun run skills:install
 
 Bun を使わない環境では `npx skills install --frozen-lockfile` でも同じコミットのスキルを `.agents/skills/` へ復元できます。スキルを追加・更新した場合は、更新された `skills-lock.json` をコミットしてください。
 
+### AI エージェントによる自律開発（`/goal`・フック・スキル）
+
+このリポジトリでは、長いプロンプトテンプレートを書かずに自律開発を安全に回すため、カスタムスキル `verified-goal` と Antigravity のライフサイクルフックを同梱しています。
+
+#### 普段の使い方（1 行 × 2 パターン）
+
+1. **やりたいことが明確なとき**
+   ```text
+   /goal 履歴画面の検索で大文字・小文字を区別しないようにして
+   ```
+   `verified-goal` スキルがタスク種別（`feature` / `bug-fix` / `refactor` / `ui-polish`）を自動分類し、検証通過後の `jj describe` → `jj new` まで実行します。
+2. **仕様がまだ曖昧なとき**
+   ```text
+   /grill-me テンプレートに部位フィルタを足したい
+   ```
+   選択式の質問に答えて仕様を固めたら、最後に `/goal これで進めて` と伝えます。
+
+#### 構成と一時無効化
+
+- **配線ファイル（VCS 追跡対象）**：`.agents/skills.json` と `.agents/hooks.json` のみ `.gitignore` の例外として追跡しています（`.agents/skills/*` は引き続き `skills-lock.json` 管理）。
+- **スキル本体**：`tools/agents/skills/verified-goal/`（`SKILL.md`・`references/principles.md`・`references/verification-matrix.md`・`references/playbooks/`）
+- **フック本体**：
+  - `PreToolUse`（`tools/agents/hooks/pre-tool-guard.ts`）：`git commit/push`・通常 DB / `backups/` の削除・`docker compose down -v`・`gh release --notes` 直接渡しを `deny`、`jj git push`・本番デプロイ（`deploy-prod.sh` / `compose.prod.yaml`）・`tailscale serve/funnel`・`gh release` 操作・破壊的 `jj` 操作を `force_ask` で自動防御します。
+  - `Stop`（`tools/agents/hooks/stop-verify-gate.ts`）：コード変更がある場合に `bun run check`、UI 変更時の `test-results/.last-run.json` 鮮度・合否、API 変更時の `docs/openapi.json` 鮮度を自動検証します（変更なし・ドキュメント／画像のみ・異常終了・バックグラウンド稼働中は即スルー、同一差分の連続差し戻しは最大 2 回まで）。
+- **一時無効化**：緊急時のみ `.agents/hooks.json` の対象フックに `"enabled": false` を設定し、作業後に元へ戻します。
+
+#### 初回プロジェクト設定（Antigravity）
+
+- **Project-Level Settings > Tool Execution Policy**：`proceed-in-sandbox` または Command Allowlist に安全な開発コマンド（`bun run check`, `bun run build`, `bun run test`, `bun run test:ui`, `bun test *`, `bun run lint*`, `bun run format*`, `bun run typecheck`, `jj --no-pager status`, `jj --no-pager diff*`, `jj --no-pager log*`, `jj describe *`, `jj new*`）を登録します。危険コマンドは `PreToolUse` フックが機械的にブロック／確認要求します。
+- **App Settings（長時間・夜間稼働時）**：`Keep computer awake` と `Notifications` を有効にします。
+
+#### フィードバックループと並列化
+
+- レビューでエージェントのミスを見つけたら、`AGENTS.md` へ長文を足す前に「決定的レイヤー」へ昇格させます（静的な誤り → Lint・型・依存ルール、危険コマンド → `pre-tool-guard.ts`、境界取りこぼし → 回帰テスト、手順抜け → `verified-goal` の `references/`）。
+- まず単一の `/goal` で手戻りが少なく安定して回ることを確認してから、独立した複数タスクを `/teamwork` 等で並列化します。
+
+#### 出典・ライセンス帰属
+
+`verified-goal` スキルの構成・原則体系は、Lauren Tan（`@poteto`）氏による `pstack`（`https://github.com/cursor/plugins/tree/main/pstack`, MIT License）および講演 _"All Code Is Slop (Except Mine)"_（AI Engineer CODE 2026）の設計思想を参考に、本リポジトリ向けに独自構築したものです。著作権表示および MIT ライセンス許諾表示は [`tools/agents/skills/verified-goal/ATTRIBUTION.md`](../tools/agents/skills/verified-goal/ATTRIBUTION.md) を参照してください。
+
 ## APIと検証
 
 Docker を使う場合は各コマンドの前に `docker compose -f compose.dev.yaml exec api`（または `run --rm api`）を付けて実行します。E2E テストは `docker compose -f compose.dev.yaml run --rm e2e` を使用します。

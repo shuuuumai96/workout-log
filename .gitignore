@@ -34,7 +34,9 @@ coverage/
 /docs/screenshots/
 
 # Local tooling and credentials
-/.agents/
+/.agents/*
+!/.agents/hooks.json
+!/.agents/skills.json
 /.specify/
 /.codex/
 /.aws/
