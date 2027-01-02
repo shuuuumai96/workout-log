@@ -31,10 +31,142 @@
       href="%BASE_URL%apple-touch-icon.png"
     />
     <title>Workout Log</title>
+    <style>
+      :root {
+        --boot-bg: #efeff4;
+        --boot-fg: #000000;
+        --boot-track: rgb(0 0 0 / 0.08);
+        --boot-bar: #007aff;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme='light']) {
+          --boot-bg: #000000;
+          --boot-fg: #ffffff;
+          --boot-track: rgb(255 255 255 / 0.12);
+          --boot-bar: #0a84ff;
+        }
+      }
+      :root.dark {
+        --boot-bg: #000000;
+        --boot-fg: #ffffff;
+        --boot-track: rgb(255 255 255 / 0.12);
+        --boot-bar: #0a84ff;
+      }
+      body {
+        margin: 0;
+        background-color: var(--boot-bg);
+        color: var(--boot-fg);
+      }
+      .boot-screen {
+        display: flex;
+        min-height: 100dvh;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding-top: env(safe-area-inset-top);
+        padding-bottom: env(safe-area-inset-bottom);
+        background-color: var(--boot-bg);
+        color: var(--boot-fg);
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif;
+      }
+      .boot-badge {
+        display: grid;
+        width: 64px;
+        height: 64px;
+        place-items: center;
+        border-radius: 16px;
+        background-color: #111827;
+        box-shadow:
+          0 12px 28px -12px rgb(0 0 0 / 0.35),
+          inset 0 0 0 1px rgb(255 255 255 / 0.1);
+      }
+      .boot-badge svg {
+        width: 44px;
+        height: 44px;
+      }
+      .boot-wordmark {
+        margin-top: 14px;
+        font-size: 17px;
+        font-weight: 700;
+        line-height: 1.25;
+        letter-spacing: -0.02em;
+      }
+      .boot-track {
+        position: relative;
+        width: 88px;
+        height: 3px;
+        margin-top: 16px;
+        overflow: hidden;
+        border-radius: 9999px;
+        background-color: var(--boot-track);
+      }
+      .boot-bar {
+        width: 42%;
+        height: 100%;
+        border-radius: inherit;
+        background-color: var(--boot-bar);
+        animation: boot-slide 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+      @keyframes boot-slide {
+        0% {
+          transform: translateX(-100%);
+        }
+        100% {
+          transform: translateX(240%);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-bar {
+          width: 100%;
+          opacity: 0.45;
+          transform: none;
+          animation: none;
+        }
+      }
+    </style>
     <script type="module" src="/src/lib/earlyFetchBoot.ts"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div
+        class="boot-screen"
+        role="status"
+        aria-label="アプリを起動しています"
+      >
+        <div class="boot-badge" aria-hidden="true">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 512 512"
+            width="44"
+            height="44"
+            aria-hidden="true"
+          >
+            <g
+              transform="rotate(-45 256 256)"
+              fill="none"
+              stroke="#A3E635"
+              stroke-width="24"
+              stroke-linecap="butt"
+              stroke-linejoin="miter"
+            >
+              <rect x="108" y="192" width="42" height="128" />
+              <rect x="150" y="154" width="42" height="204" />
+              <line x1="192" y1="235" x2="320" y2="235" />
+              <line x1="192" y1="277" x2="320" y2="277" />
+              <rect x="320" y="154" width="42" height="204" />
+              <rect x="362" y="192" width="42" height="128" />
+              <line x1="76" y1="256" x2="108" y2="256" />
+              <line x1="404" y1="256" x2="436" y2="256" />
+            </g>
+          </svg>
+        </div>
+        <span class="boot-wordmark">Workout Log</span>
+        <div class="boot-track" aria-hidden="true">
+          <div class="boot-bar"></div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

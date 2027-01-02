@@ -134,6 +134,13 @@ export const settingsAtom = atom((get) => get(journalDataAtom).settings);
 
 export const journalReadyAtom = atom((get) => Boolean(get(journalAtom).saved));
 
+export const journalLoadFailedAtom = atom(
+  (get) =>
+    !get(journalAtom).saved &&
+    !get(loadingAtom) &&
+    get(journalAtom).failure === 'loadFailed',
+);
+
 export const journalDirtyAtom = atom((get) => Boolean(get(journalAtom).edit));
 
 export const journalRevisionAtom = atom(

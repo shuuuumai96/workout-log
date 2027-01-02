@@ -21,6 +21,7 @@ export {
   journalDataAtom,
   journalDirtyAtom,
   journalErrorAtom,
+  journalLoadFailedAtom,
   journalReadyAtom,
   journalReviewAtom,
   journalRevisionAtom,

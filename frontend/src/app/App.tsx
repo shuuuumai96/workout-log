@@ -1,3 +1,4 @@
+import { Button } from 'konsta/react';
 import { useAtomValue, useSetAtom, useStore } from 'jotai';
 import {
   lazy,
@@ -10,6 +11,11 @@ import {
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { localDate } from '../../../shared/domain';
+import {
+  ListPageSkeleton,
+  StartupSkeleton,
+  type StartupSkeletonVariant,
+} from '../components/LoadingSkeleton';
 import { UndoToast } from '../components/UndoToast';
 import {
   loadExerciseLibrary,
@@ -33,11 +39,14 @@ import {
   clearRecordPreviewAtom,
   dismissUndoToastAtom,
   ensureRecordDayAtom,
+  journalErrorAtom,
+  journalLoadFailedAtom,
   journalReadyAtom,
   journalRevisionAtom,
   keepAwakeAtom,
   prefetchRouteView,
   restTimerRunningAtom,
+  retryJournalAtom,
   undoToastAtom,
 } from '../journal';
 import { registerAndroidBackHandler } from '../lib/nativeBridge';
@@ -50,7 +59,7 @@ import {
   RECORD_ROUTE_PATHS,
   ROUTE_PATHS,
 } from './routeParams';
-import { ROUTE_FALLBACK, SettingsSubPage } from './SettingsSubPage';
+import { SettingsSubPage } from './SettingsSubPage';
 import { usePageMotion } from './usePageMotion';
 import { useScreenWakeLock } from './useScreenWakeLock';
 
@@ -99,9 +108,34 @@ function UndoToastHost() {
   );
 }
 
+function resolveStartupSkeletonVariant(
+  pathname: string,
+): StartupSkeletonVariant {
+  if (pathname === ROUTE_PATHS.home) {
+    return 'home';
+  }
+
+  if (pathname === ROUTE_PATHS.record) {
+    return 'record';
+  }
+
+  if (pathname === ROUTE_PATHS.history) {
+    return 'history';
+  }
+
+  if (pathname === ROUTE_PATHS.analysis) {
+    return 'analysis';
+  }
+
+  return 'list';
+}
+
 export default function App() {
   const store = useStore();
   const ready = useAtomValue(journalReadyAtom);
+  const loadFailed = useAtomValue(journalLoadFailedAtom);
+  const journalError = useAtomValue(journalErrorAtom);
+  const retryJournal = useSetAtom(retryJournalAtom);
   const keepAwake = useAtomValue(keepAwakeAtom);
   const restTimerRunning = useAtomValue(restTimerRunningAtom);
   const clearPreview = useSetAtom(clearRecordPreviewAtom);
@@ -274,10 +308,20 @@ export default function App() {
               onManageTemplates={() => navigate(ROUTE_PATHS.templates)}
             />
           )}
-          {waitingForJournal && (
-            <p className="loading-message py-8 text-center text-app-ink/55">
-              記録を読み込んでいます…
-            </p>
+          {waitingForJournal && !loadFailed && (
+            <StartupSkeleton
+              variant={resolveStartupSkeletonVariant(pathname)}
+            />
+          )}
+          {waitingForJournal && loadFailed && !journalError && (
+            <section className="my-4 space-y-3 rounded-2xl bg-app-panel p-6 text-center ring-1 ring-app-ink/6">
+              <p className="m-0 text-sm font-medium text-app-ink/75">
+                記録を読み込めませんでした
+              </p>
+              <Button rounded inline onClick={() => void retryJournal()}>
+                再読み込み
+              </Button>
+            </section>
           )}
           {ready && (
             <>
@@ -336,7 +380,14 @@ export default function App() {
                 </div>
               )}
               {pathname === ROUTE_PATHS.recordExercises && (
-                <Suspense fallback={ROUTE_FALLBACK}>
+                <Suspense
+                  fallback={
+                    <ListPageSkeleton
+                      className="loading-message"
+                      label="種目一覧を読み込んでいます…"
+                    />
+                  }
+                >
                   <ExerciseSelection
                     date={date}
                     onBack={() => selectDate(date)}
@@ -353,7 +404,15 @@ export default function App() {
                 <History onSelectDate={selectDate} />
               )}
               {pathname === ROUTE_PATHS.analysis && (
-                <Suspense fallback={ROUTE_FALLBACK}>
+                <Suspense
+                  fallback={
+                    <StartupSkeleton
+                      variant="analysis"
+                      className="loading-message"
+                      label="分析画面を読み込んでいます…"
+                    />
+                  }
+                >
                   <AnalysisPage
                     key={`${analysisMetric}:${analysisExerciseId}`}
                     onSelectDate={selectDate}

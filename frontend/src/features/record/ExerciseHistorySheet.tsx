@@ -6,6 +6,7 @@ import type { ExerciseRecord, SetData } from '../../../../shared/schemas';
 import { SET_TYPES } from '../../../../shared/setFields';
 import { BottomSheet } from '../../components/BottomSheet';
 import { ChevronIcon } from '../../components/Icons';
+import { InlineListSkeleton } from '../../components/LoadingSkeleton';
 import { RetryAlert } from '../../components/RetryAlert';
 import {
   EMPTY_HISTORY_PAGE,
@@ -123,9 +124,7 @@ export function ExerciseHistorySheet({
         )}
 
         {!resource.loaded && !resource.error ? (
-          <p className="py-6 text-center text-sm text-app-ink/55" role="status">
-            読み込み中…
-          </p>
+          <InlineListSkeleton rows={3} label="履歴を読み込んでいます…" />
         ) : sessions.length === 0 ? (
           <p className="py-6 text-center text-sm text-app-ink/55">
             過去の記録はまだありません。

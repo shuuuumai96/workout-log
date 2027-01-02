@@ -60,6 +60,7 @@ function SaveStatus() {
   const status = useAtomValue(journalStatusAtom);
   const presentation = journalStatus(status, isLocalStorageMode());
   const style = STATUS_TONE_STYLES[presentation.tone];
+  const pulsing = status === 'loading' || status === 'saving';
 
   return (
     <span
@@ -68,7 +69,7 @@ function SaveStatus() {
     >
       <span
         aria-hidden="true"
-        className={`inline-block size-1.5 rounded-full ${style.dot}`}
+        className={`inline-block size-1.5 rounded-full ${status === 'loading' ? 'bg-primary/70' : style.dot} ${pulsing ? 'status-dot-pulse' : ''}`}
       />
       {presentation.label}
     </span>

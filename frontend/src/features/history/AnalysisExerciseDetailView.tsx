@@ -1,6 +1,7 @@
 import { Button } from 'konsta/react';
 import { useMemo, useState } from 'react';
 import { ChevronIcon } from '../../components/Icons';
+import { AnalysisDetailChartSkeleton } from '../../components/LoadingSkeleton';
 import { dateLabel } from '../../lib/dates';
 import { equipmentNames } from '../../lib/labels';
 import { useAnalysisContext } from './AnalysisContext';
@@ -136,12 +137,7 @@ export function AnalysisExerciseDetailView() {
         )}
 
         {loading ? (
-          <p
-            role="status"
-            className="py-12 text-center text-sm text-app-ink/55"
-          >
-            データを読み込んでいます…
-          </p>
+          <AnalysisDetailChartSkeleton />
         ) : detail.points.length === 0 ||
           !descriptor ||
           !displayPoint ||

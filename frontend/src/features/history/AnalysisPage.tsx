@@ -3,6 +3,7 @@ import { Button } from 'konsta/react';
 import { useCallback, useMemo, useState } from 'react';
 import { localDate, OPEN_DATE_END } from '../../../../shared/domain';
 import type { AnalyticsOverviewData } from '../../../../shared/schemas';
+import { AnalysisOverviewSkeleton } from '../../components/LoadingSkeleton';
 import { PageHeading } from '../../components/PageHeading';
 import { RetryAlert } from '../../components/RetryAlert';
 import {
@@ -382,7 +383,9 @@ export default function AnalysisPage({
           )}
 
           {!selectedExercise ? (
-            !overviewResource.loaded ? null : !hasAnyRecordedHistory ? (
+            !overviewResource.loaded ? (
+              <AnalysisOverviewSkeleton />
+            ) : !hasAnyRecordedHistory ? (
               overviewResource.error ? null : (
                 <AnalysisMetricTile className="history-empty space-y-3 px-4! py-10! text-center">
                   <h2 className="text-lg font-semibold">

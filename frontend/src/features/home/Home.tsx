@@ -3,6 +3,10 @@ import { useAtomValue } from 'jotai';
 import { useMemo, type ReactNode } from 'react';
 import { localDate } from '../../../../shared/domain';
 import type { HomeOverviewData } from '../../../../shared/schemas';
+import {
+  HomeRecentSkeleton,
+  HomeTodaySkeleton,
+} from '../../components/LoadingSkeleton';
 import { PageHeading } from '../../components/PageHeading';
 import { RetryAlert } from '../../components/RetryAlert';
 import {
@@ -86,6 +90,8 @@ export default function Home({
         : serverOverview,
     [dirty, serverOverview, today, workingData],
   );
+  const showOverviewSkeleton =
+    !overviewResource.loaded && !overviewResource.error && !dirty;
 
   return (
     <div className="home-view">
@@ -100,62 +106,72 @@ export default function Home({
         />
       )}
 
-      <TodayOverview
-        overview={overview}
-        onOpen={() =>
-          overview.today ? onSelectDate(today) : onStartRecord(today)
-        }
-        onOpenAnalytics={onOpenAnalytics}
-      />
+      {showOverviewSkeleton ? (
+        <HomeTodaySkeleton />
+      ) : (
+        <TodayOverview
+          overview={overview}
+          onOpen={() =>
+            overview.today ? onSelectDate(today) : onStartRecord(today)
+          }
+          onOpenAnalytics={onOpenAnalytics}
+        />
+      )}
 
       {menuBoard}
 
-      <MuscleRecoveryStrip
-        today={today}
-        muscleLastUsed={overview.muscleLastUsed}
-      />
+      {!showOverviewSkeleton && (
+        <MuscleRecoveryStrip
+          today={today}
+          muscleLastUsed={overview.muscleLastUsed}
+        />
+      )}
 
-      <Block
-        component="section"
-        strong
-        inset
-        className="home-recent-section mx-0! my-6! rounded-2xl! border-0 p-4! ring-1 ring-app-ink/6"
-      >
-        <div className="flex items-baseline justify-between gap-2">
-          <h2>直近の記録</h2>
-          <span className="text-xs text-app-ink/50 tabular-nums">
-            今月 {overview.currentMonthDaysCount}日 · 累計{' '}
-            {overview.completedDaysCount}日
-          </span>
-        </div>
-        {overview.recent.length ? (
-          <List className="home-recent-list -mx-4! my-1! mb-0!">
-            {overview.recent.map((summary) => (
-              <ListItem
-                className="home-recent-row"
-                key={summary.date}
-                link
-                linkComponent="button"
-                contentClassName="w-full text-left"
-                linkProps={{ type: 'button' }}
-                title={dateLabel(summary.date)}
-                subtitle={summary.names.join('、') || 'トレーニングメモ'}
-                text={
-                  summary.exerciseCount +
-                  '種目 · ' +
-                  summary.completed +
-                  'セット'
-                }
-                onClick={() => onSelectDate(summary.date)}
-              />
-            ))}
-          </List>
-        ) : (
-          <p className="home-muted text-xs text-app-ink/60 home-empty-recent py-3">
-            まだ記録がありません
-          </p>
-        )}
-      </Block>
+      {showOverviewSkeleton ? (
+        <HomeRecentSkeleton />
+      ) : (
+        <Block
+          component="section"
+          strong
+          inset
+          className="home-recent-section mx-0! my-6! rounded-2xl! border-0 p-4! ring-1 ring-app-ink/6"
+        >
+          <div className="flex items-baseline justify-between gap-2">
+            <h2>直近の記録</h2>
+            <span className="text-xs text-app-ink/50 tabular-nums">
+              今月 {overview.currentMonthDaysCount}日 · 累計{' '}
+              {overview.completedDaysCount}日
+            </span>
+          </div>
+          {overview.recent.length ? (
+            <List className="home-recent-list -mx-4! my-1! mb-0!">
+              {overview.recent.map((summary) => (
+                <ListItem
+                  className="home-recent-row"
+                  key={summary.date}
+                  link
+                  linkComponent="button"
+                  contentClassName="w-full text-left"
+                  linkProps={{ type: 'button' }}
+                  title={dateLabel(summary.date)}
+                  subtitle={summary.names.join('、') || 'トレーニングメモ'}
+                  text={
+                    summary.exerciseCount +
+                    '種目 · ' +
+                    summary.completed +
+                    'セット'
+                  }
+                  onClick={() => onSelectDate(summary.date)}
+                />
+              ))}
+            </List>
+          ) : (
+            <p className="home-muted text-xs text-app-ink/60 home-empty-recent py-3">
+              まだ記録がありません
+            </p>
+          )}
+        </Block>
+      )}
     </div>
   );
 }

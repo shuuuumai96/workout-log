@@ -135,6 +135,7 @@ function AppShell() {
 
   useLayoutEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     const themeColor = dark ? '#000000' : '#efeff4';
 
     document

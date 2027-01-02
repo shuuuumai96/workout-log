@@ -1,11 +1,13 @@
 import { Button } from 'konsta/react';
 import { Suspense, type ReactNode } from 'react';
 import { ChevronIcon } from '../components/Icons';
+import { ListPageSkeleton } from '../components/LoadingSkeleton';
 
 export const ROUTE_FALLBACK = (
-  <p className="loading-message py-8 text-center text-app-ink/55" role="status">
-    画面を読み込んでいます…
-  </p>
+  <ListPageSkeleton
+    className="loading-message"
+    label="画面を読み込んでいます…"
+  />
 );
 
 export function SettingsSubPage({

@@ -16,6 +16,7 @@ import { missingSetInput } from '../../../../shared/exerciseRules';
 import type { ExerciseRecord, SetData } from '../../../../shared/schemas';
 import { readSupersetPairs } from '../../../../shared/superset';
 import { ArrowIcon } from '../../components/Icons';
+import { RecordBodySkeleton } from '../../components/LoadingSkeleton';
 import { RetryAlert } from '../../components/RetryAlert';
 import {
   applyTemplateToDate,
@@ -93,11 +94,7 @@ const RECORD_PATH = '/record';
 const EXERCISE_HASH_PREFIX = '#exercise-';
 const RECORD_SWIPE_IGNORE =
   '.set-swipe-content, .unit-switch, .time-unit-switch, .timer-notifications, .item-menu';
-const PANEL_FALLBACK = (
-  <p className="py-8 text-center text-app-ink/55" role="status">
-    読み込み中…
-  </p>
-);
+const PANEL_FALLBACK = <RecordBodySkeleton label="記録を読み込んでいます…" />;
 
 export default function Record({
   date,

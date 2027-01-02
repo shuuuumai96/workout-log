@@ -30,6 +30,7 @@ function applyInitialTheme() {
   const dark = saved === 'dark' || (saved !== 'light' && systemDark);
 
   document.documentElement.classList.toggle('dark', dark);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   const themeColor = dark ? DARK_THEME_COLOR : LIGHT_THEME_COLOR;
 
   document

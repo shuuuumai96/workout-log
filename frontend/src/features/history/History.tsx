@@ -3,6 +3,7 @@ import { useAtomValue, useSetAtom } from 'jotai';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { localDate, OPEN_DATE_END } from '../../../../shared/domain';
 import { ChevronIcon, DisclosureChevron } from '../../components/Icons';
+import { HistoryListSkeleton } from '../../components/LoadingSkeleton';
 import { PageHeading } from '../../components/PageHeading';
 import { RetryAlert } from '../../components/RetryAlert';
 import {
@@ -437,7 +438,9 @@ export default function History({ onSelectDate }: Props) {
             onRetry={historyResource.reload}
           />
         )}
-        {!historyLoaded ? null : !historyData.workouts.length ? (
+        {!historyLoaded ? (
+          <HistoryListSkeleton />
+        ) : !historyData.workouts.length ? (
           historyResource.error ? null : (
             <div className="history-empty space-y-4 py-10 text-center">
               <h2>

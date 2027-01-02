@@ -174,7 +174,41 @@ summary:active {
   transition-duration: 90ms;
 }
 
+.skeleton-bone {
+  position: relative;
+  overflow: hidden;
+  background-color: color-mix(in srgb, var(--app-ink) 7%, transparent);
+}
+
+:root.dark .skeleton-bone {
+  background-color: color-mix(in srgb, var(--app-ink) 10%, transparent);
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .skeleton-bone::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      color-mix(in srgb, var(--app-panel) 65%, transparent) 50%,
+      transparent 100%
+    );
+    animation: skeleton-shimmer 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+  :root.dark .skeleton-bone::after {
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      color-mix(in srgb, white 10%, transparent) 50%,
+      transparent 100%
+    );
+  }
+  .status-dot-pulse {
+    animation: status-pulse 1.4s ease-in-out infinite;
+  }
   .home-sparkline-bar {
     transform-origin: bottom;
     animation: grow-bar 280ms var(--motion-ease-out);
@@ -442,6 +476,25 @@ summary:active {
     opacity: 1;
   }
 }
+@keyframes skeleton-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes status-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .bottom-sheet[open],
@@ -478,5 +531,8 @@ summary:active {
   .app-header,
   .record-controls {
     border-color: color-mix(in srgb, var(--app-ink) 24%, transparent);
+  }
+  .skeleton-bone {
+    background-color: color-mix(in srgb, var(--app-ink) 14%, transparent);
   }
 }

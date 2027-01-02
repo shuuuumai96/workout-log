@@ -380,6 +380,175 @@ test.describe('設定の初回表示', () => {
     ).toHaveLength(1);
     expect(apiPaths.filter((path) => path === '/api/v1/home')).toHaveLength(1);
   });
+
+  test('初回起動の読み込み中はスケルトンを表示し、幅320px/390pxで崩れずモーション設定に従う', async ({
+    browser,
+  }) => {
+    for (const width of [390, 320]) {
+      for (const path of ['/', '/record']) {
+        const context = await browser.newContext({
+          viewport: {
+            width,
+            height: width === 320 ? 568 : 844,
+          },
+        });
+        const coldPage = await context.newPage();
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+
+        await coldPage.route('**/api/v1/bootstrap', async (route) => {
+          await gate;
+          await route.continue().catch(() => {});
+        });
+        try {
+          await coldPage.goto(path, { waitUntil: 'domcontentloaded' });
+          const skeleton = coldPage.locator('.loading-message[role="status"]');
+
+          await expect(skeleton).toBeVisible();
+          expect(
+            await skeleton.locator('.skeleton-bone').count(),
+          ).toBeGreaterThan(0);
+          const overflow = await coldPage.evaluate(
+            () =>
+              document.documentElement.scrollWidth >
+              document.documentElement.clientWidth,
+          );
+
+          expect(overflow).toBe(false);
+          release();
+          await expect(coldPage.locator('.loading-message')).toHaveCount(0);
+        } finally {
+          release();
+          await context.close();
+        }
+      }
+    }
+
+    const motionContext = await browser.newContext({
+      reducedMotion: 'no-preference',
+      viewport: { width: 390, height: 844 },
+    });
+    const motionPage = await motionContext.newPage();
+    let releaseMotion!: () => void;
+    const motionGate = new Promise<void>((resolve) => {
+      releaseMotion = resolve;
+    });
+
+    await motionPage.route('**/api/v1/bootstrap', async (route) => {
+      await motionGate;
+      await route.continue().catch(() => {});
+    });
+    try {
+      await motionPage.goto('/', { waitUntil: 'domcontentloaded' });
+      const bone = motionPage
+        .locator('.loading-message .skeleton-bone')
+        .first();
+
+      await expect(bone).toBeVisible();
+      const animationName = await bone.evaluate(
+        (element) => getComputedStyle(element, '::after').animationName,
+      );
+
+      expect(animationName).toBe('skeleton-shimmer');
+    } finally {
+      releaseMotion();
+      await motionContext.close();
+    }
+
+    const reducedContext = await browser.newContext({
+      reducedMotion: 'reduce',
+      colorScheme: 'dark',
+      viewport: { width: 390, height: 844 },
+    });
+    const reducedPage = await reducedContext.newPage();
+    let releaseReduced!: () => void;
+    const reducedGate = new Promise<void>((resolve) => {
+      releaseReduced = resolve;
+    });
+
+    await reducedPage.route('**/api/v1/bootstrap', async (route) => {
+      await reducedGate;
+      await route.continue().catch(() => {});
+    });
+    try {
+      await reducedPage.goto('/', { waitUntil: 'domcontentloaded' });
+      const bone = reducedPage
+        .locator('.loading-message .skeleton-bone')
+        .first();
+
+      await expect(bone).toBeVisible();
+      await expect(reducedPage.locator('html')).toHaveClass(/\bdark\b/);
+      const animationName = await bone.evaluate(
+        (element) => getComputedStyle(element, '::after').animationName,
+      );
+
+      expect(animationName).toBe('none');
+    } finally {
+      releaseReduced();
+      await reducedContext.close();
+    }
+  });
+
+  test('ホーム概要の遅延時は0件や未記録を表示せずスケルトンを表示する', async ({
+    page,
+  }) => {
+    let releaseHome!: () => void;
+    const homeGate = new Promise<void>((resolve) => {
+      releaseHome = resolve;
+    });
+
+    await page.route('**/api/v1/home*', async (route) => {
+      await homeGate;
+      await route.continue();
+    });
+
+    try {
+      await page.goto('/', { waitUntil: 'domcontentloaded' });
+      await expect(
+        page.getByRole('heading', { name: 'ホーム', exact: true }),
+      ).toBeVisible();
+      await expect(page.locator('.home-today')).toHaveCount(0);
+      await expect(page.locator('.home-empty-recent')).toHaveCount(0);
+      await expect(
+        page.locator('.home-view .skeleton-bone').first(),
+      ).toBeVisible();
+    } finally {
+      releaseHome();
+    }
+
+    await expect(page.locator('.home-today')).toBeVisible();
+  });
+
+  test('初回bootstrap失敗時はスケルトンを隠し、再試行で復旧できる', async ({
+    page,
+  }) => {
+    let failedOnce = false;
+
+    await page.route('**/api/v1/bootstrap', async (route) => {
+      if (!failedOnce) {
+        failedOnce = true;
+        await route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: { message: 'サーバーエラー' } }),
+        });
+
+        return;
+      }
+
+      await route.continue();
+    });
+
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.locator('.loading-message')).toHaveCount(0);
+    await page.getByRole('button', { name: '再試行' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'ホーム', exact: true }),
+    ).toBeVisible();
+  });
 });
 
 test('主要画面の巡回でCSP違反やコンソールエラーが発生しない', async ({
