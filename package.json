@@ -86,12 +86,12 @@
     "bun": ">=1.4.0"
   },
   "overrides": {
-    "@fastify/static": {
-      "glob": "^14.0.3"
-    },
-    "glob": {
-      "minimatch": "^11.0.8"
-    },
-    "minimatch": "^11.0.8"
+    "glob": "^15.0.14",
+    "minimatch": "^11.0.25",
+    "@isaacs/nonrecursive-glob-match": "^1.1.11",
+    "tar": "^8.2.2",
+    "@esbuild-kit/core-utils": {
+      "esbuild": "^0.25.4"
+    }
   }
 }
