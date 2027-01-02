@@ -38,6 +38,8 @@ coverage/
 /.specify/
 /.codex/
 /.aws/
+/.impeccable/config.local.json
+/.impeccable/hook.cache.json
 .vscode/*
 !/.vscode/settings.json
 !/.vscode/tailwind-css-data.json
