@@ -266,6 +266,8 @@ function getCachedSchemaCompilers(): Promise<CachedSchemaCompilers> {
 export type CreateAppOptions = {
   /** true の場合、WORKOUT_ALLOWED_ORIGINS が空の状態で起動することを拒否する。 */
   requireAllowedOrigins?: boolean;
+  /** 静的フロントエンド成果物ディレクトリ（既定: `dist`）。テストで未ビルド状態を再現する際に上書きできる。 */
+  distDir?: string;
 };
 
 export async function createApp(
@@ -331,13 +333,17 @@ export async function createApp(
 
     return cachedOpenApi;
   });
-  const distIndexPath = resolve('dist/index.html');
+  const distRoot = resolve(options?.distDir ?? 'dist');
+  const distIndexPath = resolve(distRoot, 'index.html');
+  let htmlShell: ReturnType<typeof loadPreloadedHtmlShell> | null = null;
 
   if (existsSync(distIndexPath)) {
-    const htmlShell = loadPreloadedHtmlShell(distIndexPath);
+    const loadedHtmlShell = loadPreloadedHtmlShell(distIndexPath);
+
+    htmlShell = loadedHtmlShell;
 
     await app.register(staticFiles, {
-      root: resolve('dist'),
+      root: distRoot,
       index: false,
       preCompressed: true,
       setHeaders: (reply, filePath) => {
@@ -349,37 +355,39 @@ export async function createApp(
     });
     app.get('/', { schema: { hide: true } }, (req, reply) =>
       sendPreloadedHtmlShell(
-        htmlShell,
+        loadedHtmlShell,
         req.headers['accept-encoding'],
         req.headers['if-none-match'],
         reply,
       ),
     );
-    app.setNotFoundHandler((req, reply) => {
-      const path = normalizedRequestPath(req.url);
-
-      if (path.startsWith(API_PATH_PREFIX)) {
-        return reply.code(NOT_FOUND).send({
-          error: {
-            code: NOT_FOUND_ERROR_CODE,
-            message: NOT_FOUND_ERROR_MESSAGE,
-            details: [],
-          },
-        });
-      }
-
-      if (path.startsWith(ASSETS_PATH_SEGMENT)) {
-        return reply.code(NOT_FOUND).send();
-      }
-
-      return sendPreloadedHtmlShell(
-        htmlShell,
-        req.headers['accept-encoding'],
-        req.headers['if-none-match'],
-        reply,
-      );
-    });
   }
+
+  // API の 404 応答は dist/ 未生成環境（CI 初回テスト・開発 API 単体起動等）でも共通エラー形式を保つため常時登録する。
+  app.setNotFoundHandler((req, reply) => {
+    const path = normalizedRequestPath(req.url);
+
+    if (path.startsWith(API_PATH_PREFIX)) {
+      return reply.code(NOT_FOUND).send({
+        error: {
+          code: NOT_FOUND_ERROR_CODE,
+          message: NOT_FOUND_ERROR_MESSAGE,
+          details: [],
+        },
+      });
+    }
+
+    if (path.startsWith(ASSETS_PATH_SEGMENT) || htmlShell === null) {
+      return reply.code(NOT_FOUND).send();
+    }
+
+    return sendPreloadedHtmlShell(
+      htmlShell,
+      req.headers['accept-encoding'],
+      req.headers['if-none-match'],
+      reply,
+    );
+  });
 
   await app.ready();
 

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { createApp } from '../backend/app.js';
 import { resolveHealthcheckHosts } from '../backend/healthcheck.js';
@@ -143,6 +145,32 @@ test('初期マスターと各エクスポートはエンコードされた API 
     assert.equal(encodedMissingApi.statusCode, HTTP_STATUS.NOT_FOUND);
     assert.equal(encodedMissingApi.headers['cache-control'], 'no-store');
     assert.equal(encodedMissingApi.json().error.code, 'NOT_FOUND');
+  } finally {
+    await app.close();
+  }
+});
+
+test('dist が未生成の環境でも API の 404 は共通エラー形式とキャッシュ禁止ヘッダーを返す', async () => {
+  const missingDistDir = join(
+    tmpdir(),
+    `workout-log-missing-dist-${crypto.randomUUID()}`,
+  );
+  const app = await createApp(':memory:', '', undefined, {
+    distDir: missingDistDir,
+  });
+
+  try {
+    for (const url of ['/api/v1/nonexistent', '/%61pi/v1/nonexistent']) {
+      const missingApi = await app.inject(url);
+
+      assert.equal(missingApi.statusCode, HTTP_STATUS.NOT_FOUND, url);
+      assert.equal(missingApi.headers['cache-control'], 'no-store', url);
+      assert.equal(missingApi.json().error.code, 'NOT_FOUND', url);
+    }
+
+    const missingPage = await app.inject('/nonexistent-route');
+
+    assert.equal(missingPage.statusCode, HTTP_STATUS.NOT_FOUND);
   } finally {
     await app.close();
   }
