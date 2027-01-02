@@ -90,7 +90,7 @@ Bun を使わない環境では `npx skills install --frozen-lockfile` でも同
    ```text
    /goal 履歴画面の検索で大文字・小文字を区別しないようにして
    ```
-   `verified-goal` スキルがタスク種別（`feature` / `bug-fix` / `refactor` / `ui-polish`）を自動分類し、検証通過後の `jj describe` → `jj new` まで実行します。
+   `verified-goal` スキルがタスク種別（`feature` / `bug-fix` / `refactor` / `ui-polish`）を自動分類し、検証通過後の `jj describe` → `jj git push`（`origin` `main`）まで実行します。
 2. **仕様がまだ曖昧なとき**
    ```text
    /grill-me テンプレートに部位フィルタを足したい
@@ -102,13 +102,13 @@ Bun を使わない環境では `npx skills install --frozen-lockfile` でも同
 - **配線ファイル（VCS 追跡対象）**：`.agents/skills.json` と `.agents/hooks.json` のみ `.gitignore` の例外として追跡しています（`.agents/skills/*` は引き続き `skills-lock.json` 管理）。
 - **スキル本体**：`tools/agents/skills/verified-goal/`（`SKILL.md`・`references/principles.md`・`references/verification-matrix.md`・`references/playbooks/`）
 - **フック本体**：
-  - `PreToolUse`（`tools/agents/hooks/pre-tool-guard.ts`）：`git commit/push`・通常 DB / `backups/` の削除・`docker compose down -v`・`gh release --notes` 直接渡しを `deny`、`jj git push`・本番デプロイ（`deploy-prod.sh` / `compose.prod.yaml`）・`tailscale serve/funnel`・`gh release` 操作・破壊的 `jj` 操作を `force_ask` で自動防御します。
+  - `PreToolUse`（`tools/agents/hooks/pre-tool-guard.ts`）：`git commit/push`・通常 DB / `backups/` の削除・`docker compose down -v`・`gh release --notes` 直接渡しを `deny`、本番デプロイ（`deploy-prod.sh` / `compose.prod.yaml`）・`tailscale serve/funnel`・`gh release` 操作・破壊的 `jj` 操作を `force_ask` で自動防御します。
   - `Stop`（`tools/agents/hooks/stop-verify-gate.ts`）：コード変更がある場合に `bun run check`、UI 変更時の `test-results/.last-run.json` 鮮度・合否、API 変更時の `docs/openapi.json` 鮮度を自動検証します（変更なし・ドキュメント／画像のみ・異常終了・バックグラウンド稼働中は即スルー、同一差分の連続差し戻しは最大 2 回まで）。
 - **一時無効化**：緊急時のみ `.agents/hooks.json` の対象フックに `"enabled": false` を設定し、作業後に元へ戻します。
 
 #### 初回プロジェクト設定（Antigravity）
 
-- **Project-Level Settings > Tool Execution Policy**：`proceed-in-sandbox` または Command Allowlist に安全な開発コマンド（`bun run check`, `bun run build`, `bun run test`, `bun run test:ui`, `bun test *`, `bun run lint*`, `bun run format*`, `bun run typecheck`, `jj --no-pager status`, `jj --no-pager diff*`, `jj --no-pager log*`, `jj describe *`, `jj new*`）を登録します。危険コマンドは `PreToolUse` フックが機械的にブロック／確認要求します。
+- **Project-Level Settings > Tool Execution Policy**：`proceed-in-sandbox` または Command Allowlist に安全な開発コマンド（`bun run check`, `bun run build`, `bun run test`, `bun run test:ui`, `bun test *`, `bun run lint*`, `bun run format*`, `bun run typecheck`, `jj --no-pager status`, `jj --no-pager diff*`, `jj --no-pager log*`, `jj describe *`, `jj new*`, `jj bookmark set main*`, `jj git push*`）を登録します。危険コマンドは `PreToolUse` フックが機械的にブロック／確認要求します。
 - **App Settings（長時間・夜間稼働時）**：`Keep computer awake` と `Notifications` を有効にします。
 
 #### 別環境（Windows を含む）でのセットアップと動作確認

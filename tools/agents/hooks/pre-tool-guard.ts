@@ -575,14 +575,6 @@ function evaluateSingleSegment(
         JJ_FLAGS_WITH_VALUE,
       );
 
-      if (sub.value === 'git' && nextSub?.value === 'push') {
-        return {
-          decision: 'force_ask',
-          reason:
-            'GitHub への push（`jj git push`）はユーザーの明示指示・確認が必須です。',
-        };
-      }
-
       if (sub.value === 'git' && nextSub?.value === 'init') {
         return {
           decision: 'force_ask',

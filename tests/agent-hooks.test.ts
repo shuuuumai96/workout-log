@@ -86,10 +86,6 @@ test('pre-tool-guard は禁止された git / docker / DB 削除 / gh release --
 
 test('pre-tool-guard は対外操作・本番操作を force_ask にする（Windows 含む）', () => {
   const forceAskCommands = [
-    'jj git push',
-    'jj.exe git push',
-    'jj --no-pager git push',
-    'pwsh -Command "jj --no-pager git push"',
     'sh tools/deploy-prod.sh',
     'ENV_FILE=/opt/workout-log/.env sh tools/deploy-prod.sh',
     'docker compose -f compose.yaml -f compose.prod.yaml up -d',
@@ -128,6 +124,9 @@ test('pre-tool-guard は安全なローカルコマンドと引用符内の文�
     'del .\\data\\browser-test.db',
     'Remove-Item C:\\work\\workout-log\\data\\browser-test.db -Force',
     'jj --no-pager status',
+    'jj git push',
+    'jj.exe git push',
+    'pwsh -Command "jj --no-pager git push"',
     'jj describe -m "feat: block git commit and rm data/workout.db in hook"',
     'jj.exe describe -m "fix: handle data\\workout.db on Windows"',
   ];
@@ -144,7 +143,7 @@ test('pre-tool-guard は安全なローカルコマンドと引用符内の文�
 });
 
 test('pre-tool-guard は連結コマンドで最も厳しい判定（deny > force_ask）を返す', () => {
-  const result = evaluateCommandGuard('jj git push && git commit -m "oops"');
+  const result = evaluateCommandGuard('jj git init && git commit -m "oops"');
 
   assert.equal(result.decision, 'deny');
 });

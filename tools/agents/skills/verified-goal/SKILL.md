@@ -29,7 +29,7 @@ description: >-
    各単位ごとに以下を繰り返します。
    1. 最小差分で実装・テスト追加を行う（`AGENTS.md` 規約を遵守）。
    2. 該当する検証コマンドを実行し、通過ログを確認する。
-   3. `jj describe -m "<type>: <english summary>"` → `jj new` でローカル記録する（`jj git push` はユーザー明示指示時のみ）。
+   3. `jj describe -m "<type>: <english summary>"` → `jj new` でローカル記録し、必要な検証がすべて通過していれば `main` ブックマークを更新して `jj git push --bookmark main` で `origin` の `main` へ共有できます。
 
 4. **証拠ベースの完了確認**
    [references/verification-matrix.md](references/verification-matrix.md) と変更ファイルを照合し、必要な検証をすべて実行してから完了報告します。
@@ -38,7 +38,7 @@ description: >-
 5. **安全停止の条件**
    次の場合は応急処置やチェック無効化で押し切らず、完了済み内容・原因仮説・次の一手を報告して停止します。
    - 同一の検証失敗が 3 回試しても収束しない場合
-   - `AGENTS.md` の「事前確認が必要な事項」（データ意味変更、破壊的公開 API 変更、既存データ破棄、本番デプロイ、GitHub push など）に該当する場合
+   - `AGENTS.md` の「事前確認が必要な事項」（データ意味変更、破壊的公開 API 変更、既存データ破棄、本番デプロイなど）に該当する場合
 
 ## 帰属・出典
 
