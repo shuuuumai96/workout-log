@@ -4,7 +4,11 @@ import {
   parseGitStatusPorcelain,
   parseJjDiffSummary,
 } from '../tools/agents/hooks/hook-io';
-import { evaluateCommandGuard } from '../tools/agents/hooks/pre-tool-guard';
+import {
+  evaluateCommandGuard,
+  parseGhReleaseCreateArgs,
+  type ReleasePreflightDeps,
+} from '../tools/agents/hooks/pre-tool-guard';
 import {
   evaluateStopGate,
   selectCheckCommand,
@@ -96,6 +100,8 @@ test('pre-tool-guard は対外操作・本番操作を force_ask にする（Win
     'gh release delete v1.9.0',
     'jj abandon',
     'jj op restore abcdef',
+    'jj tag set v1.9.0 -r main',
+    'jj tag delete v1.9.0',
   ];
 
   for (const command of forceAskCommands) {
@@ -146,6 +152,91 @@ test('pre-tool-guard は連結コマンドで最も厳しい判定（deny > forc
   const result = evaluateCommandGuard('jj git init && git commit -m "oops"');
 
   assert.equal(result.decision, 'deny');
+});
+
+test('pre-tool-guard は CI 未通過・バージョン不一致・未 push・未コミット時の gh release create を deny にする', () => {
+  const baseDeps: ReleasePreflightDeps = {
+    getChangedFiles: () => [],
+    readPackageVersion: () => '1.9.0',
+    resolveCommitSha: () => '5c2dd515c28c1111111111111111111111111111',
+    hasPassedCiForCommit: () => 'passed',
+  };
+  const cmd =
+    'gh release create v1.9.0 --target main --title "v1.9.0" --notes-file notes.md app.apk';
+
+  assert.deepEqual(
+    parseGhReleaseCreateArgs([
+      'v1.9.0',
+      '--target',
+      'main',
+      '--title',
+      'v1.9.0',
+      '--notes-file',
+      'notes.md',
+    ]),
+    { tag: 'v1.9.0', target: 'main' },
+  );
+
+  // 全条件通過時は force_ask（ユーザー確認へ進む）
+  assert.equal(
+    evaluateCommandGuard(cmd, { releasePreflight: baseDeps }).decision,
+    'force_ask',
+  );
+
+  // CI 未通過 → deny
+  const ciFailed = evaluateCommandGuard(cmd, {
+    releasePreflight: {
+      ...baseDeps,
+      hasPassedCiForCommit: () => 'not_passed',
+    },
+  });
+
+  assert.equal(ciFailed.decision, 'deny');
+  assert.match(ciFailed.reason ?? '', /CI/);
+
+  // CI 取得不能（フェイルクローズ） → deny
+  const ciError = evaluateCommandGuard(cmd, {
+    releasePreflight: {
+      ...baseDeps,
+      hasPassedCiForCommit: () => 'error',
+    },
+  });
+
+  assert.equal(ciError.decision, 'deny');
+  assert.match(ciError.reason ?? '', /フェイルクローズ/);
+
+  // 未コミット変更あり → deny
+  const dirty = evaluateCommandGuard(cmd, {
+    releasePreflight: {
+      ...baseDeps,
+      getChangedFiles: () => ['backend/app.ts'],
+    },
+  });
+
+  assert.equal(dirty.decision, 'deny');
+
+  // バージョン不一致 → deny
+  const versionMismatch = evaluateCommandGuard(cmd, {
+    releasePreflight: {
+      ...baseDeps,
+      readPackageVersion: () => '1.8.1',
+    },
+  });
+
+  assert.equal(versionMismatch.decision, 'deny');
+
+  // main と origin/main が未同期 → deny
+  const unpushed = evaluateCommandGuard(cmd, {
+    releasePreflight: {
+      ...baseDeps,
+      resolveCommitSha: (ref) =>
+        ref === 'origin/main'
+          ? '1111111111111111111111111111111111111111'
+          : '2222222222222222222222222222222222222222',
+    },
+  });
+
+  assert.equal(unpushed.decision, 'deny');
 });
 
 test('parseJjDiffSummary と parseGitStatusPorcelain は追加・変更・削除・リネームと Windows パスを抽出する', () => {

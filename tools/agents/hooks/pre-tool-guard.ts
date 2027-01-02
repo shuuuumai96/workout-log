@@ -1,5 +1,10 @@
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
+  getChangedFiles,
   readJsonFromStdin,
+  resolveWorkspaceRoot,
   writeJsonToStdout,
   type PreToolUseInput,
   type PreToolUseOutput,
@@ -84,6 +89,233 @@ const UNQUOTED_ESCAPABLE_CHARS = new Set([
 ]);
 const DOUBLE_QUOTED_ESCAPABLE_CHARS = new Set(['"', '\\', '$', '`']);
 const MAX_RECURSION_DEPTH = 3;
+const GH_RELEASE_FLAGS_WITH_VALUE = new Set([
+  '--discussion-category',
+  '--notes',
+  '--notes-file',
+  '--notes-start-tag',
+  '--repo',
+  '--target',
+  '--title',
+  '-f',
+  '-n',
+  '-r',
+  '-t',
+]);
+
+/**
+ * `gh release create` 実行前にリリース対象コミットの安全性を検証する外部依存。
+ * 単体テストではモックを注入し、実フック実行時は git / gh CLI を呼び出す。
+ */
+export interface ReleasePreflightDeps {
+  getChangedFiles: () => string[];
+  readPackageVersion: () => string | null;
+  resolveCommitSha: (ref: string) => string | null;
+  hasPassedCiForCommit: (sha: string) => 'passed' | 'not_passed' | 'error';
+}
+
+export interface CommandGuardOptions {
+  releasePreflight?: ReleasePreflightDeps;
+}
+
+/**
+ * `gh release create` の引数からタグ名と `--target` 指定を抽出する。
+ */
+export function parseGhReleaseCreateArgs(args: readonly string[]): {
+  tag: string | null;
+  target: string | null;
+} {
+  let tag: string | null = null;
+  let target: string | null = null;
+
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    const lowerArg = arg.toLowerCase();
+
+    if (arg === '--') {
+      if (tag === null && args[i + 1]) {
+        tag = args[i + 1];
+      }
+
+      break;
+    }
+
+    if (lowerArg === '--target') {
+      if (args[i + 1]) {
+        target = args[i + 1];
+        i += 1;
+      }
+
+      continue;
+    }
+
+    if (lowerArg.startsWith('--target=')) {
+      target = arg.slice('--target='.length) || null;
+      continue;
+    }
+
+    if (GH_RELEASE_FLAGS_WITH_VALUE.has(lowerArg)) {
+      i += 1;
+      continue;
+    }
+
+    if (arg.startsWith('-')) {
+      continue;
+    }
+
+    if (tag === null) {
+      tag = arg;
+    }
+  }
+
+  return { tag, target };
+}
+
+function checkReleasePreflight(
+  tag: string | null,
+  target: string | null,
+  deps: ReleasePreflightDeps,
+): string | null {
+  const dirtyFiles = deps.getChangedFiles();
+
+  if (dirtyFiles.length > 0) {
+    return `未コミットの変更（${dirtyFiles.slice(0, 3).join(', ')} 等）が残っている状態では \`gh release create\` を実行できません。先にコミット・push して CI 通過を確認してください。`;
+  }
+
+  if (tag && tag.startsWith('v')) {
+    const expectedVersion = tag.slice(1);
+    const pkgVersion = deps.readPackageVersion();
+
+    if (!pkgVersion || pkgVersion !== expectedVersion) {
+      return `タグ \`${tag}\` と package.json のバージョン（${pkgVersion ?? '不明'}）が一致していません。バージョン同期と \`bun run check:release\` を先に完了してください。`;
+    }
+  }
+
+  const targetRef = target ?? 'main';
+  const targetSha = deps.resolveCommitSha(targetRef);
+
+  if (!targetSha) {
+    return `リリース対象 \`${targetRef}\` のコミット SHA を解決できませんでした。`;
+  }
+
+  if (targetRef === 'main') {
+    const originMainSha = deps.resolveCommitSha('origin/main');
+
+    if (!originMainSha || targetSha !== originMainSha) {
+      return '`main` が `origin/main` と一致していません。先に `jj git push` で反映し、GitHub Actions CI の通過を確認してからリリースしてください。';
+    }
+  }
+
+  const shortSha = targetSha.slice(0, 8);
+  const ciStatus = deps.hasPassedCiForCommit(targetSha);
+
+  if (ciStatus === 'not_passed') {
+    return `対象コミット \`${shortSha}\` の GitHub Actions CI (\`ci.yml\`) が成功していません。CI が緑になるまで \`gh release create\` は実行できません。`;
+  }
+
+  if (ciStatus === 'error') {
+    return `対象コミット \`${shortSha}\` の GitHub Actions CI 結果を確認できませんでした（フェイルクローズ）。\`gh run list --workflow ci.yml --commit ${shortSha}\` で成功を確認できる状態で再実行してください。`;
+  }
+
+  return null;
+}
+
+/**
+ * 実フック実行時に使用するリリース前検証アダプタを生成する。
+ * `gh release create` を検出したときのみ呼ばれるため、通常コマンドの遅延には影響しない。
+ */
+export function createDefaultReleasePreflightDeps(
+  workspaceRoot: string,
+): ReleasePreflightDeps {
+  return {
+    getChangedFiles: () => getChangedFiles(workspaceRoot),
+    readPackageVersion: () => {
+      try {
+        const raw = readFileSync(
+          resolve(workspaceRoot, 'package.json'),
+          'utf8',
+        );
+        const parsed = JSON.parse(raw) as { version?: unknown };
+
+        return typeof parsed.version === 'string' ? parsed.version : null;
+      } catch {
+        return null;
+      }
+    },
+    resolveCommitSha: (ref) => {
+      try {
+        const result = spawnSync(
+          'git',
+          ['rev-parse', '--verify', `${ref}^{commit}`],
+          {
+            cwd: workspaceRoot,
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'ignore'],
+            windowsHide: true,
+          },
+        );
+
+        if (result.status !== 0 || typeof result.stdout !== 'string') {
+          return null;
+        }
+
+        const sha = result.stdout.trim();
+
+        return sha.length >= 7 ? sha : null;
+      } catch {
+        return null;
+      }
+    },
+    hasPassedCiForCommit: (sha) => {
+      try {
+        const result = spawnSync(
+          'gh',
+          [
+            'run',
+            'list',
+            '--workflow',
+            'ci.yml',
+            '--commit',
+            sha,
+            '--status',
+            'completed',
+            '--json',
+            'conclusion',
+            '--limit',
+            '20',
+          ],
+          {
+            cwd: workspaceRoot,
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'ignore'],
+            windowsHide: true,
+          },
+        );
+
+        if (result.status !== 0 || typeof result.stdout !== 'string') {
+          return 'error';
+        }
+
+        const parsed: unknown = JSON.parse(result.stdout);
+
+        if (!Array.isArray(parsed)) {
+          return 'error';
+        }
+
+        const passed = parsed.some(
+          (item) =>
+            typeof item === 'object' &&
+            item !== null &&
+            (item as { conclusion?: unknown }).conclusion === 'success',
+        );
+
+        return passed ? 'passed' : 'not_passed';
+      } catch {
+        return 'error';
+      }
+    },
+  };
+}
 
 /**
  * Windows パス区切り（`\`）・大文字小文字・実行拡張子（`.exe` / `.cmd` 等）を正規化してコマンド名を返す。
@@ -487,6 +719,7 @@ function rejoinUnquotedWindowsCommandPath(
 function evaluateSingleSegment(
   rawTokens: readonly string[],
   depth: number,
+  options?: CommandGuardOptions,
 ): PreToolUseOutput | null {
   const tokens = rejoinUnquotedWindowsCommandPath(unwrapCommand(rawTokens));
 
@@ -504,7 +737,11 @@ function evaluateSingleSegment(
     );
 
     if (cIndex !== -1 && args[cIndex + 1]) {
-      return evaluateCommandGuardWithDepth(args[cIndex + 1], depth + 1);
+      return evaluateCommandGuardWithDepth(
+        args[cIndex + 1],
+        depth + 1,
+        options,
+      );
     }
 
     const scriptArg = args.find((arg) => !arg.startsWith('-'));
@@ -527,7 +764,7 @@ function evaluateSingleSegment(
     if (cIndex !== -1 && args.length > cIndex + 1) {
       const inner = args.slice(cIndex + 1).join(' ');
 
-      return evaluateCommandGuardWithDepth(inner, depth + 1);
+      return evaluateCommandGuardWithDepth(inner, depth + 1, options);
     }
   }
 
@@ -543,7 +780,7 @@ function evaluateSingleSegment(
     if (cIndex !== -1 && args.length > cIndex + 1) {
       const inner = args.slice(cIndex + 1).join(' ');
 
-      return evaluateCommandGuardWithDepth(inner, depth + 1);
+      return evaluateCommandGuardWithDepth(inner, depth + 1, options);
     }
   }
 
@@ -591,6 +828,20 @@ function evaluateSingleSegment(
           decision: 'force_ask',
           reason:
             '履歴の破棄・巻き戻し操作のため、実行前にユーザー確認が必要です。',
+        };
+      }
+
+      if (
+        sub.value === 'tag' &&
+        (nextSub?.value === 'set' ||
+          nextSub?.value === 's' ||
+          nextSub?.value === 'delete' ||
+          nextSub?.value === 'd')
+      ) {
+        return {
+          decision: 'force_ask',
+          reason:
+            'リリースタグの作成・移動・削除は CI 通過確認とユーザー承認が必須です。',
         };
       }
     }
@@ -663,6 +914,22 @@ function evaluateSingleSegment(
         };
       }
 
+      if (action === 'create' && options?.releasePreflight) {
+        const { tag, target } = parseGhReleaseCreateArgs(args.slice(2));
+        const blockReason = checkReleasePreflight(
+          tag,
+          target,
+          options.releasePreflight,
+        );
+
+        if (blockReason) {
+          return {
+            decision: 'deny',
+            reason: blockReason,
+          };
+        }
+      }
+
       return {
         decision: 'force_ask',
         reason: 'GitHub Release の作成・更新はユーザー確認が必須です。',
@@ -683,12 +950,13 @@ function evaluateSingleSegment(
 function evaluateCommandGuardWithDepth(
   commandLine: string,
   depth: number,
+  options?: CommandGuardOptions,
 ): PreToolUseOutput {
   const segments = extractCommandSegments(commandLine);
   let forceAskResult: PreToolUseOutput | null = null;
 
   for (const segment of segments) {
-    const result = evaluateSingleSegment(segment, depth);
+    const result = evaluateSingleSegment(segment, depth, options);
 
     if (!result) {
       continue;
@@ -710,12 +978,15 @@ function evaluateCommandGuardWithDepth(
  * `run_command` へ渡されたコマンド文字列を検査し、危険操作を `deny` / `force_ask` 判定する。
  * 複数コマンドが連結されている場合は最も厳しい判定（`deny` > `force_ask` > 許可）を返す。
  */
-export function evaluateCommandGuard(commandLine: string): PreToolUseOutput {
+export function evaluateCommandGuard(
+  commandLine: string,
+  options?: CommandGuardOptions,
+): PreToolUseOutput {
   if (!commandLine.trim()) {
     return {};
   }
 
-  return evaluateCommandGuardWithDepth(commandLine, 0);
+  return evaluateCommandGuardWithDepth(commandLine, 0, options);
 }
 
 if (import.meta.main) {
@@ -726,7 +997,13 @@ if (import.meta.main) {
     input?.toolCall?.name === 'run_command' &&
     typeof commandLine === 'string'
   ) {
-    writeJsonToStdout(evaluateCommandGuard(commandLine));
+    const workspaceRoot = resolveWorkspaceRoot(input);
+
+    writeJsonToStdout(
+      evaluateCommandGuard(commandLine, {
+        releasePreflight: createDefaultReleasePreflightDeps(workspaceRoot),
+      }),
+    );
   } else {
     writeJsonToStdout({});
   }
