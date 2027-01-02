@@ -32,6 +32,8 @@ import {
   CACHE_STORAGE_KEYS,
   consumeEarlyFetch,
   defaultAnalysisRange,
+  defaultHistoryParams,
+  isDefaultHistoryParams,
   resetEarlyFetches,
   resolveInitialEarlyTargets,
   startEarlyFetches,
@@ -620,5 +622,18 @@ test('分析概要キャッシュは既定3か月以外でlocalStorageを上書�
       ),
     ),
     true,
+  );
+});
+
+test('isDefaultHistoryParams はメモ検索(q)や未知フィルタを非デフォルトとして扱い履歴キャッシュを上書きさせない', () => {
+  assert.equal(isDefaultHistoryParams(defaultHistoryParams()), true);
+  assert.equal(isDefaultHistoryParams({}), true);
+  assert.equal(isDefaultHistoryParams({ completion: 'all' }), true);
+  assert.equal(isDefaultHistoryParams({ limit: '20', q: 'ベンチ' }), false);
+  assert.equal(isDefaultHistoryParams({ limit: '20', muscle: '胸' }), false);
+  assert.equal(isDefaultHistoryParams({ limit: '50' }), false);
+  assert.equal(
+    isDefaultHistoryParams({ limit: '20', unknown_filter: '1' }),
+    false,
   );
 });

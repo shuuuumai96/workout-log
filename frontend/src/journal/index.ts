@@ -1,3 +1,4 @@
+import { resetEarlyFetches } from '../lib/earlyFetch';
 import {
   evictBootstrapCache,
   localStorageBootstrapCache,
@@ -134,6 +135,7 @@ export function resetJournalCaches() {
   draftWriteQueue.cancel();
   clearPendingBootstrapPreload();
   clearInflightDayRequests();
+  resetEarlyFetches();
   evictBootstrapCache();
   clearViewCaches();
 }

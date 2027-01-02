@@ -9,6 +9,7 @@ import type {
   ExerciseRecord,
 } from '../../../../shared/schemas';
 import { dateLabel } from '../../lib/dates';
+import { DEFAULT_ANALYSIS_PERIOD_DAYS } from '../../lib/earlyFetch';
 import type { MetricDescriptor } from './analyticsExerciseModel';
 import {
   formatCompactVolume,
@@ -52,7 +53,7 @@ export const ANALYSIS_PERIODS: ReadonlyArray<{
   days: number | null;
 }> = [
   { key: '1m', label: '1か月', days: 30 },
-  { key: '3m', label: '3か月', days: 90 },
+  { key: '3m', label: '3か月', days: DEFAULT_ANALYSIS_PERIOD_DAYS },
   { key: '6m', label: '半年', days: 180 },
   { key: '1y', label: '1年', days: 365 },
   { key: 'all', label: 'すべて', days: null },

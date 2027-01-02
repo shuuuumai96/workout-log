@@ -142,12 +142,49 @@ export function defaultHistoryParams() {
   };
 }
 
+/**
+ * 履歴一覧のクエリ条件が既定状態と一致するか判定する。
+ * `params` の全キーを正規比較するため、`q`（メモ検索）や将来の絞り込みキーが加わっても
+ * キャッシュ永続化条件から漏れず、通常履歴キャッシュの上書きを防ぐ。
+ */
+export function isDefaultHistoryParams(
+  params: Record<string, string | undefined>,
+): boolean {
+  const defaults: Record<string, string> = defaultHistoryParams();
+
+  for (const [key, value] of Object.entries(params)) {
+    if (!value) {
+      continue;
+    }
+
+    if (!Object.hasOwn(defaults, key) || defaults[key] !== value) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 /** 分析概要の既定表示期間（直近3か月）を算出する。 */
 export function defaultAnalysisRange(today: string) {
   return {
     start: shiftDate(today, -(DEFAULT_ANALYSIS_PERIOD_DAYS - 1)),
     end: today,
   };
+}
+
+/** 分析概要のクエリ条件が既定期間（部位フィルタなし）と一致するか判定する。 */
+export function isDefaultAnalyticsOverviewParams(
+  params: { start?: string; end?: string; muscle?: string },
+  today: string,
+): boolean {
+  const defaultRange = defaultAnalysisRange(today);
+
+  return (
+    !params.muscle &&
+    params.start === defaultRange.start &&
+    params.end === defaultRange.end
+  );
 }
 
 /** クエリパラメータ付きの相対APIパスを組み立てる。 */

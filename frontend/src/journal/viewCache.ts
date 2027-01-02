@@ -15,21 +15,19 @@ import {
 } from './journalPersistence';
 import {
   CACHE_STORAGE_KEYS,
-  DEFAULT_HISTORY_LIMIT,
   defaultAnalysisRange,
   defaultHistoryParams,
   defaultHomeParams,
+  isDefaultAnalyticsOverviewParams,
+  isDefaultHistoryParams,
   parseValidIsoDate,
 } from '../lib/earlyFetch';
 import { isExpectedRequestError, logClassifiedError } from '../lib/logger';
 import {
+  createDeferredStorageSlot,
   createViewResource,
   isNonNegativeInt,
   isRecord,
-  readStoredValidated,
-  removeStorageKey,
-  scheduleIdleTask,
-  writeStorageJson,
 } from './viewResource';
 
 export { scheduleIdleTask } from './viewResource';
@@ -92,29 +90,6 @@ export function historyCacheKey(params: Record<string, string | undefined>) {
     .sort(([a], [b]) => a.localeCompare(b));
 
   return new URLSearchParams(entries as [string, string][]).toString();
-}
-
-function isDefaultHistoryParams(params: Record<string, string | undefined>) {
-  return (
-    !params.start &&
-    !params.end &&
-    !params.exercise_id &&
-    !params.muscle &&
-    (!params.completion || params.completion === 'all') &&
-    !params.cursor &&
-    !params.until_date &&
-    (params.limit === DEFAULT_HISTORY_LIMIT || !params.limit)
-  );
-}
-
-function isDefaultAnalyticsOverviewParams(params: AnalyticsOverviewParams) {
-  const defaultRange = defaultAnalysisRange(localDate());
-
-  return (
-    !params.muscle &&
-    params.start === defaultRange.start &&
-    params.end === defaultRange.end
-  );
 }
 
 function isHomeOverviewData(value: unknown): value is HomeOverviewData {
@@ -251,7 +226,8 @@ export const analyticsOverviewResource = createViewResource<
   storage: {
     key: ANALYTICS_OVERVIEW_STORAGE_KEY,
     label: '分析概要キャッシュ',
-    shouldPersist: isDefaultAnalyticsOverviewParams,
+    shouldPersist: (params) =>
+      isDefaultAnalyticsOverviewParams(params, localDate()),
     isValid: isStoredAnalyticsOverviewEntry,
     match: (stored, params) =>
       stored.start === (params.start ?? '') &&
@@ -280,46 +256,24 @@ export const analyticsExerciseDetailResource = createViewResource<
 });
 
 const recordDayPreloads = new Map<string, Promise<RecordDayData | undefined>>();
-let cancelRecordDayWrite: (() => void) | undefined;
-let pendingRecordDayWrite: RecordDayData | undefined;
+const recordDaySlot = createDeferredStorageSlot<RecordDayData>({
+  key: RECORD_DAY_STORAGE_KEY,
+  label: '日別記録キャッシュ',
+  isValid: isRecordDayData,
+});
 
 export function getCachedRecordDay(date: string): RecordDayData | undefined {
-  if (pendingRecordDayWrite?.date === date) {
-    return pendingRecordDayWrite;
-  }
+  const cached = recordDaySlot.read();
 
-  const parsed = readStoredValidated(
-    RECORD_DAY_STORAGE_KEY,
-    '日別記録キャッシュ',
-    isRecordDayData,
-  );
-
-  return parsed && parsed.date === date ? parsed : undefined;
+  return cached && cached.date === date ? cached : undefined;
 }
 
 export function flushRecordDayCache() {
-  cancelRecordDayWrite?.();
-  cancelRecordDayWrite = undefined;
-  if (!pendingRecordDayWrite || typeof localStorage === 'undefined') {
-    pendingRecordDayWrite = undefined;
-
-    return;
-  }
-
-  const data = pendingRecordDayWrite;
-
-  pendingRecordDayWrite = undefined;
-  writeStorageJson(RECORD_DAY_STORAGE_KEY, data, '日別記録キャッシュ');
+  recordDaySlot.flush();
 }
 
 export function writeCachedRecordDay(data: RecordDayData) {
-  if (typeof localStorage === 'undefined') {
-    return;
-  }
-
-  pendingRecordDayWrite = data;
-  cancelRecordDayWrite?.();
-  cancelRecordDayWrite = scheduleIdleTask(flushRecordDayCache);
+  recordDaySlot.write(data);
 }
 
 export function preloadRecordDay(date: string) {
@@ -413,13 +367,10 @@ export function preloadInitialRoute(
 }
 
 export function clearViewCaches() {
-  cancelRecordDayWrite?.();
-  cancelRecordDayWrite = undefined;
-  pendingRecordDayWrite = undefined;
   homeOverviewResource.clear();
   historyPageResource.clear();
   analyticsOverviewResource.clear();
   analyticsExerciseDetailResource.clear();
   recordDayPreloads.clear();
-  removeStorageKey(RECORD_DAY_STORAGE_KEY, '日別記録キャッシュ');
+  recordDaySlot.clear();
 }

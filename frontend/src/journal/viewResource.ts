@@ -153,6 +153,162 @@ export function writeStorageJson(key: string, value: unknown, label: string) {
   }
 }
 
+export type DeferredStorageSlot<T> = {
+  read: () => T | undefined;
+  readPersisted: () => T | undefined;
+  write: (value: T) => void;
+  writeNow: (value: T) => void;
+  flush: () => void;
+  clear: () => void;
+};
+
+/**
+ * 構造検証・生文字列キャッシュ・アイドル遅延書込を束ねる単一 `localStorage` スロットを生成する。
+ * `bootstrapCache` と `recordDay` キャッシュで同じ遅延書込・破損破棄・容量超過退避ロジックを共有する。
+ */
+export function createDeferredStorageSlot<T>(options: {
+  key: string;
+  label: string;
+  isValid: (value: unknown) => value is T;
+  timeoutMs?: number;
+  fallbackDelayMs?: number;
+  evictOnWriteError?: boolean;
+}): DeferredStorageSlot<T> {
+  let pending: T | undefined;
+  let cancelScheduled: (() => void) | undefined;
+  let cachedRaw: string | undefined;
+  let cachedParsed: T | undefined;
+
+  function resetMemory() {
+    cachedRaw = undefined;
+    cachedParsed = undefined;
+  }
+
+  function readPersisted(): T | undefined {
+    if (typeof localStorage === 'undefined') {
+      return undefined;
+    }
+
+    let raw: string | null;
+
+    try {
+      raw = localStorage.getItem(options.key);
+    } catch (error) {
+      resetMemory();
+      logClassifiedError(
+        `${options.label}の読み出しに失敗しました`,
+        error,
+        isStorageConstraintError,
+      );
+
+      return undefined;
+    }
+
+    if (!raw) {
+      resetMemory();
+
+      return undefined;
+    }
+
+    if (raw === cachedRaw) {
+      return cachedParsed;
+    }
+
+    const parsed = readStoredValidated(
+      options.key,
+      options.label,
+      options.isValid,
+    );
+
+    if (parsed === undefined) {
+      resetMemory();
+
+      return undefined;
+    }
+
+    cachedRaw = raw;
+    cachedParsed = parsed;
+
+    return parsed;
+  }
+
+  function clear() {
+    pending = undefined;
+    cancelScheduled?.();
+    cancelScheduled = undefined;
+    resetMemory();
+    removeStorageKey(options.key, options.label);
+  }
+
+  function writeNow(value: T) {
+    pending = undefined;
+    cancelScheduled?.();
+    cancelScheduled = undefined;
+    if (typeof localStorage === 'undefined') {
+      return;
+    }
+
+    const raw = JSON.stringify(value);
+
+    try {
+      localStorage.setItem(options.key, raw);
+      cachedRaw = raw;
+      cachedParsed = value;
+    } catch (error) {
+      if (options.evictOnWriteError) {
+        logClassifiedError(
+          `${options.label}の保存に失敗したため退避します`,
+          error,
+          isStorageConstraintError,
+        );
+        clear();
+      } else {
+        logClassifiedError(
+          `${options.label}の保存に失敗しました`,
+          error,
+          isStorageConstraintError,
+        );
+      }
+    }
+  }
+
+  function flush() {
+    cancelScheduled?.();
+    cancelScheduled = undefined;
+    if (pending === undefined) {
+      return;
+    }
+
+    const value = pending;
+
+    pending = undefined;
+    writeNow(value);
+  }
+
+  function write(value: T) {
+    if (typeof localStorage === 'undefined') {
+      return;
+    }
+
+    pending = value;
+    cancelScheduled?.();
+    cancelScheduled = scheduleIdleTask(
+      flush,
+      options.timeoutMs,
+      options.fallbackDelayMs,
+    );
+  }
+
+  return {
+    read: () => (pending !== undefined ? pending : readPersisted()),
+    readPersisted,
+    write,
+    writeNow,
+    flush,
+    clear,
+  };
+}
+
 function setBounded<K, V>(map: Map<K, V>, key: K, value: V, limit: number) {
   map.delete(key);
   map.set(key, value);
@@ -177,28 +333,22 @@ export function createViewResource<Params, Data, Stored = Data>(
   const memory = new Map<string, CacheEntry<Data>>();
   const inflight = new Map<string, Promise<Data>>();
   let generation = 0;
-  let cancelPersist: (() => void) | undefined;
+  const persistence = config.storage
+    ? createDeferredStorageSlot<Stored>({
+        key: config.storage.key,
+        label: config.storage.label,
+        isValid: config.storage.isValid,
+      })
+    : undefined;
 
   function schedulePersist(params: Params, data: Data) {
     const { storage } = config;
 
-    if (
-      !storage ||
-      typeof localStorage === 'undefined' ||
-      !storage.shouldPersist(params)
-    ) {
+    if (!storage || !persistence || !storage.shouldPersist(params)) {
       return;
     }
 
-    cancelPersist?.();
-    cancelPersist = scheduleIdleTask(() => {
-      cancelPersist = undefined;
-      writeStorageJson(
-        storage.key,
-        storage.serialize(params, data),
-        storage.label,
-      );
-    });
+    persistence.write(storage.serialize(params, data));
   }
 
   function getCached(params: Params): CacheEntry<Data> | undefined {
@@ -211,15 +361,11 @@ export function createViewResource<Params, Data, Stored = Data>(
 
     const { storage } = config;
 
-    if (!storage || !storage.shouldPersist(params)) {
+    if (!storage || !persistence || !storage.shouldPersist(params)) {
       return undefined;
     }
 
-    const stored = readStoredValidated(
-      storage.key,
-      storage.label,
-      storage.isValid,
-    );
+    const stored = persistence.readPersisted();
 
     if (stored === undefined) {
       return undefined;
@@ -295,12 +441,8 @@ export function createViewResource<Params, Data, Stored = Data>(
   function clear() {
     generation += 1;
     inflight.clear();
-    cancelPersist?.();
-    cancelPersist = undefined;
     memory.clear();
-    if (config.storage) {
-      removeStorageKey(config.storage.key, config.storage.label);
-    }
+    persistence?.clear();
   }
 
   return { cacheKey: config.cacheKey, getCached, load, clear };

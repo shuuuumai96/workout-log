@@ -11,7 +11,7 @@ import {
 } from '../frontend/src/journal/draftStorage';
 import {
   BOOTSTRAP_CACHE_KEY,
-  createDeferredBootstrapCache,
+  deferredBootstrapCache,
   localStorageBootstrapCache,
 } from '../frontend/src/journal/bootstrapCache';
 import { fixture } from './helpers/fixture';
@@ -131,11 +131,9 @@ test('二つのタブの下書きは独立し、変更した行だけを端末�
   );
   assert.equal(localStorageBootstrapCache.read(), undefined);
 
-  const deferred = createDeferredBootstrapCache(localStorageBootstrapCache);
-
-  deferred.write(bootstrap);
-  assert.deepEqual(deferred.read(), bootstrap);
-  deferred.flush?.();
+  deferredBootstrapCache.write(bootstrap);
+  assert.deepEqual(deferredBootstrapCache.read(), bootstrap);
+  deferredBootstrapCache.flush?.();
   assert.deepEqual(localStorageBootstrapCache.read(), bootstrap);
 
   const updatedWorkout = { ...base.workouts[0], notes: 'メモ追記' };

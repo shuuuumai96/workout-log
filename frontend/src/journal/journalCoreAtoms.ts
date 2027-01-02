@@ -4,10 +4,7 @@ import type { JournalPatch } from '../../../shared/journalChanges';
 import type { AppState } from '../../../shared/schemas';
 import { emptyState } from '../../../shared/state';
 import { isStorageConstraintError, logClassifiedError } from '../lib/logger';
-import {
-  createDeferredBootstrapCache,
-  localStorageBootstrapCache,
-} from './bootstrapCache';
+import { deferredBootstrapCache } from './bootstrapCache';
 import { createDraftStore, type StoredDraft } from './draftStorage';
 import {
   hydrateInitialSnapshot,
@@ -64,9 +61,7 @@ const EMPTY_DATA = emptyState();
 export const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : '処理に失敗しました';
 
-export const bootstrapCache = createDeferredBootstrapCache(
-  localStorageBootstrapCache,
-);
+export const bootstrapCache = deferredBootstrapCache;
 
 export const draftWriteQueue = createDraftStore();
 
