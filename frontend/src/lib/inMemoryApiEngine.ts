@@ -11,6 +11,7 @@ import {
   applyJournalChanges,
   collectChangesScope,
 } from '../../../shared/journalChanges';
+import { markChangedExerciseSets } from '../../../shared/recordContent';
 import type {
   AppState,
   BackupImportResult,
@@ -184,20 +185,36 @@ export function createLocalApiEngine(backend: LocalSnapshotBackend) {
         before: payload.before,
         after: payload.after,
       });
+      const scope = collectChangesScope({
+        before: payload.before,
+        after: payload.after,
+      });
       const applied = applyJournalChanges(nextState, normalized);
 
       if (!applied) {
-        const scope = collectChangesScope({
-          before: payload.before,
-          after: payload.after,
-        });
-
         throw new ApiError(
           '別の変更と競合しました。',
           HTTP_STATUS.CONFLICT,
           buildConflictSnapshot(snapshot, scope),
         );
       }
+
+      const seenDates = new Set<string>();
+
+      for (const workout of nextState.workouts) {
+        if (seenDates.has(workout.local_date)) {
+          throw new ApiError(
+            '別の変更と競合しました。',
+            HTTP_STATUS.CONFLICT,
+            buildConflictSnapshot(snapshot, scope),
+          );
+        }
+
+        seenDates.add(workout.local_date);
+      }
+
+      // 種目特性（器具・計測種別・アシスト有無）が変更された場合、全履歴セットの完了判定をSQLite版と同様に再計算する。
+      markChangedExerciseSets(snapshot.state, nextState);
 
       const validatedState = assertAppStateIntegrity(nextState);
       const nextRevision = snapshot.revision + 1;

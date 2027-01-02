@@ -1,5 +1,5 @@
 import type {
-  AnalyticsOverviewData,
+  AnalyticsActiveExerciseData,
   AnalyticsSummaryRow,
   AppState,
   BootstrapData,
@@ -50,6 +50,29 @@ export interface AnalyticsOverviewQueryOptions {
   muscle?: string;
 }
 
+export interface AnalyticsOverviewMetricRow {
+  local_date: string;
+  exercise_id: string;
+  sets: number;
+  volume_g: number;
+  max_weight_g: number | null;
+  max_1rm_x40g: number;
+  reps: number;
+  distance_m: number;
+  duration_s: number;
+}
+
+export interface AnalyticsOverviewSource {
+  revision: number;
+  active_exercises: AnalyticsActiveExerciseData[];
+  exercise_meta: Array<{
+    id: string;
+    muscle_group: string;
+    tracking_type: ExerciseRecord['tracking_type'];
+  }>;
+  metric_rows: AnalyticsOverviewMetricRow[];
+}
+
 export interface ExerciseAnalyticsLinkSource {
   date: string;
   order_index: number;
@@ -87,9 +110,9 @@ export interface JournalRepository {
 /** 分析集計データの読み取りリポジトリ契約。 */
 export interface AnalyticsRepository {
   analyticsSummary(options: AnalyticsQueryOptions): AnalyticsSummaryRow[];
-  analyticsOverview(
+  analyticsOverviewSource(
     options: AnalyticsOverviewQueryOptions,
-  ): AnalyticsOverviewData;
+  ): AnalyticsOverviewSource;
   exerciseAnalyticsSource(exerciseId: string): ExerciseAnalyticsSource;
 }
 

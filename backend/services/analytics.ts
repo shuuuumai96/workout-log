@@ -1,4 +1,7 @@
-import { buildExerciseAnalyticsSessions } from '../../shared/analytics.js';
+import {
+  buildExerciseAnalyticsSessions,
+  reduceAnalyticsOverview,
+} from '../../shared/analytics.js';
 import type {
   AnalyticsExerciseDetailData,
   AnalyticsOverviewData,
@@ -19,7 +22,9 @@ export class AnalyticsService {
   }
 
   overview(options: AnalyticsOverviewQueryOptions): AnalyticsOverviewData {
-    return this.repository.analyticsOverview(options);
+    const source = this.repository.analyticsOverviewSource(options);
+
+    return reduceAnalyticsOverview(source, { muscle: options.muscle });
   }
 
   exerciseDetail(exerciseId: string): AnalyticsExerciseDetailData {

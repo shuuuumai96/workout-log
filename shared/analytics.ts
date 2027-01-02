@@ -309,9 +309,212 @@ type OverviewExerciseAccumulator = {
   last_date: string;
 };
 
+export type AnalyticsOverviewExerciseMeta = {
+  id: string;
+  muscle_group: string;
+  tracking_type: ExerciseRecord['tracking_type'];
+};
+
+export type AnalyticsOverviewMetricRow = {
+  local_date: string;
+  exercise_id: string;
+  sets: number;
+  volume_g: number;
+  max_weight_g: number | null;
+  max_1rm_x40g: number;
+  reps: number;
+  distance_m: number;
+  duration_s: number;
+};
+
+export type AnalyticsOverviewSourceInput = {
+  revision: number;
+  active_exercises: AnalyticsActiveExerciseData[];
+  exercise_meta: AnalyticsOverviewExerciseMeta[];
+  /** `local_date` 昇順のリンク日次集計行。 */
+  metric_rows: AnalyticsOverviewMetricRow[];
+};
+
 /**
- * 全体分析ビュー向けに、日別活動量・部位別バランス・実施種目ハイライトを集計する。
- * 実施済みかつウォームアップ以外のセットのみを対象とする。
+ * 正規化済みのリンク日次集計行から分析全体ビュー（`AnalyticsOverviewData`）を算出する。
+ * SQLite 版（`AnalyticsService.overview`）とローカル／デモ版（`buildAnalyticsOverview`）で
+ * 同一の単位換算・部位バランス保持・タイブレーク並び順を共有する。
+ */
+export function reduceAnalyticsOverview(
+  source: AnalyticsOverviewSourceInput,
+  options: { muscle?: string } = {},
+): AnalyticsOverviewData {
+  const muscle = options.muscle || '';
+  const exerciseMeta = new Map(
+    source.exercise_meta.map((row) => [row.id, row]),
+  );
+  const active_exercises = [...source.active_exercises].sort(
+    (a, b) =>
+      compareStrings(b.last_date, a.last_date) ||
+      b.total_days - a.total_days ||
+      compareStrings(a.exercise_id, b.exercise_id),
+  );
+
+  const muscleAcc = new Map<string, OverviewMuscleAccumulator>();
+  const dailyAcc: OverviewDailyAccumulator[] = [];
+  let currentDaily: OverviewDailyAccumulator | undefined;
+  const exerciseAcc = new Map<string, OverviewExerciseAccumulator>();
+
+  for (const row of source.metric_rows) {
+    const meta = exerciseMeta.get(row.exercise_id);
+
+    if (!meta) {
+      continue;
+    }
+
+    let muscleEntry = muscleAcc.get(meta.muscle_group);
+
+    if (!muscleEntry) {
+      muscleEntry = {
+        muscle_group: meta.muscle_group,
+        sets: 0,
+        volume_g: 0,
+        duration_seconds: 0,
+        distance_m: 0,
+        exerciseIds: new Set<string>(),
+      };
+      muscleAcc.set(meta.muscle_group, muscleEntry);
+    }
+
+    muscleEntry.sets += row.sets;
+    muscleEntry.volume_g += row.volume_g;
+    muscleEntry.duration_seconds += row.duration_s;
+    muscleEntry.distance_m += row.distance_m;
+    muscleEntry.exerciseIds.add(row.exercise_id);
+
+    if (muscle && meta.muscle_group !== muscle) {
+      continue;
+    }
+
+    if (!currentDaily || currentDaily.date !== row.local_date) {
+      currentDaily = {
+        date: row.local_date,
+        sets: 0,
+        strength_sets: 0,
+        cardio_sets: 0,
+        volume_g: 0,
+        reps: 0,
+        distance_m: 0,
+        duration_seconds: 0,
+      };
+      dailyAcc.push(currentDaily);
+    }
+
+    currentDaily.sets += row.sets;
+    if (meta.tracking_type === 'cardio') {
+      currentDaily.cardio_sets += row.sets;
+    } else {
+      currentDaily.strength_sets += row.sets;
+    }
+
+    currentDaily.volume_g += row.volume_g;
+    currentDaily.reps += row.reps;
+    currentDaily.distance_m += row.distance_m;
+    currentDaily.duration_seconds += row.duration_s;
+
+    let exEntry = exerciseAcc.get(row.exercise_id);
+
+    if (!exEntry) {
+      exEntry = {
+        exercise_id: row.exercise_id,
+        dates: new Set<string>([row.local_date]),
+        sets: row.sets,
+        volume_g: row.volume_g,
+        max_weight_g: row.max_weight_g ?? 0,
+        max_1rm_x40g: row.max_1rm_x40g,
+        reps: row.reps,
+        distance_m: row.distance_m,
+        duration_seconds: row.duration_s,
+        last_date: row.local_date,
+      };
+      exerciseAcc.set(row.exercise_id, exEntry);
+    } else {
+      exEntry.dates.add(row.local_date);
+      if (row.local_date > exEntry.last_date) {
+        exEntry.last_date = row.local_date;
+      }
+
+      exEntry.sets += row.sets;
+      exEntry.volume_g += row.volume_g;
+      if (
+        row.max_weight_g !== null &&
+        row.max_weight_g > exEntry.max_weight_g
+      ) {
+        exEntry.max_weight_g = row.max_weight_g;
+      }
+
+      if (row.max_1rm_x40g > exEntry.max_1rm_x40g) {
+        exEntry.max_1rm_x40g = row.max_1rm_x40g;
+      }
+
+      exEntry.reps += row.reps;
+      exEntry.distance_m += row.distance_m;
+      exEntry.duration_seconds += row.duration_s;
+    }
+  }
+
+  const daily: AnalyticsDailyPointData[] = dailyAcc.map((row) => ({
+    date: row.date,
+    sets: row.sets,
+    strength_sets: row.strength_sets,
+    cardio_sets: row.cardio_sets,
+    volume: row.volume_g / GRAMS_PER_KG,
+    reps: row.reps,
+    distance_km: row.distance_m / METERS_PER_KM,
+    duration_seconds: row.duration_seconds,
+  }));
+
+  const muscles: AnalyticsMuscleSummaryData[] = [...muscleAcc.values()]
+    .map((row) => ({
+      muscle_group: row.muscle_group,
+      sets: row.sets,
+      volume: row.volume_g / GRAMS_PER_KG,
+      duration_seconds: row.duration_seconds,
+      distance_km: row.distance_m / METERS_PER_KM,
+      exercise_count: row.exerciseIds.size,
+    }))
+    .sort(
+      (a, b) =>
+        b.sets - a.sets || compareStrings(a.muscle_group, b.muscle_group),
+    );
+
+  const exercises: AnalyticsExerciseHighlightData[] = [...exerciseAcc.values()]
+    .map((row) => ({
+      exercise_id: row.exercise_id,
+      days: row.dates.size,
+      sets: row.sets,
+      volume: row.volume_g / GRAMS_PER_KG,
+      max_weight: row.max_weight_g / GRAMS_PER_KG,
+      estimated_1rm: row.max_1rm_x40g / ONE_RM_SCALE,
+      reps: row.reps,
+      distance_km: row.distance_m / METERS_PER_KM,
+      duration_seconds: row.duration_seconds,
+      last_date: row.last_date,
+    }))
+    .sort(
+      (a, b) =>
+        b.sets - a.sets ||
+        compareStrings(b.last_date, a.last_date) ||
+        compareStrings(a.exercise_id, b.exercise_id),
+    );
+
+  return {
+    revision: source.revision,
+    daily,
+    muscles,
+    exercises,
+    active_exercises,
+  };
+}
+
+/**
+ * 期間内の全種目サマリー・部位別内訳・日別推移を `AppState` から算出する。
+ * `reduceAnalyticsOverview` へ委譲し、SQLite 版と完全一致する結果を返す。
  */
 export function buildAnalyticsOverview(
   state: AppState,
@@ -320,7 +523,6 @@ export function buildAnalyticsOverview(
 ): AnalyticsOverviewData {
   const start = options.start || '';
   const end = options.end || OPEN_DATE_END;
-  const muscle = options.muscle || '';
   const exercisesById = new Map(
     state.exercises.map((exercise) => [exercise.id, exercise]),
   );
@@ -331,14 +533,11 @@ export function buildAnalyticsOverview(
     state.sets.filter(isCompletedWorkingSet),
     (set) => set.workout_exercise_id,
   );
-
-  const dailyByDate = new Map<string, OverviewDailyAccumulator>();
-  const musclesByName = new Map<string, OverviewMuscleAccumulator>();
-  const exercisesByKey = new Map<string, OverviewExerciseAccumulator>();
   const allTimeByExercise = new Map<
     string,
     { last_date: string; dates: Set<string> }
   >();
+  const metric_rows: AnalyticsOverviewMetricRow[] = [];
 
   for (const link of state.workout_exercises) {
     const workout = workoutsById.get(link.session_id);
@@ -367,7 +566,6 @@ export function buildAnalyticsOverview(
     }
 
     const kind = exerciseKind(exercise);
-    const linkSets = workingSets.length;
     const linkMetrics: LinkMetricAccumulator = {
       volumeG: 0,
       maxWeightG: 0,
@@ -382,158 +580,42 @@ export function buildAnalyticsOverview(
       accumulateLinkSet(linkMetrics, set);
     }
 
-    const {
-      volumeG: linkVolumeG,
-      maxWeightG: linkMaxWeightG,
-      max1rmX40G: linkMax1rmX40G,
-      reps: linkReps,
-      distanceM: linkDistanceM,
-      durationS: linkDurationS,
-    } = linkMetrics;
-
-    const muscleEntry = musclesByName.get(exercise.muscle_group) ?? {
-      muscle_group: exercise.muscle_group,
-      sets: 0,
-      volume_g: 0,
-      duration_seconds: 0,
-      distance_m: 0,
-      exerciseIds: new Set<string>(),
-    };
-
-    muscleEntry.sets += linkSets;
-    muscleEntry.volume_g += linkVolumeG;
-    muscleEntry.duration_seconds += linkDurationS;
-    muscleEntry.distance_m += linkDistanceM;
-    muscleEntry.exerciseIds.add(exercise.id);
-    musclesByName.set(exercise.muscle_group, muscleEntry);
-
-    if (muscle && exercise.muscle_group !== muscle) {
-      continue;
-    }
-
-    const dayEntry = dailyByDate.get(date) ?? {
-      date,
-      sets: 0,
-      strength_sets: 0,
-      cardio_sets: 0,
-      volume_g: 0,
-      reps: 0,
-      distance_m: 0,
-      duration_seconds: 0,
-    };
-
-    dayEntry.sets += linkSets;
-    if (kind === 'cardio') {
-      dayEntry.cardio_sets += linkSets;
-    } else {
-      dayEntry.strength_sets += linkSets;
-    }
-
-    dayEntry.volume_g += linkVolumeG;
-    dayEntry.reps += linkReps;
-    dayEntry.distance_m += linkDistanceM;
-    dayEntry.duration_seconds += linkDurationS;
-    dailyByDate.set(date, dayEntry);
-
-    const exEntry = exercisesByKey.get(exercise.id) ?? {
+    metric_rows.push({
+      local_date: date,
       exercise_id: exercise.id,
-      dates: new Set<string>(),
-      sets: 0,
-      volume_g: 0,
-      max_weight_g: 0,
-      max_1rm_x40g: 0,
-      reps: 0,
-      distance_m: 0,
-      duration_seconds: 0,
-      last_date: date,
-    };
-
-    exEntry.dates.add(date);
-    exEntry.sets += linkSets;
-    exEntry.volume_g += linkVolumeG;
-    exEntry.max_weight_g = Math.max(exEntry.max_weight_g, linkMaxWeightG);
-    exEntry.max_1rm_x40g = Math.max(exEntry.max_1rm_x40g, linkMax1rmX40G);
-    exEntry.reps += linkReps;
-    exEntry.distance_m += linkDistanceM;
-    exEntry.duration_seconds += linkDurationS;
-    if (date > exEntry.last_date) {
-      exEntry.last_date = date;
-    }
-
-    exercisesByKey.set(exercise.id, exEntry);
+      sets: workingSets.length,
+      volume_g: linkMetrics.volumeG,
+      max_weight_g: linkMetrics.maxWeightG,
+      max_1rm_x40g: linkMetrics.max1rmX40G,
+      reps: linkMetrics.reps,
+      distance_m: linkMetrics.distanceM,
+      duration_s: linkMetrics.durationS,
+    });
   }
 
-  const daily: AnalyticsDailyPointData[] = [...dailyByDate.values()]
-    .sort((a, b) => compareStrings(a.date, b.date))
-    .map((row) => ({
-      date: row.date,
-      sets: row.sets,
-      strength_sets: row.strength_sets,
-      cardio_sets: row.cardio_sets,
-      volume: row.volume_g / GRAMS_PER_KG,
-      reps: row.reps,
-      distance_km: row.distance_m / METERS_PER_KM,
-      duration_seconds: row.duration_seconds,
-    }));
-
-  const muscles: AnalyticsMuscleSummaryData[] = [...musclesByName.values()]
-    .map((row) => ({
-      muscle_group: row.muscle_group,
-      sets: row.sets,
-      volume: row.volume_g / GRAMS_PER_KG,
-      duration_seconds: row.duration_seconds,
-      distance_km: row.distance_m / METERS_PER_KM,
-      exercise_count: row.exerciseIds.size,
-    }))
-    .sort(
-      (a, b) =>
-        b.sets - a.sets || compareStrings(a.muscle_group, b.muscle_group),
-    );
-
-  const exercises: AnalyticsExerciseHighlightData[] = [
-    ...exercisesByKey.values(),
-  ]
-    .map((row) => ({
-      exercise_id: row.exercise_id,
-      days: row.dates.size,
-      sets: row.sets,
-      volume: row.volume_g / GRAMS_PER_KG,
-      max_weight: row.max_weight_g / GRAMS_PER_KG,
-      estimated_1rm: row.max_1rm_x40g / ONE_RM_SCALE,
-      reps: row.reps,
-      distance_km: row.distance_m / METERS_PER_KM,
-      duration_seconds: row.duration_seconds,
-      last_date: row.last_date,
-    }))
-    .sort(
-      (a, b) =>
-        b.sets - a.sets ||
-        compareStrings(b.last_date, a.last_date) ||
-        compareStrings(a.exercise_id, b.exercise_id),
-    );
+  metric_rows.sort((a, b) => compareStrings(a.local_date, b.local_date));
 
   const active_exercises: AnalyticsActiveExerciseData[] = [
     ...allTimeByExercise.entries(),
-  ]
-    .map(([exercise_id, info]) => ({
-      exercise_id,
-      last_date: info.last_date,
-      total_days: info.dates.size,
-    }))
-    .sort(
-      (a, b) =>
-        compareStrings(b.last_date, a.last_date) ||
-        b.total_days - a.total_days ||
-        compareStrings(a.exercise_id, b.exercise_id),
-    );
+  ].map(([exercise_id, info]) => ({
+    exercise_id,
+    last_date: info.last_date,
+    total_days: info.dates.size,
+  }));
 
-  return {
-    revision,
-    daily,
-    muscles,
-    exercises,
-    active_exercises,
-  };
+  return reduceAnalyticsOverview(
+    {
+      revision,
+      active_exercises,
+      exercise_meta: state.exercises.map((exercise) => ({
+        id: exercise.id,
+        muscle_group: exercise.muscle_group,
+        tracking_type: exercise.tracking_type,
+      })),
+      metric_rows,
+    },
+    { muscle: options.muscle },
+  );
 }
 
 /**

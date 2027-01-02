@@ -243,7 +243,7 @@ test('SQLiteと共有集計ロジックで全体概況・部位バランス・�
     );
     const revision = store.revision().value;
 
-    const storeOverview = store.analyticsOverview({});
+    const storeOverview = analytics.overview({});
     const pureOverview = buildAnalyticsOverview(state, revision, {});
 
     assert.deepEqual(storeOverview, pureOverview);
@@ -260,7 +260,7 @@ test('SQLiteと共有集計ロジックで全体概況・部位バランス・�
     assert.equal(storeOverview.daily[1]?.duration_seconds, 1500);
 
     // 部位フィルタ指定時もmusclesには期間全体の部位バランスが残る
-    const chestOverview = store.analyticsOverview({ muscle: '胸' });
+    const chestOverview = analytics.overview({ muscle: '胸' });
     const pureChestOverview = buildAnalyticsOverview(state, revision, {
       muscle: '胸',
     });

@@ -20,7 +20,7 @@ import type { LocalDate } from '../domain/values/LocalDate.js';
 import type { Revision } from '../domain/values/Revision.js';
 import type { YearMonth } from '../domain/values/YearMonth.js';
 import {
-  readAnalyticsOverview,
+  readAnalyticsOverviewSource,
   readAnalyticsSummary,
   readExerciseAnalyticsSource,
 } from './analyticsQueries.js';
@@ -120,8 +120,8 @@ export class Store implements BackendStore {
     return readAnalyticsSummary(this.orm, options);
   }
 
-  analyticsOverview(options: AnalyticsOverviewQueryOptions) {
-    return readAnalyticsOverview(this.orm, options);
+  analyticsOverviewSource(options: AnalyticsOverviewQueryOptions) {
+    return readAnalyticsOverviewSource(this.orm, options);
   }
 
   exerciseAnalyticsSource(exerciseId: string) {

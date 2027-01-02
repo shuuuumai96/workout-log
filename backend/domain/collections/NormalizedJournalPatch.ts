@@ -1,4 +1,7 @@
-import type { JournalPatch } from '../../../shared/journalChanges.js';
+import {
+  collectChangesScope,
+  type JournalPatch,
+} from '../../../shared/journalChanges.js';
 import type {
   AppState,
   MutationInspectPayload,
@@ -6,10 +9,6 @@ import type {
 import { RECORD_KEYS } from '../../../shared/state.js';
 import { normalizePatch } from '../../../shared/storagePrecision.js';
 import { validationError } from '../../errors.js';
-
-function uniqueStrings(values: Iterable<string>): string[] {
-  return [...new Set(values)];
-}
 
 function assertUniqueRecordIds(state: AppState): void {
   for (const key of RECORD_KEYS) {
@@ -54,41 +53,6 @@ export class NormalizedJournalPatch {
   }
 
   scope(): MutationInspectPayload {
-    return {
-      exercises: uniqueStrings(
-        [...this.before.exercises, ...this.after.exercises].map((r) => r.id),
-      ),
-      workouts: uniqueStrings(
-        [...this.before.workouts, ...this.after.workouts].map((r) => r.id),
-      ),
-      workout_exercises: uniqueStrings(
-        [...this.before.workout_exercises, ...this.after.workout_exercises].map(
-          (r) => r.id,
-        ),
-      ),
-      sets: uniqueStrings(
-        [...this.before.sets, ...this.after.sets].map((r) => r.id),
-      ),
-      workout_templates: uniqueStrings(
-        [...this.before.workout_templates, ...this.after.workout_templates].map(
-          (r) => r.id,
-        ),
-      ),
-      template_exercises: uniqueStrings(
-        [
-          ...this.before.template_exercises,
-          ...this.after.template_exercises,
-        ].map((r) => r.id),
-      ),
-      settings: uniqueStrings([
-        ...Object.keys(this.before.settings),
-        ...Object.keys(this.after.settings),
-      ]),
-      dates: uniqueStrings(
-        [...this.before.workouts, ...this.after.workouts].map(
-          (r) => r.local_date,
-        ),
-      ),
-    };
+    return collectChangesScope(this.toJournalPatch());
   }
 }

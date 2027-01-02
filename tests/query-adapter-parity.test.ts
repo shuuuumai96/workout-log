@@ -437,7 +437,7 @@ test('SQLite アダプタとローカルアダプタが全スコープ取得・�
     ];
 
     for (const [queryString, opts] of overviewCases) {
-      const sqlOverview = store.analyticsOverview({
+      const sqlOverview = analyticsService.overview({
         range: DateRange.fromRaw({ start: opts.start, end: opts.end }),
         muscle: opts.muscle,
       });
@@ -497,6 +497,94 @@ test('SQLite アダプタとローカルアダプタが全スコープ取得・�
     assert.deepEqual(
       localInspect.current.settings,
       sqlInspect.current.settings,
+    );
+
+    // 10. mutations: 冪等リトライ・同日衝突409・種目特性変更時の完了再計算カスケードの一致
+    const emptyPatch = {
+      exercises: [],
+      workouts: [],
+      workout_exercises: [],
+      sets: [],
+      workout_templates: [],
+      template_exercises: [],
+      settings: {},
+    };
+    const benchExercise = snapshot.state.exercises.find(
+      (item) => item.id === benchId,
+    )!;
+    const updatedBench = {
+      ...benchExercise,
+      equipment: 'machine' as const,
+      uses_assistance: true,
+    };
+    const traitPatch = {
+      mutation_id: '11111111-1111-4111-8111-111111111101',
+      before: { ...emptyPatch, exercises: [benchExercise] },
+      after: { ...emptyPatch, exercises: [updatedBench] },
+    };
+    const sqlTraitRevision = store.applyMutations(
+      traitPatch,
+      '別の変更と競合しました。',
+    ).value;
+    const localTraitResult = await engine.transport.request<{
+      revision: number;
+    }>(API_PATHS.mutations, traitPatch);
+
+    assert.equal(localTraitResult.revision, sqlTraitRevision);
+    const localTraitRetry = await engine.transport.request<{
+      revision: number;
+    }>(API_PATHS.mutations, traitPatch);
+
+    assert.equal(localTraitRetry.revision, sqlTraitRevision);
+    assert.deepEqual(
+      (
+        await engine.transport.request<typeof localRecord>(
+          `${API_PATHS.recordDay}?date=2026-11-08`,
+        )
+      ).sets.map((s) => ({ id: s.id, is_completed: s.is_completed })),
+      store
+        .recordDay(new LocalDate('2026-11-08'))
+        .sets.map((s) => ({ id: s.id, is_completed: s.is_completed })),
+    );
+
+    const existingWorkout = snapshot.state.workouts.find(
+      (item) => item.local_date === '2026-11-08',
+    )!;
+    const collisionPatch = {
+      mutation_id: '11111111-1111-4111-8111-111111111102',
+      before: emptyPatch,
+      after: {
+        ...emptyPatch,
+        workouts: [
+          {
+            ...existingWorkout,
+            id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa99',
+          },
+        ],
+      },
+    };
+    let sqlCollisionStatus = 0;
+
+    try {
+      store.applyMutations(collisionPatch, '別の変更と競合しました。');
+    } catch (error) {
+      sqlCollisionStatus =
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        error.code === 'CONFLICT'
+          ? 409
+          : 0;
+    }
+
+    assert.equal(sqlCollisionStatus, 409);
+    await assert.rejects(
+      () => engine.transport.request(API_PATHS.mutations, collisionPatch),
+      (error: unknown) =>
+        typeof error === 'object' &&
+        error !== null &&
+        'status' in error &&
+        error.status === 409,
     );
   } finally {
     store.close();
