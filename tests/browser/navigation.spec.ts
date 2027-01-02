@@ -55,11 +55,22 @@ test('長い画面と短い画面を切り替えても中央の表示位置が�
     .locator('.app-name')
     .evaluate((el) => el.getBoundingClientRect().left);
   const scrollArea = page.locator('.app-scroll');
+  const scrollAreaClientWidth = await scrollArea.evaluate(
+    (el) => el.clientWidth,
+  );
+  const scrollbarGutter = await scrollArea.evaluate(
+    (el) => getComputedStyle(el).scrollbarGutter,
+  );
   const scrollbarWidth = await scrollArea.evaluate(
     (el) => el.getBoundingClientRect().width - el.clientWidth,
   );
 
-  expect(scrollbarWidth).toBeGreaterThan(0);
+  expect(scrollbarGutter).toBe('stable');
+  // macOSのオーバーレイスクロールバーはレイアウト幅0pxのため、クラシックバー表示環境でのみ幅>0を検証する。
+  if (process.platform !== 'darwin') {
+    expect(scrollbarWidth).toBeGreaterThan(0);
+  }
+
   expect(
     await scrollArea.evaluate((el) => el.scrollHeight > el.clientHeight),
   ).toBe(true);
@@ -70,6 +81,9 @@ test('長い画面と短い画面を切り替えても中央の表示位置が�
   expect(
     await scrollArea.evaluate((el) => el.scrollHeight > el.clientHeight),
   ).toBe(false);
+  expect(await scrollArea.evaluate((el) => el.clientWidth)).toBe(
+    scrollAreaClientWidth,
+  );
   expect(
     await page
       .locator('.app-main')
