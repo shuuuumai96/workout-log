@@ -281,12 +281,12 @@ export type DeletedTemplateSnapshot = {
   index: number;
 };
 
-/** テンプレートと紐づく種目明細の復元用スナップショットを採取する。 */
-export function captureTemplateSnapshot(
-  state: AppState,
+/** テンプレートと紐づく種目明細を削除し、復元用スナップショットを原子的に返す。 */
+export function removeTemplate(
+  draft: AppState,
   templateId: string,
 ): DeletedTemplateSnapshot | null {
-  const index = state.workout_templates.findIndex(
+  const index = draft.workout_templates.findIndex(
     (row) => row.id === templateId,
   );
 
@@ -294,23 +294,23 @@ export function captureTemplateSnapshot(
     return null;
   }
 
-  const template = { ...state.workout_templates[index] };
-  const items = state.template_exercises
-    .filter((row) => row.template_id === templateId)
-    .sort((a, b) => a.order_index - b.order_index)
-    .map((row) => ({ ...row }));
+  const snapshot: DeletedTemplateSnapshot = {
+    template: { ...draft.workout_templates[index] },
+    items: draft.template_exercises
+      .filter((row) => row.template_id === templateId)
+      .sort((a, b) => a.order_index - b.order_index)
+      .map((row) => ({ ...row })),
+    index,
+  };
 
-  return { template, items, index };
-}
-
-/** テンプレートと紐づく種目明細を削除する。 */
-export function deleteTemplate(draft: AppState, templateId: string) {
   draft.workout_templates = draft.workout_templates.filter(
     (row) => row.id !== templateId,
   );
   draft.template_exercises = draft.template_exercises.filter(
     (row) => row.template_id !== templateId,
   );
+
+  return snapshot;
 }
 
 /** 削除直後のテンプレートと紐づく種目明細を元の位置へ冪等に復元する。 */

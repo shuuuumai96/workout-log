@@ -1,6 +1,9 @@
+import { useAtomValue, useSetAtom } from 'jotai';
 import { atom } from 'jotai/vanilla';
-import { localDate } from '../../../shared/domain';
+import { useEffect, useMemo } from 'react';
+import { localDate, shiftDate } from '../../../shared/domain';
 import type {
+  AppState,
   ExercisePreviousData,
   RecordDayData,
 } from '../../../shared/schemas';
@@ -10,9 +13,11 @@ import {
   dayLoadErrorsBaseAtom,
   errorMessage,
   journalAtom,
+  journalDataAtom,
   journalRevisionAtom,
   loadedDaysAtom,
   loadingDaysAtom,
+  previewBaseAtom,
 } from './journalCoreAtoms';
 import { fetchExerciseContext, fetchRecordDay } from './journalPersistence';
 import {
@@ -20,7 +25,11 @@ import {
   mergeDaySlice,
   type DayContext,
 } from './snapshotSlices';
-import { consumePreloadedRecordDay, writeCachedRecordDay } from './viewCache';
+import {
+  consumePreloadedRecordDay,
+  scheduleIdleTask,
+  writeCachedRecordDay,
+} from './viewCache';
 
 const MAX_CACHED_DAYS = 30;
 
@@ -238,3 +247,82 @@ export const ensureExerciseContextAtom = atom(
     }
   },
 );
+
+export type RecordDayState = {
+  data: AppState;
+  historySource: AppState;
+  context: DayContext | undefined;
+  loadError: string | undefined;
+  isLoaded: boolean;
+  isLoading: boolean;
+};
+
+/**
+ * 指定日だけに購読を絞って記録データ・コンテキスト・読込状態・遅延取得を束ねるフック。
+ * 他日のプリフェッチによる不要な再描画と、各画面での個別 Map/Set Atom 組み立てを防ぐ。
+ */
+export function useRecordDay(
+  date: string,
+  options?: { visible?: boolean; prefetchPrevious?: boolean },
+): RecordDayState {
+  const visible = options?.visible ?? true;
+  const prefetchPrevious = options?.prefetchPrevious ?? false;
+  const revision = useAtomValue(journalRevisionAtom);
+  const ensureDay = useSetAtom(ensureRecordDayAtom);
+
+  const dayContextAtom = useMemo(
+    () => atom((get) => get(dayContextsBaseAtom).get(date)),
+    [date],
+  );
+  const dayLoadErrorAtom = useMemo(
+    () => atom((get) => get(dayLoadErrorsBaseAtom).get(date)),
+    [date],
+  );
+  const dayLoadedAtom = useMemo(
+    () => atom((get) => get(loadedDaysAtom).has(date)),
+    [date],
+  );
+  const dayLoadingAtom = useMemo(
+    () => atom((get) => get(loadingDaysAtom).has(date)),
+    [date],
+  );
+  const dayDataAtom = useMemo(
+    () =>
+      atom((get) => {
+        const preview = get(previewBaseAtom);
+
+        if (preview?.date === date) {
+          return { data: preview.data, historySource: preview.historySource };
+        }
+
+        const data = get(journalDataAtom);
+
+        return { data, historySource: data };
+      }),
+    [date],
+  );
+
+  const context = useAtomValue(dayContextAtom);
+  const loadError = useAtomValue(dayLoadErrorAtom);
+  const isLoaded = useAtomValue(dayLoadedAtom);
+  const isLoading = useAtomValue(dayLoadingAtom);
+  const { data, historySource } = useAtomValue(dayDataAtom);
+
+  useEffect(() => {
+    if (!visible) {
+      return undefined;
+    }
+
+    void ensureDay(date);
+
+    if (!prefetchPrevious) {
+      return undefined;
+    }
+
+    return scheduleIdleTask(() => {
+      void ensureDay(shiftDate(date, -1));
+    });
+  }, [date, revision, visible, prefetchPrevious, ensureDay]);
+
+  return { data, historySource, context, loadError, isLoaded, isLoading };
+}

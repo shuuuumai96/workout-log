@@ -16,8 +16,6 @@ export { JournalLifecycle } from './JournalLifecycle';
 export { clearDraft, readDrafts, restoreDraft } from './draftStorage';
 
 export {
-  dayContextsAtom,
-  dayLoadErrorsAtom,
   exercisesAtom,
   journalDataAtom,
   journalDirtyAtom,
@@ -51,6 +49,8 @@ export {
 export {
   ensureExerciseContextAtom,
   ensureRecordDayAtom,
+  useRecordDay,
+  type RecordDayState,
 } from './recordDayAtoms';
 
 export {
@@ -71,12 +71,11 @@ export {
 
 export {
   applyTemplateToDate,
-  captureTemplateSnapshot,
   clonedSet,
   copyableSetValues,
   copyDayMenuToDate,
-  deleteTemplate,
   freshSet,
+  removeTemplate,
   restoreDeletedTemplate,
   saveSessionAsTemplate,
   saveTemplate,
@@ -103,6 +102,7 @@ export {
   dismissUndoToastAtom,
   showUndoToastAtom,
   undoToastAtom,
+  useUndoableAction,
   type ShowUndoToastInput,
   type UndoToastItem,
 } from './undoToastAtoms';

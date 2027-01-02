@@ -22,7 +22,7 @@ import {
 import {
   addToDate,
   applyTemplateToDate,
-  deleteTemplate,
+  removeTemplate,
   saveSessionAsTemplate,
   saveTemplate,
 } from '../frontend/src/journal/recordState';
@@ -144,7 +144,7 @@ describe('種目別の休憩時間記憶とテンプレート', () => {
     expect(savedId).toBeDefined();
     expect(state.workout_templates).toHaveLength(2);
 
-    deleteTemplate(state, templateId);
+    removeTemplate(state, templateId);
     expect(state.workout_templates).toHaveLength(1);
     expect(
       state.template_exercises.filter(

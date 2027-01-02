@@ -5,14 +5,13 @@ import type { AppState } from '../../../../shared/schemas';
 import { ItemMenu } from '../../components/ItemMenu';
 import { PageHeading } from '../../components/PageHeading';
 import {
-  captureTemplateSnapshot,
-  deleteTemplate,
   exercisesAtom,
+  removeTemplate,
   restoreDeletedTemplate,
   saveTemplate,
-  showUndoToastAtom,
   templateExercisesAtom,
   updateJournalAtom,
+  useUndoableAction,
   workoutTemplatesAtom,
   type DeletedTemplateSnapshot,
 } from '../../journal';
@@ -20,7 +19,6 @@ import {
   exerciseChoices,
   materializeExercise,
 } from '../../lib/exerciseCatalog';
-import { triggerHaptic } from '../../lib/nativeBridge';
 import { summarizeTemplates } from '../../lib/templateCatalog';
 import { TemplateForm } from './TemplateForm';
 
@@ -31,7 +29,6 @@ export function TemplateLibrary() {
   const templates = useAtomValue(workoutTemplatesAtom);
   const templateExercises = useAtomValue(templateExercisesAtom);
   const update = useSetAtom(updateJournalAtom);
-  const showUndoToast = useSetAtom(showUndoToastAtom);
   const [editing, setEditing] = useState<TemplateData | 'new' | null>(null);
   const exercisesById = useMemo(
     () => new Map(exercises.map((row) => [row.id, row])),
@@ -54,19 +51,17 @@ export function TemplateLibrary() {
     return matched ? matched.items.map(({ item }) => item) : [];
   }, [editing, templateSummaries]);
 
+  const runUndoable = useUndoableAction();
+
   function handleDeleteTemplate(template: TemplateData) {
     let snapshot: DeletedTemplateSnapshot | null = null;
 
-    triggerHaptic('medium');
     if (editing && editing !== 'new' && editing.id === template.id) {
       setEditing(null);
     }
 
     update((draft) => {
-      snapshot = captureTemplateSnapshot(draft, template.id);
-      if (snapshot) {
-        deleteTemplate(draft, template.id);
-      }
+      snapshot = removeTemplate(draft, template.id);
     });
 
     if (!snapshot) {
@@ -75,10 +70,9 @@ export function TemplateLibrary() {
 
     const captured = snapshot;
 
-    showUndoToast({
+    runUndoable({
       message: `「${template.name}」を削除しました`,
       onUndo: () => {
-        triggerHaptic('selection');
         update((draft) => {
           restoreDeletedTemplate(draft, captured);
         });

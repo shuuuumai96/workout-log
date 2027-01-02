@@ -1,5 +1,5 @@
 import { Button } from 'konsta/react';
-import { atom, useAtomValue, useSetAtom } from 'jotai';
+import { useSetAtom } from 'jotai';
 import {
   lazy,
   Suspense,
@@ -20,21 +20,14 @@ import { RecordBodySkeleton } from '../../components/LoadingSkeleton';
 import { RetryAlert } from '../../components/RetryAlert';
 import {
   applyTemplateToDate,
-  dayContextsAtom,
-  dayLoadErrorsAtom,
   ensureExerciseContextAtom,
   ensureRecordDayAtom,
-  journalDataAtom,
-  journalRevisionAtom,
-  loadedRecordDaysAtom,
-  loadingRecordDaysAtom,
-  recordPreviewAtom,
-  scheduleIdleTask,
-  showUndoToastAtom,
   stageRecordAtom,
   updateRecordAtom,
   updateSetAtom,
   updateWorkoutNotesAtom,
+  useRecordDay,
+  useUndoableAction,
   type UpdateJournal,
   type UpdateSet,
 } from '../../journal';
@@ -64,17 +57,13 @@ import {
 } from './recordDay';
 import {
   appendSetToLink,
-  captureWorkoutExerciseSnapshot,
-  captureWorkoutSessionSnapshot,
-  deleteSetFromDraft,
-  deleteWorkoutExercise,
-  deleteWorkoutSession,
+  removeSetFromDraft,
+  removeWorkoutExercise,
+  removeWorkoutSession,
   restoreDeletedSet,
   restoreDeletedWorkoutExercise,
   restoreDeletedWorkoutSession,
   updateExerciseRestSeconds,
-  type DeletedWorkoutExerciseSnapshot,
-  type DeletedWorkoutSessionSnapshot,
 } from './recordMutations';
 import {
   WEIGHT_UNITS,
@@ -117,52 +106,21 @@ export default function Record({
     onClose: () => void;
   }) => ReactNode;
 }) {
-  const revision = useAtomValue(journalRevisionAtom);
   const ensureDay = useSetAtom(ensureRecordDayAtom);
   const ensureExerciseContext = useSetAtom(ensureExerciseContextAtom);
-  // 対象日だけに購読を絞り、前日プリフェッチなど他日の読込状態変化で表示中の記録画面を再描画しない。
-  const dayContextAtom = useMemo(
-    () => atom((get) => get(dayContextsAtom).get(date)),
-    [date],
-  );
-  const dayLoadErrorAtom = useMemo(
-    () => atom((get) => get(dayLoadErrorsAtom).get(date)),
-    [date],
-  );
-  const dayLoadedAtom = useMemo(
-    () => atom((get) => get(loadedRecordDaysAtom).has(date)),
-    [date],
-  );
-  const dayLoadingAtom = useMemo(
-    () => atom((get) => get(loadingRecordDaysAtom).has(date)),
-    [date],
-  );
-  const dayContext = useAtomValue(dayContextAtom);
-  const dayLoadError = useAtomValue(dayLoadErrorAtom);
-  const isDayLoaded = useAtomValue(dayLoadedAtom);
-  const isDayLoading = useAtomValue(dayLoadingAtom);
-
-  const dayDataAtom = useMemo(
-    () =>
-      atom((get) => {
-        const preview = get(recordPreviewAtom);
-
-        if (preview?.date === date) {
-          return preview;
-        }
-
-        const data = get(journalDataAtom);
-
-        return { data, historySource: data };
-      }),
-    [date],
-  );
-  const { data, historySource } = useAtomValue(dayDataAtom);
+  const {
+    data,
+    historySource,
+    context: dayContext,
+    loadError: dayLoadError,
+    isLoaded: isDayLoaded,
+    isLoading: isDayLoading,
+  } = useRecordDay(date, { visible, prefetchPrevious: true });
   const changeRecord = useSetAtom(updateRecordAtom);
   const stageRecord = useSetAtom(stageRecordAtom);
   const changeSet = useSetAtom(updateSetAtom);
   const changeWorkoutNotes = useSetAtom(updateWorkoutNotesAtom);
-  const showUndoToast = useSetAtom(showUndoToastAtom);
+  const runUndoable = useUndoableAction();
   const update = useCallback<UpdateJournal>(
     (change) => changeRecord(date, change),
     [date, changeRecord],
@@ -241,19 +199,11 @@ export default function Record({
 
   const handleDeleteSet = useCallback(
     (set: SetData, exercise: ExerciseRecord) => {
-      triggerHaptic('medium');
       const deletedDate = date;
       let snapshot: SetData | null = null;
 
       update((draft) => {
-        const target = draft.sets.find((row) => row.id === set.id);
-
-        if (!target) {
-          return;
-        }
-
-        snapshot = { ...target };
-        deleteSetFromDraft(draft, target.id);
+        snapshot = removeSetFromDraft(draft, set.id);
       });
 
       if (!snapshot) {
@@ -262,17 +212,16 @@ export default function Record({
 
       const restored = snapshot;
 
-      showUndoToast({
+      runUndoable({
         message: `${exercise.name}のセットを削除しました`,
         onUndo: () => {
-          triggerHaptic('selection');
           changeRecord(deletedDate, (draft) => {
             restoreDeletedSet(draft, restored);
           });
         },
       });
     },
-    [date, update, changeRecord, showUndoToast],
+    [date, update, changeRecord, runUndoable],
   );
 
   const handleDeleteExercise = useCallback(
@@ -287,14 +236,10 @@ export default function Record({
         ? `${entry.exercise.name}（${entry.occurrenceLabel}）`
         : entry.exercise.name;
       const deletedDate = date;
-      let snapshot: DeletedWorkoutExerciseSnapshot | null = null;
+      let snapshot: ReturnType<typeof removeWorkoutExercise> = null;
 
-      triggerHaptic('medium');
       update((draft) => {
-        snapshot = captureWorkoutExerciseSnapshot(draft, linkId);
-        if (snapshot) {
-          deleteWorkoutExercise(draft, linkId);
-        }
+        snapshot = removeWorkoutExercise(draft, linkId);
       });
 
       if (!snapshot) {
@@ -303,17 +248,16 @@ export default function Record({
 
       const captured = snapshot;
 
-      showUndoToast({
+      runUndoable({
         message: `${panelTitle}を削除しました`,
         onUndo: () => {
-          triggerHaptic('selection');
           changeRecord(deletedDate, (draft) => {
             restoreDeletedWorkoutExercise(draft, captured);
           });
         },
       });
     },
-    [date, update, changeRecord, showUndoToast],
+    [date, update, changeRecord, runUndoable],
   );
 
   const editorContextValue = useMemo(
@@ -352,18 +296,6 @@ export default function Record({
   const activateLink = useCallback((linkId: string) => {
     setActiveLinkId(linkId);
   }, []);
-
-  useEffect(() => {
-    if (!visible) {
-      return;
-    }
-
-    void ensureDay(date);
-
-    return scheduleIdleTask(() => {
-      void ensureDay(shiftDate(date, -1));
-    });
-  }, [date, revision, visible, ensureDay]);
 
   const dayIndex = useMemo(
     () =>
@@ -530,14 +462,10 @@ export default function Record({
 
     const targetWorkoutId = workout.id;
     const deletedDate = date;
-    let snapshot: DeletedWorkoutSessionSnapshot | null = null;
+    let snapshot: ReturnType<typeof removeWorkoutSession> = null;
 
-    triggerHaptic('medium');
     update((draft) => {
-      snapshot = captureWorkoutSessionSnapshot(draft, targetWorkoutId);
-      if (snapshot) {
-        deleteWorkoutSession(draft, targetWorkoutId);
-      }
+      snapshot = removeWorkoutSession(draft, targetWorkoutId);
     });
 
     if (!snapshot) {
@@ -546,16 +474,15 @@ export default function Record({
 
     const captured = snapshot;
 
-    showUndoToast({
+    runUndoable({
       message: `${dateLabel(deletedDate)}の記録を削除しました`,
       onUndo: () => {
-        triggerHaptic('selection');
         changeRecord(deletedDate, (draft) => {
           restoreDeletedWorkoutSession(draft, captured);
         });
       },
     });
-  }, [workout, date, update, changeRecord, showUndoToast]);
+  }, [workout, date, update, changeRecord, runUndoable]);
 
   useEffect(() => {
     setActiveLinkId(
@@ -708,10 +635,6 @@ export default function Record({
                   workout={workout}
                   entries={entries}
                   lastUsed={dayContext?.lastUsed ?? {}}
-                  unit={unit}
-                  timeUnit={timeUnit}
-                  update={update}
-                  updateSet={updateSet}
                   onDateChange={onDateChange}
                   onActivateLink={setActiveLinkId}
                   onOpenExerciseAnalysis={onOpenExerciseAnalysis}
@@ -721,7 +644,6 @@ export default function Record({
                     )
                   }
                   renderMenuBoard={renderMenuBoard}
-                  onClose={closeSheet}
                 />
               </>
             )}

@@ -23,13 +23,11 @@ import type { SetData } from '../shared/schemas.js';
 import { emptyState } from '../shared/state.js';
 import { createLocalApiEngine } from '../frontend/src/lib/inMemoryApiEngine.js';
 import {
-  captureWorkoutSessionSnapshot,
-  deleteWorkoutSession,
+  removeWorkoutSession,
   restoreDeletedWorkoutSession,
 } from '../frontend/src/features/record/recordMutations.js';
 import {
-  captureTemplateSnapshot,
-  deleteTemplate,
+  removeTemplate,
   restoreDeletedTemplate,
 } from '../frontend/src/journal/recordState.js';
 
@@ -1021,14 +1019,8 @@ test('物理削除後のUndo再挿入がSQLiteとローカルAPIエンジンの�
 
   // 1. セッションとテンプレートを物理削除
   const deletedState = structuredClone(base);
-  const sessionSnap = captureWorkoutSessionSnapshot(
-    deletedState,
-    base.workouts[0].id,
-  )!;
-  const tplSnap = captureTemplateSnapshot(deletedState, tpl.id)!;
-
-  deleteWorkoutSession(deletedState, base.workouts[0].id);
-  deleteTemplate(deletedState, tpl.id);
+  const sessionSnap = removeWorkoutSession(deletedState, base.workouts[0].id)!;
+  const tplSnap = removeTemplate(deletedState, tpl.id)!;
 
   const deletePatch = journalChanges(base, deletedState);
   const deleteMutation = {

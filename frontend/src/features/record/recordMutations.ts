@@ -117,13 +117,18 @@ export function stepSetReps(set: SetData, direction: -1 | 1): number {
   );
 }
 
-/** セットを削除し、同一種目枠の残存セット番号を 0 始まりへ詰める。 */
-export function deleteSetFromDraft(draft: AppState, setId: string) {
+/** セットを削除して同一種目枠の残存セット番号を 0 始まりへ詰め、復元用スナップショットを返す。 */
+export function removeSetFromDraft(
+  draft: AppState,
+  setId: string,
+): SetData | null {
   const target = draft.sets.find((row) => row.id === setId);
 
   if (!target) {
-    return;
+    return null;
   }
+
+  const snapshot = { ...target };
 
   draft.sets = draft.sets.filter((row) => row.id !== setId);
   const siblings = draft.sets
@@ -133,6 +138,8 @@ export function deleteSetFromDraft(draft: AppState, setId: string) {
   siblings.forEach((row, index) => {
     row.set_index = index;
   });
+
+  return snapshot;
 }
 
 /** 削除直後のセットを元の位置へ冪等に復元し、同一種目枠の `set_index` を再採番する。 */
@@ -282,39 +289,32 @@ export type DeletedWorkoutExerciseSnapshot = {
   supersetPair?: SupersetPair;
 };
 
-/** 実施種目枠と配下セット・スーパーセット紐付けの復元用スナップショットを採取する。 */
-export function captureWorkoutExerciseSnapshot(
-  state: AppState,
+/**
+ * 実施種目枠とその配下セット・スーパーセット紐付けを削除し、残存種目の順序を詰めて
+ * 復元用スナップショットを原子的に返す。
+ */
+export function removeWorkoutExercise(
+  draft: AppState,
   linkId: string,
 ): DeletedWorkoutExerciseSnapshot | null {
-  const link = state.workout_exercises.find((row) => row.id === linkId);
-
-  if (!link) {
-    return null;
-  }
-
-  const sets = state.sets
-    .filter((row) => row.workout_exercise_id === linkId)
-    .sort((a, b) => a.set_index - b.set_index)
-    .map((row) => ({ ...row }));
-  const pair = readSupersetPairs(state.settings, link.session_id).find(
-    ([a, b]) => a === linkId || b === linkId,
-  );
-
-  return {
-    link: { ...link },
-    sets,
-    supersetPair: pair ? [pair[0], pair[1]] : undefined,
-  };
-}
-
-/** 実施種目枠とその配下セット・スーパーセット紐付けを削除し、残存種目の順序を詰める。 */
-export function deleteWorkoutExercise(draft: AppState, linkId: string) {
   const target = draft.workout_exercises.find((row) => row.id === linkId);
 
   if (!target) {
-    return;
+    return null;
   }
+
+  const sets = draft.sets
+    .filter((row) => row.workout_exercise_id === linkId)
+    .sort((a, b) => a.set_index - b.set_index)
+    .map((row) => ({ ...row }));
+  const pair = readSupersetPairs(draft.settings, target.session_id).find(
+    ([a, b]) => a === linkId || b === linkId,
+  );
+  const snapshot: DeletedWorkoutExerciseSnapshot = {
+    link: { ...target },
+    sets,
+    supersetPair: pair ? [pair[0], pair[1]] : undefined,
+  };
 
   draft.workout_exercises = draft.workout_exercises.filter(
     (row) => row.id !== linkId,
@@ -329,6 +329,8 @@ export function deleteWorkoutExercise(draft: AppState, linkId: string) {
   remaining.forEach((row, index) => {
     row.order_index = index;
   });
+
+  return snapshot;
 }
 
 /** 削除直後の実施種目枠・配下セット・スーパーセット紐付けを元の順序へ冪等に復元する。 */
@@ -398,45 +400,38 @@ export type DeletedWorkoutSessionSnapshot = {
   supersetPairs: SupersetPair[];
 };
 
-/** 1日分のトレーニング記録と配下データ・スーパーセット設定の復元用スナップショットを採取する。 */
-export function captureWorkoutSessionSnapshot(
-  state: AppState,
+/**
+ * 1日分のトレーニング記録と配下の全実施種目・全セット・スーパーセット設定を削除し、
+ * 復元用スナップショットを原子的に返す。
+ */
+export function removeWorkoutSession(
+  draft: AppState,
   workoutId: string,
 ): DeletedWorkoutSessionSnapshot | null {
-  const workout = state.workouts.find((row) => row.id === workoutId);
+  const workout = draft.workouts.find((row) => row.id === workoutId);
 
   if (!workout) {
     return null;
   }
 
-  const links = state.workout_exercises
+  const links = draft.workout_exercises
     .filter((row) => row.session_id === workoutId)
     .sort((a, b) => a.order_index - b.order_index)
     .map((row) => ({ ...row }));
   const linkIds = new Set(links.map((row) => row.id));
-  const sets = state.sets
+  const sets = draft.sets
     .filter((row) => linkIds.has(row.workout_exercise_id))
     .sort((a, b) => a.set_index - b.set_index)
     .map((row) => ({ ...row }));
-  const supersetPairs = readSupersetPairs(state.settings, workoutId).map(
+  const supersetPairs = readSupersetPairs(draft.settings, workoutId).map(
     ([a, b]): SupersetPair => [a, b],
   );
-
-  return {
+  const snapshot: DeletedWorkoutSessionSnapshot = {
     workout: { ...workout },
     links,
     sets,
     supersetPairs,
   };
-}
-
-/** 1日分のトレーニング記録と配下の全実施種目・全セット・スーパーセット設定を孤児なく削除する。 */
-export function deleteWorkoutSession(draft: AppState, workoutId: string) {
-  const linkIds = new Set(
-    draft.workout_exercises
-      .filter((row) => row.session_id === workoutId)
-      .map((row) => row.id),
-  );
 
   draft.sets = draft.sets.filter(
     (row) => !linkIds.has(row.workout_exercise_id),
@@ -446,6 +441,8 @@ export function deleteWorkoutSession(draft: AppState, workoutId: string) {
   );
   draft.workouts = draft.workouts.filter((row) => row.id !== workoutId);
   clearSessionSupersets(draft.settings, workoutId);
+
+  return snapshot;
 }
 
 /** 削除直後の1日分のトレーニング記録を、同日重複と参照不整合を防ぎつつ冪等に復元する。 */

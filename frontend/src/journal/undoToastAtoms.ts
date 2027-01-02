@@ -1,4 +1,7 @@
+import { useSetAtom } from 'jotai';
 import { atom } from 'jotai/vanilla';
+import { useCallback, useEffect, useRef } from 'react';
+import { triggerHaptic } from '../lib/nativeBridge';
 
 export type UndoToastItem = {
   id: number;
@@ -47,3 +50,41 @@ export const dismissUndoToastAtom = atom(null, (get, set, id?: number) => {
     set(undoToastBaseAtom, null);
   }
 });
+
+/**
+ * ワンタップ削除＋ハプティクス＋Undo トースト通知を単一の窓口にまとめるフック。
+ * ローカル状態（例: `TemplateForm`）を復元する場合は `dismissOnUnmount: true` を指定すると、
+ * コンポーネント離脱時に未消去のトーストを自動で閉じる。
+ */
+export function useUndoableAction(options?: { dismissOnUnmount?: boolean }) {
+  const showUndoToast = useSetAtom(showUndoToastAtom);
+  const dismissUndoToast = useSetAtom(dismissUndoToastAtom);
+  const lastIdRef = useRef<number | null>(null);
+  const dismissOnUnmount = options?.dismissOnUnmount ?? false;
+
+  useEffect(() => {
+    if (!dismissOnUnmount) {
+      return undefined;
+    }
+
+    return () => {
+      if (lastIdRef.current !== null) {
+        dismissUndoToast(lastIdRef.current);
+      }
+    };
+  }, [dismissOnUnmount, dismissUndoToast]);
+
+  return useCallback(
+    (input: ShowUndoToastInput) => {
+      triggerHaptic('medium');
+      lastIdRef.current = showUndoToast({
+        ...input,
+        onUndo: () => {
+          triggerHaptic('selection');
+          input.onUndo();
+        },
+      });
+    },
+    [showUndoToast],
+  );
+}

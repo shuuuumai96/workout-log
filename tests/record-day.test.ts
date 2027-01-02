@@ -13,11 +13,9 @@ import {
 } from '../frontend/src/features/record/recordDay';
 import {
   buildSetFieldSpec,
-  captureWorkoutExerciseSnapshot,
-  captureWorkoutSessionSnapshot,
-  deleteSetFromDraft,
-  deleteWorkoutExercise,
-  deleteWorkoutSession,
+  removeSetFromDraft,
+  removeWorkoutExercise,
+  removeWorkoutSession,
   prependWarmupSets,
   reorderExerciseSets,
   reorderWorkoutExercises,
@@ -31,11 +29,10 @@ import {
   updateExerciseRestSeconds,
 } from '../frontend/src/features/record/recordMutations';
 import {
-  captureTemplateSnapshot,
   clonedSet,
   copyableSetValues,
   copyDayMenuToDate,
-  deleteTemplate,
+  removeTemplate,
   restoreDeletedTemplate,
   selectExerciseOnDate,
 } from '../frontend/src/journal/recordState';
@@ -315,9 +312,9 @@ test('recordMutations は境界外操作・孤児復元・重複復元・セッ�
   );
 
   // セット削除と冪等復元・親リンク欠落時の孤児復元拒否
-  const snapshot = { ...set1 };
+  const snapshot = removeSetFromDraft(draft, set1.id)!;
 
-  deleteSetFromDraft(draft, snapshot.id);
+  assert.ok(snapshot);
   assert.equal(draft.sets.length, 1);
   assert.equal(draft.sets[0].set_index, 0);
 
@@ -360,11 +357,11 @@ test('recordMutations は境界外操作・孤児復元・重複復元・セッ�
   toggleSupersetPair(draft.settings, workout.id, link.id, secondLink.id);
   assert.equal(reorderWorkoutExercises(draft, workout.id, 0, -1), false);
   assert.equal(reorderWorkoutExercises(draft, workout.id, 0, 1), true);
-  deleteWorkoutExercise(draft, secondLink.id);
+  removeWorkoutExercise(draft, secondLink.id);
   assert.deepEqual(readSupersetPairs(draft.settings, workout.id), []);
 
   // セッション削除は配下リンク・セット・スーパーセットを孤児なく全消去
-  deleteWorkoutSession(draft, workout.id);
+  removeWorkoutSession(draft, workout.id);
   assert.equal(draft.workouts.length, 0);
   assert.equal(draft.workout_exercises.length, 0);
   assert.equal(draft.sets.length, 0);
@@ -709,10 +706,9 @@ test('実施種目・日別記録・テンプレートの削除スナップシ�
   toggleSupersetPair(draft.settings, workout.id, link1.id, link2.id);
 
   // 1. 実施種目の削除と復元（元の位置・セット・スーパーセット紐付けを復元し、二重復元は拒否）
-  const exSnapshot = captureWorkoutExerciseSnapshot(draft, link2.id)!;
+  const exSnapshot = removeWorkoutExercise(draft, link2.id)!;
 
   assert.ok(exSnapshot);
-  deleteWorkoutExercise(draft, link2.id);
   assert.deepEqual(
     draft.workout_exercises
       .sort((a, b) => a.order_index - b.order_index)
@@ -742,7 +738,7 @@ test('実施種目・日別記録・テンプレートの削除スナップシ�
   ]);
 
   // 2. パートナーが別種目と新しくスーパーセットを組んでいた場合は上書きしない
-  deleteWorkoutExercise(draft, link2.id);
+  removeWorkoutExercise(draft, link2.id);
   toggleSupersetPair(draft.settings, workout.id, link1.id, link3.id);
   assert.equal(restoreDeletedWorkoutExercise(draft, exSnapshot), true);
   assert.deepEqual(readSupersetPairs(draft.settings, workout.id), [
@@ -751,10 +747,9 @@ test('実施種目・日別記録・テンプレートの削除スナップシ�
 
   // 3. 1日分の記録削除と復元（メモ・全種目・全セット・スーパーセット復元、同日重複と二重復元を拒否）
   workout.notes = '好調だった';
-  const sessionSnapshot = captureWorkoutSessionSnapshot(draft, workout.id)!;
+  const sessionSnapshot = removeWorkoutSession(draft, workout.id)!;
 
   assert.ok(sessionSnapshot);
-  deleteWorkoutSession(draft, workout.id);
   assert.equal(draft.workouts.length, 0);
   assert.equal(draft.workout_exercises.length, 0);
   assert.equal(draft.sets.length, 0);
@@ -805,10 +800,9 @@ test('実施種目・日別記録・テンプレートの削除スナップシ�
   draft.workout_templates.push(tpl1, tpl2);
   draft.template_exercises.push(tplItem1);
 
-  const tplSnapshot = captureTemplateSnapshot(draft, tpl1.id)!;
+  const tplSnapshot = removeTemplate(draft, tpl1.id)!;
 
   assert.ok(tplSnapshot);
-  deleteTemplate(draft, tpl1.id);
   assert.deepEqual(
     draft.workout_templates.map((row) => row.id),
     [tpl2.id],

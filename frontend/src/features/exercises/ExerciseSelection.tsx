@@ -1,6 +1,6 @@
 import { Block, Button, Chip, List, ListItem } from 'konsta/react';
-import { useAtomValue, useSetAtom } from 'jotai';
-import { useEffect, useMemo, useState } from 'react';
+import { useSetAtom } from 'jotai';
+import { useMemo, useState } from 'react';
 import type { ExerciseRecord } from '../../../../shared/schemas';
 import { ChevronIcon } from '../../components/Icons';
 import { PageHeading } from '../../components/PageHeading';
@@ -20,13 +20,9 @@ import {
 } from '../../lib/labels';
 import {
   applyTemplateToDate,
-  dayContextsAtom,
-  ensureRecordDayAtom,
-  journalDataAtom,
-  journalRevisionAtom,
-  recordPreviewAtom,
   selectExerciseOnDate,
   stageRecordAtom,
+  useRecordDay,
 } from '../../journal';
 
 const COLLAPSED_EXERCISE_COUNT = 3;
@@ -74,17 +70,8 @@ export default function ExerciseSelection({
   onBack: () => void;
   onSelected: (linkId: string) => void;
 }) {
-  const baseData = useAtomValue(journalDataAtom);
-  const preview = useAtomValue(recordPreviewAtom);
-  const data = preview?.date === date ? preview.data : baseData;
-  const revision = useAtomValue(journalRevisionAtom);
-  const ensureDay = useSetAtom(ensureRecordDayAtom);
-  const dayContexts = useAtomValue(dayContextsAtom);
+  const { data, context: dayContext } = useRecordDay(date);
   const stageRecord = useSetAtom(stageRecordAtom);
-
-  useEffect(() => {
-    void ensureDay(date);
-  }, [date, revision, ensureDay]);
   const [query, setQuery] = useState('');
   const [muscle, setMuscle] = useState('');
   const [expanded, setExpanded] = useState(() => new Set<string>());
@@ -101,7 +88,7 @@ export default function ExerciseSelection({
       })),
     [data.exercises],
   );
-  const serverLastUsed = dayContexts.get(date)?.lastUsed;
+  const serverLastUsed = dayContext?.lastUsed;
   const { lastUsed, completedOnDate } = useMemo(() => {
     const local = exerciseActivity(data, date);
     const mergedLastUsed = new Map<string, string>(

@@ -3,22 +3,17 @@ import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { hasSetInput } from '../../../../shared/recordContent';
 import type { AppState, WorkoutRecord } from '../../../../shared/schemas';
 import { BottomSheet } from '../../components/BottomSheet';
-import {
-  saveSessionAsTemplate,
-  type UpdateJournal,
-  type UpdateSet,
-} from '../../journal';
+import { saveSessionAsTemplate } from '../../journal';
 import { dateLabel } from '../../lib/dates';
 import { materializeExercise } from '../../lib/exerciseCatalog';
 import type { RecordExercise } from './recordDay';
-import type { ActiveRecordSheet } from './RecordEditorContext';
+import { useRecordEditor, type ActiveRecordSheet } from './RecordEditorContext';
 import {
   replaceWorkoutExercise,
   saveExerciseNote,
   saveExerciseSettingNote,
 } from './recordMutations';
 import { SetDetailSheet } from './SetDetailSheet';
-import type { TimeUnit, WeightUnit } from './setPresentation';
 
 const MoveWorkoutSheet = lazy(() =>
   import('./MoveWorkoutSheet').then((module) => ({
@@ -148,16 +143,11 @@ export function RecordSheetHost({
   workout,
   entries,
   lastUsed,
-  unit,
-  timeUnit,
-  update,
-  updateSet,
   onDateChange,
   onActivateLink,
   onOpenExerciseAnalysis,
   onTemplateSaved,
   renderMenuBoard,
-  onClose,
 }: {
   activeSheet: ActiveRecordSheet | null;
   date: string;
@@ -165,10 +155,6 @@ export function RecordSheetHost({
   workout: WorkoutRecord | undefined;
   entries: readonly RecordExercise[];
   lastUsed: Readonly<Record<string, string>>;
-  unit: WeightUnit;
-  timeUnit: TimeUnit;
-  update: UpdateJournal;
-  updateSet: UpdateSet;
   onDateChange: (date: string) => void;
   onActivateLink: (linkId: string) => void;
   onOpenExerciseAnalysis?: (exerciseId: string) => void;
@@ -178,8 +164,12 @@ export function RecordSheetHost({
     onApplied: (firstLinkId: string) => void;
     onClose: () => void;
   }) => ReactNode;
-  onClose: () => void;
 }) {
+  const {
+    meta: { unit, timeUnit },
+    actions: { update, updateSet, closeSheet: onClose },
+  } = useRecordEditor();
+
   if (!activeSheet) {
     return null;
   }

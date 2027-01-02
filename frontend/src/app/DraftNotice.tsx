@@ -7,17 +7,16 @@ import {
   journalReadyAtom,
   restoreDraft,
   resumeDraftAtom,
-  showUndoToastAtom,
   useStoredDrafts,
+  useUndoableAction,
 } from '../journal';
 import { isStorageConstraintError, logClassifiedError } from '../lib/logger';
-import { triggerHaptic } from '../lib/nativeBridge';
 
 export function DraftNotice() {
   const ready = useAtomValue(journalReadyAtom);
   const dirty = useAtomValue(journalDirtyAtom);
   const resumeDraft = useSetAtom(resumeDraftAtom);
-  const showUndoToast = useSetAtom(showUndoToastAtom);
+  const runUndoable = useUndoableAction();
   const [selectedKey, setSelectedKey] = useState('');
   const enabled = ready && !dirty;
   const { drafts, refresh } = useStoredDrafts(enabled);
@@ -35,13 +34,11 @@ export function DraftNotice() {
   function handleDiscard() {
     const discarded = { ...draft };
 
-    triggerHaptic('medium');
     clearDraft(discarded);
     refresh();
-    showUndoToast({
+    runUndoable({
       message: '下書きを破棄しました',
       onUndo: () => {
-        triggerHaptic('selection');
         try {
           if (restoreDraft(discarded)) {
             refresh();
