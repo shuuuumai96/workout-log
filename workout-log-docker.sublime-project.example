@@ -1,0 +1,217 @@
+{
+  "folders": [
+    {
+      "path": ".",
+      "folder_exclude_patterns": [
+        "node_modules",
+        "dist",
+        ".git",
+        ".jj",
+        "test-results"
+      ]
+    }
+  ],
+  "settings": {
+    "lsp_format_on_save": false,
+    "LSP": {
+      "LSP-typescript": {
+        "enabled": false
+      },
+      "LSP-eslint": {
+        "enabled": false
+      },
+      "LSP-oxlint": {
+        "enabled": false
+      },
+      "typescript-7-docker": {
+        "enabled": true,
+        "command": [
+          "docker",
+          "compose",
+          "--project-directory",
+          "${project_path}",
+          "-f",
+          "${project_path}/compose.dev.yaml",
+          "exec",
+          "-T",
+          "api",
+          "bun",
+          "tools/docker-lsp-bridge.ts",
+          "${project_path}",
+          "--",
+          "./node_modules/.bin/tsc",
+          "--lsp",
+          "--stdio"
+        ],
+        "selector": "source.js, source.jsx, source.ts, source.tsx",
+        "schemes": ["file", "buffer"],
+        "disabled_capabilities": {
+          "documentFormattingProvider": true,
+          "documentRangeFormattingProvider": true
+        }
+      },
+      "oxlint-docker": {
+        "enabled": true,
+        "command": [
+          "docker",
+          "compose",
+          "--project-directory",
+          "${project_path}",
+          "-f",
+          "${project_path}/compose.dev.yaml",
+          "exec",
+          "-T",
+          "api",
+          "bun",
+          "tools/docker-lsp-bridge.ts",
+          "${project_path}",
+          "--",
+          "./node_modules/.bin/oxlint",
+          "--lsp"
+        ],
+        "selector": "source.js, source.jsx, source.ts, source.tsx",
+        "schemes": ["file"],
+        "settings": {
+          "oxc_language_server": {
+            "run": "onType",
+            "typeAware": true,
+            "unusedDisableDirectives": "deny"
+          }
+        }
+      }
+    }
+  },
+  "build_systems": [
+    {
+      "name": "Workout Log (Docker)",
+      "working_dir": "${project_path}",
+      "cmd": [
+        "docker",
+        "compose",
+        "-f",
+        "compose.dev.yaml",
+        "exec",
+        "-T",
+        "api",
+        "bun",
+        "run",
+        "check"
+      ],
+      "variants": [
+        {
+          "name": "docker: up",
+          "cmd": ["docker", "compose", "-f", "compose.dev.yaml", "up", "-d"]
+        },
+        {
+          "name": "docker: down",
+          "cmd": ["docker", "compose", "-f", "compose.dev.yaml", "down"]
+        },
+        {
+          "name": "typecheck",
+          "cmd": [
+            "docker",
+            "compose",
+            "-f",
+            "compose.dev.yaml",
+            "exec",
+            "-T",
+            "api",
+            "bun",
+            "run",
+            "typecheck"
+          ]
+        },
+        {
+          "name": "lint",
+          "cmd": [
+            "docker",
+            "compose",
+            "-f",
+            "compose.dev.yaml",
+            "exec",
+            "-T",
+            "api",
+            "bun",
+            "run",
+            "lint"
+          ]
+        },
+        {
+          "name": "lint:correctness (oxlint)",
+          "cmd": [
+            "docker",
+            "compose",
+            "-f",
+            "compose.dev.yaml",
+            "exec",
+            "-T",
+            "api",
+            "bun",
+            "run",
+            "lint:correctness"
+          ]
+        },
+        {
+          "name": "lint:readability (eslint)",
+          "cmd": [
+            "docker",
+            "compose",
+            "-f",
+            "compose.dev.yaml",
+            "exec",
+            "-T",
+            "api",
+            "bun",
+            "run",
+            "lint:readability"
+          ]
+        },
+        {
+          "name": "lint:fix",
+          "cmd": [
+            "docker",
+            "compose",
+            "-f",
+            "compose.dev.yaml",
+            "exec",
+            "-T",
+            "api",
+            "bun",
+            "run",
+            "lint:fix"
+          ]
+        },
+        {
+          "name": "format:check (prettier)",
+          "cmd": [
+            "docker",
+            "compose",
+            "-f",
+            "compose.dev.yaml",
+            "exec",
+            "-T",
+            "api",
+            "bun",
+            "run",
+            "format:check"
+          ]
+        },
+        {
+          "name": "format (prettier)",
+          "cmd": [
+            "docker",
+            "compose",
+            "-f",
+            "compose.dev.yaml",
+            "exec",
+            "-T",
+            "api",
+            "bun",
+            "run",
+            "format"
+          ]
+        }
+      ]
+    }
+  ]
+}

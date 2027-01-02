@@ -44,6 +44,16 @@ docker compose -f compose.dev.yaml run --rm e2e
 
 `.devcontainer/devcontainer.json` を用意しています。VS Code などの対応エディタでリポジトリを開き **「Reopen in Container」** を選ぶと、ホストに Bun や `node_modules` を置かずに TypeScript 補完・Oxlint・ESLint・Prettier を含めた開発環境がそのまま立ち上がります。
 
+#### Sublime Text から Docker の LSP を使う場合（macOS / Windows 共通）
+
+必要なものは Docker Desktop（または OrbStack 等）と Sublime Text の `LSP` パッケージだけです。ホストへの Node.js・Bun・`node_modules` のインストールは不要です。
+
+1. `workout-log-docker.sublime-project.example` を `workout-log-docker.sublime-project` としてコピーする。
+2. `docker compose -f compose.dev.yaml up -d` で開発コンテナを起動する（Sublime Text のビルドシステム `docker: up` からも実行可）。
+3. Sublime Text の **Project → Open Project...** で `workout-log-docker.sublime-project` を開く。
+
+`tools/docker-lsp-bridge.ts` がコンテナ内でホスト側パス（macOS の `/Users/...` や Windows の `C:\...`）とコンテナ側 `/app` の URI を自動変換するため、`compose.dev.yaml` 単体のまま OS を問わず動作します。TypeScript 7（`tsc --lsp`）と Oxlint（`oxlint --lsp`）が LSP で動作し、ESLint・Prettier・`check` はビルドシステム `Workout Log (Docker)` からコンテナ内で実行できます。
+
 ### ホストのBunで直接開発する場合
 
 コンテナを使わずホストの Bun（1.4 以上）で直接動かす場合は、初回に `bun install --frozen-lockfile` を実行し、別々のターミナルで次を起動します。

@@ -42,6 +42,8 @@ coverage/
 !/.vscode/settings.json
 !/.vscode/tailwind-css-data.json
 .idea/
+*.sublime-project
+*.sublime-workspace
 .DS_Store
 Thumbs.db
 *.tmp
