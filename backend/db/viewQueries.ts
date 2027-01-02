@@ -13,6 +13,11 @@ import {
 } from 'drizzle-orm';
 import { GRAMS_PER_KG, ONE_RM_DIVISOR } from '../../shared/domain.js';
 import { exerciseKind } from '../../shared/exerciseRules.js';
+import {
+  buildHomeWeekWindow,
+  MAX_RECENT_DAYS,
+  RECENT_RECORD_LIMIT,
+} from '../../shared/homeOverview.js';
 import { NO_WEIGHT_REPS_KEY } from '../../shared/personalBest.js';
 import { groupBy } from '../../shared/recordIndex.js';
 import { SET_TYPES } from '../../shared/setFields.js';
@@ -42,10 +47,6 @@ import { RevisionLedger } from './RevisionLedger.js';
 import { SetTableGateway } from './SetTableGateway.js';
 import { queryInSqliteChunks, type DbExecutor } from './sqliteBatches.js';
 import { SESSION_RECORDED } from './sqlRules.js';
-
-const OVERVIEW_DAYS = 7;
-const MAX_RECENT_DAYS = 28;
-const RECENT_RECORD_LIMIT = 4;
 
 type DaySummary = HomeDaySummaryData;
 
@@ -243,16 +244,7 @@ export function readHomeOverview(
   });
 
   const totalsByDate = new Map(metricRows.map((row) => [row.date, row]));
-  const week = Array.from({ length: OVERVIEW_DAYS }, (_, index) => {
-    const date = today.shiftDays(index - OVERVIEW_DAYS + 1).value;
-    const metric = totalsByDate.get(date);
-
-    return {
-      date,
-      volume: metric?.volume ?? 0,
-      duration_seconds: metric?.duration_seconds ?? 0,
-    };
-  });
+  const week = buildHomeWeekWindow(todayValue, totalsByDate);
 
   // 種目数（数十件）から link_metrics_exercise_completed_date カバリングインデックスを
   // 1行ずつシークし、全履歴の JOIN + TEMP B-TREE GROUP BY を避けて O(種目数 × log N) に抑える。
@@ -336,6 +328,7 @@ export function readExercisesPreviousContext(
         and(
           inArray(linkMetrics.exercise_id, ids),
           lt(linkMetrics.local_date, date.value),
+          or(eq(linkMetrics.has_notes, 1), gt(linkMetrics.input_sets, 0)),
         ),
       )
       .groupBy(linkMetrics.exercise_id)

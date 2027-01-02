@@ -1,5 +1,12 @@
 import { and, asc, desc, eq, gte, inArray, lt, lte, sql } from 'drizzle-orm';
-import { parseNoteSearchTerms } from '../../shared/historySearch.js';
+import {
+  clampHistoryLimit,
+  parseNoteSearchTerms,
+  resolvePreviousLinksInPage,
+  sliceHistoryPageDates,
+  type PreviousLinkRef,
+  type UnresolvedExerciseGroup,
+} from '../../shared/historyQuery.js';
 import { groupBy } from '../../shared/recordIndex.js';
 import type {
   AppState,
@@ -29,9 +36,6 @@ import {
   linkMetricsSqlFilter,
   setHasInput,
 } from './sqlRules.js';
-
-const DEFAULT_HISTORY_LIMIT = 20;
-const MAX_HISTORY_LIMIT = 200;
 
 function escapeLikePattern(term: string): string {
   return `%${term.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
@@ -140,13 +144,6 @@ function filterDatesByNoteTerms(
 
   return candidateDates.filter((date) => matchedDates.has(date));
 }
-
-type PreviousLinkRef = { linkId: string; date: string };
-
-type UnresolvedExerciseGroup = {
-  boundDate: string;
-  linkIds: string[];
-};
 
 function queryMatchingHistoryDates(
   db: DbExecutor,
@@ -343,55 +340,6 @@ function loadVisiblePageRecords(
   return { workouts, visibleLinks, visibleSets };
 }
 
-function resolvePreviousLinksInPage(
-  workouts: AppState['workouts'],
-  visibleLinks: AppState['workout_exercises'],
-) {
-  const previousByLink: Record<string, PreviousLinkRef> = {};
-  const visibleBySession = groupBy(visibleLinks, (link) => link.session_id);
-  const lastInPageByExercise = new Map<string, PreviousLinkRef>();
-  const unresolvedByExercise = new Map<string, UnresolvedExerciseGroup>();
-
-  for (let index = workouts.length - 1; index >= 0; index--) {
-    const workout = workouts[index];
-    const dayLinks = visibleBySession.get(workout.id);
-
-    if (!dayLinks || dayLinks.length === 0) {
-      continue;
-    }
-
-    for (const link of dayLinks) {
-      const prev = lastInPageByExercise.get(link.exercise_id);
-
-      if (prev) {
-        previousByLink[link.id] = prev;
-      } else {
-        const entry = unresolvedByExercise.get(link.exercise_id);
-
-        if (entry) {
-          entry.linkIds.push(link.id);
-        } else {
-          unresolvedByExercise.set(link.exercise_id, {
-            boundDate: workout.local_date,
-            linkIds: [link.id],
-          });
-        }
-      }
-    }
-
-    for (let linkIndex = dayLinks.length - 1; linkIndex >= 0; linkIndex--) {
-      const link = dayLinks[linkIndex];
-
-      lastInPageByExercise.set(link.exercise_id, {
-        linkId: link.id,
-        date: workout.local_date,
-      });
-    }
-  }
-
-  return { previousByLink, unresolvedByExercise };
-}
-
 function resolveUnresolvedPreviousLinks(
   orm: OrmDatabase,
   unresolvedByExercise: Map<string, UnresolvedExerciseGroup>,
@@ -517,10 +465,7 @@ export function readHistoryPage(
   const muscle = options.muscle || '';
   const completion = options.completion || 'all';
   const searchTerms = parseNoteSearchTerms(options.query);
-  const limit = Math.max(
-    1,
-    Math.min(options.limit ?? DEFAULT_HISTORY_LIMIT, MAX_HISTORY_LIMIT),
-  );
+  const limit = clampHistoryLimit(options.limit);
   const allSets = completion === 'all';
   const wantCompleted = Number(completion === 'completed');
 
@@ -551,25 +496,11 @@ export function readHistoryPage(
         .from(workoutSessions)
         .where(SESSION_RECORDED)
         .get()?.count ?? 0);
-  const cursorDate = options.cursor?.value;
-  const untilDate = options.until_date?.value;
-  const afterCursor = cursorDate
-    ? dates.filter((date) => date < cursorDate)
-    : dates;
-
-  let pageLength = limit;
-
-  if (untilDate) {
-    const targetIndex = afterCursor.findIndex((date) => date <= untilDate);
-
-    if (targetIndex >= pageLength) {
-      pageLength = targetIndex + DEFAULT_HISTORY_LIMIT;
-    }
-  }
-
-  const pageDates = afterCursor.slice(0, pageLength);
-  const nextCursor =
-    afterCursor.length > pageDates.length ? (pageDates.at(-1) ?? null) : null;
+  const { pageDates, nextCursor } = sliceHistoryPageDates(dates, {
+    cursor: options.cursor?.value,
+    untilDate: options.until_date?.value,
+    limit,
+  });
 
   if (pageDates.length === 0) {
     return {

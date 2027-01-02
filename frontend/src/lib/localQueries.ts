@@ -4,10 +4,15 @@ import {
   kgToGrams,
   ONE_RM_DIVISOR,
   OPEN_DATE_END,
-  shiftDate,
 } from '../../../shared/domain';
-import { exerciseKind, type ExerciseKind } from '../../../shared/exerciseRules';
-import { parseNoteSearchTerms } from '../../../shared/historySearch';
+import { exerciseKind } from '../../../shared/exerciseRules';
+import {
+  clampHistoryLimit,
+  parseNoteSearchTerms,
+  resolvePreviousLinksInPage,
+  sliceHistoryPageDates,
+} from '../../../shared/historyQuery';
+import { computeHomeOverviewFromState } from '../../../shared/homeOverview';
 import { repsBucketKey } from '../../../shared/personalBest';
 import { hasSetInput } from '../../../shared/recordContent';
 import { groupBy } from '../../../shared/recordIndex';
@@ -18,8 +23,6 @@ import type {
   ExercisePreviousData,
   ExerciseRecord,
   HistoryPageData,
-  HomeDaySummaryData,
-  HomeMetricPoint,
   HomeOverviewData,
   RecordDayData,
   SetData,
@@ -28,104 +31,7 @@ import type {
   WorkoutRecord,
 } from '../../../shared/schemas';
 import { SET_TYPES } from '../../../shared/setFields';
-import { DEFAULT_HISTORY_LIMIT } from './earlyFetch';
 import type { LocalSnapshot } from './snapshotIntegrity';
-
-const OVERVIEW_DAYS = 7;
-const RECENT_RECORD_LIMIT = 4;
-const DEFAULT_HISTORY_PAGE_LIMIT = Number(DEFAULT_HISTORY_LIMIT);
-
-function summarizeDay(
-  workout: WorkoutRecord,
-  links: WorkoutExerciseRecord[],
-  setsByLink: Map<string, SetData[]>,
-  exercisesById: Map<string, ExerciseRecord>,
-): HomeDaySummaryData | null {
-  const orderedLinks = [...links].sort((a, b) => a.order_index - b.order_index);
-  const names: string[] = [];
-  let exerciseCount = 0;
-  let completed = 0;
-  let total = 0;
-
-  for (const link of orderedLinks) {
-    const sets = (setsByLink.get(link.id) ?? []).filter(hasSetInput);
-    const hasNotes = link.notes.trim().length > 0;
-
-    if (sets.length === 0 && !hasNotes) {
-      continue;
-    }
-
-    const exercise = exercisesById.get(link.exercise_id);
-
-    if (exercise) {
-      names.push(exercise.name);
-    }
-
-    exerciseCount += 1;
-    total += sets.length;
-    completed += sets.filter((set) => set.is_completed).length;
-  }
-
-  if (exerciseCount === 0 && workout.notes.trim().length === 0) {
-    return null;
-  }
-
-  return {
-    date: workout.local_date,
-    names,
-    exerciseCount,
-    completed,
-    total,
-    notes: workout.notes,
-  };
-}
-
-const DAY_METRIC_ACCUMULATORS: Record<
-  ExerciseKind,
-  (totals: { volume: number; durationSeconds: number }, set: SetData) => void
-> = {
-  weighted: (totals, set) => {
-    totals.volume += (set.weight_kg ?? 0) * (set.reps ?? 0);
-  },
-  cardio: (totals, set) => {
-    totals.durationSeconds += set.duration_seconds ?? 0;
-  },
-  bodyweight: () => undefined,
-  assisted: () => undefined,
-};
-
-function dayMetric(
-  workout: WorkoutRecord,
-  links: WorkoutExerciseRecord[],
-  setsByLink: Map<string, SetData[]>,
-  exercisesById: Map<string, ExerciseRecord>,
-): typeof HomeMetricPoint.static {
-  const totals = { volume: 0, durationSeconds: 0 };
-
-  for (const link of links) {
-    const exercise = exercisesById.get(link.exercise_id);
-
-    if (!exercise) {
-      continue;
-    }
-
-    const accumulate = DAY_METRIC_ACCUMULATORS[exerciseKind(exercise)];
-
-    for (const set of setsByLink.get(link.id) ?? []) {
-      if (!set.is_completed || set.set_type === SET_TYPES.WARMUP) {
-        continue;
-      }
-
-      accumulate(totals, set);
-    }
-  }
-
-  return {
-    date: workout.local_date,
-    volume: totals.volume,
-    duration_seconds: totals.durationSeconds,
-  };
-}
 
 export function buildBootstrap(snapshot: LocalSnapshot): BootstrapData {
   return {
@@ -142,105 +48,12 @@ export function buildHomeOverview(
   today: string,
   month: string,
 ): HomeOverviewData {
-  const { state, revision } = snapshot;
-  const exercisesById = new Map(state.exercises.map((item) => [item.id, item]));
-  const linksByWorkout = groupBy(
-    state.workout_exercises,
-    (item) => item.session_id,
+  return computeHomeOverviewFromState(
+    snapshot.state,
+    snapshot.revision,
+    today,
+    month,
   );
-  const setsByLink = groupBy(state.sets, (item) => item.workout_exercise_id);
-
-  const summaries: HomeDaySummaryData[] = [];
-  const metricsByDate = new Map<string, typeof HomeMetricPoint.static>();
-  const muscleLastUsed: Record<string, string> = {};
-
-  for (const workout of state.workouts) {
-    const links = linksByWorkout.get(workout.id) ?? [];
-    const summary = summarizeDay(workout, links, setsByLink, exercisesById);
-
-    if (summary) {
-      summaries.push(summary);
-    }
-
-    if (workout.local_date <= today) {
-      for (const link of links) {
-        const hasCompleted = (setsByLink.get(link.id) ?? []).some(
-          (set) => set.is_completed,
-        );
-
-        if (!hasCompleted) {
-          continue;
-        }
-
-        const muscle = exercisesById.get(link.exercise_id)?.muscle_group;
-
-        if (!muscle) {
-          continue;
-        }
-
-        const current = muscleLastUsed[muscle];
-
-        if (!current || workout.local_date > current) {
-          muscleLastUsed[muscle] = workout.local_date;
-        }
-      }
-    }
-
-    metricsByDate.set(
-      workout.local_date,
-      dayMetric(workout, links, setsByLink, exercisesById),
-    );
-  }
-
-  summaries.sort((a, b) => b.date.localeCompare(a.date));
-
-  const currentMonthPrefix = today.slice(0, 7);
-  const completedDays = summaries.filter((item) => item.completed > 0);
-  const todaySummary = summaries.find((item) => item.date === today) ?? null;
-  const todayMetric = metricsByDate.get(today) ?? {
-    date: today,
-    volume: 0,
-    duration_seconds: 0,
-  };
-
-  const week: (typeof HomeMetricPoint.static)[] = [];
-
-  for (let offset = OVERVIEW_DAYS - 1; offset >= 0; offset -= 1) {
-    const day = shiftDate(today, -offset);
-
-    week.push(
-      metricsByDate.get(day) ?? {
-        date: day,
-        volume: 0,
-        duration_seconds: 0,
-      },
-    );
-  }
-
-  const totals = [...metricsByDate.values()]
-    .filter((item) => item.volume > 0 || item.duration_seconds > 0)
-    .sort((a, b) => a.date.localeCompare(b.date));
-
-  return {
-    revision,
-    completedDaysCount: completedDays.length,
-    currentMonthDaysCount: completedDays.filter((item) =>
-      item.date.startsWith(currentMonthPrefix),
-    ).length,
-    displayedMonthDaysCount: completedDays.filter((item) =>
-      item.date.startsWith(month),
-    ).length,
-    monthSummaries: summaries.filter((item) => item.date.startsWith(month)),
-    recent: summaries
-      .filter((item) => item.date <= today)
-      .slice(0, RECENT_RECORD_LIMIT),
-    today: todaySummary,
-    volume: todayMetric.volume,
-    cardioSeconds: todayMetric.duration_seconds,
-    week,
-    totals,
-    muscleLastUsed,
-  };
 }
 
 function buildExerciseContextIndexed(
@@ -520,7 +333,7 @@ export function buildHistoryPage(
   const searchTerms = parseNoteSearchTerms(query.get('q') || undefined);
   const cursor = query.get('cursor') || '';
   const untilDate = query.get('until_date') || '';
-  const limit = Number(query.get('limit')) || DEFAULT_HISTORY_PAGE_LIMIT;
+  const limit = clampHistoryLimit(query.get('limit'));
 
   const exercisesById = new Map(state.exercises.map((item) => [item.id, item]));
   const linksByWorkout = groupBy(
@@ -592,18 +405,15 @@ export function buildHistoryPage(
     .sort((a, b) => b.local_date.localeCompare(a.local_date));
 
   const dates = matchingWorkouts.map((item) => item.local_date);
-  const afterCursor = cursor
-    ? matchingWorkouts.filter((item) => item.local_date < cursor)
-    : matchingWorkouts;
-  const pageWorkouts = untilDate
-    ? afterCursor.filter(
-        (item, index) => index < limit || item.local_date >= untilDate,
-      )
-    : afterCursor.slice(0, limit);
-  const nextCursor =
-    pageWorkouts.length < afterCursor.length
-      ? (pageWorkouts.at(-1)?.local_date ?? null)
-      : null;
+  const { pageDates, nextCursor } = sliceHistoryPageDates(dates, {
+    cursor: cursor || undefined,
+    untilDate: untilDate || undefined,
+    limit,
+  });
+  const pageDateSet = new Set(pageDates);
+  const pageWorkouts = matchingWorkouts.filter((item) =>
+    pageDateSet.has(item.local_date),
+  );
 
   const allSets = completion === 'all';
   const wantCompleted = completion === 'completed';
@@ -644,37 +454,55 @@ export function buildHistoryPage(
     }
   }
 
-  const previousByLink: HistoryPageData['previousByLink'] = {};
-  const workoutsById = new Map(matchingWorkouts.map((item) => [item.id, item]));
-  const allLinksByExercise = groupBy(
-    state.workout_exercises.filter((link) => workoutsById.has(link.session_id)),
-    (link) => link.exercise_id,
+  const { previousByLink, unresolvedByExercise } = resolvePreviousLinksInPage(
+    pageWorkouts,
+    pageLinks,
   );
 
-  for (const link of pageLinks) {
-    const workout = workoutsById.get(link.session_id);
+  if (unresolvedByExercise.size > 0) {
+    // 未解決分（ページ最古回）はメモ検索語 `q` に依存せず、[start, boundDate) の
+    // completion 条件一致リンクから直近実施日・最小 order_index を解決する（SQLite版と同一）。
+    const allWorkoutsById = new Map(
+      state.workouts.map((item) => [item.id, item]),
+    );
+    const allLinksByExercise = groupBy(
+      state.workout_exercises,
+      (link) => link.exercise_id,
+    );
 
-    if (!workout) {
-      continue;
-    }
+    for (const [exId, { boundDate, linkIds }] of unresolvedByExercise) {
+      const candidates = (allLinksByExercise.get(exId) ?? [])
+        .map((item) => ({
+          item,
+          date: allWorkoutsById.get(item.session_id)?.local_date ?? '',
+        }))
+        .filter((entry) => {
+          if (!entry.date || entry.date < start || entry.date >= boundDate) {
+            return false;
+          }
 
-    const candidates = (allLinksByExercise.get(link.exercise_id) ?? [])
-      .map((item) => ({
-        item,
-        date: workoutsById.get(item.session_id)?.local_date ?? '',
-      }))
-      .filter((entry) => entry.date && entry.date < workout.local_date)
-      .sort(
-        (a, b) =>
-          b.date.localeCompare(a.date) ||
-          a.item.order_index - b.item.order_index,
-      );
+          const inputSets = (setsByLink.get(entry.item.id) ?? []).filter(
+            hasSetInput,
+          );
 
-    if (candidates[0]) {
-      previousByLink[link.id] = {
-        linkId: candidates[0].item.id,
-        date: candidates[0].date,
-      };
+          return matchesCompletion(completion, inputSets, entry.item.notes);
+        })
+        .sort(
+          (a, b) =>
+            b.date.localeCompare(a.date) ||
+            a.item.order_index - b.item.order_index,
+        );
+
+      if (candidates[0]) {
+        const hit = {
+          linkId: candidates[0].item.id,
+          date: candidates[0].date,
+        };
+
+        for (const linkId of linkIds) {
+          previousByLink[linkId] = hit;
+        }
+      }
     }
   }
 

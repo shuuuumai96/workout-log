@@ -301,11 +301,7 @@ test('SQLite アダプタとローカルアダプタが全スコープ取得・�
     );
     const localHome = buildHomeOverview(snapshot, '2026-11-10', '2026-11');
 
-    assert.deepEqual(localHome.recent, sqlHome.recent);
-    assert.deepEqual(localHome.muscleLastUsed, sqlHome.muscleLastUsed);
-    assert.deepEqual(localHome.week, sqlHome.week);
-    assert.equal(localHome.completedDaysCount, sqlHome.completedDaysCount);
-    assert.equal(localHome.today, sqlHome.today);
+    assert.deepEqual(localHome, sqlHome);
 
     // 2. recordDay: lastUsed が完了セットかつ date 以下に限定される
     const sqlRecord = store.recordDay(new LocalDate('2026-11-10'));
@@ -336,11 +332,18 @@ test('SQLite アダプタとローカルアダプタが全スコープ取得・�
       assert.deepEqual(localContext, sqlContext);
     }
 
-    // 5. historyPage: フィルタ付き・0件メモ検索・空セット除外のパリティ
+    // 5. historyPage: フィルタ付き・0件メモ検索・空セット除外・previousByLink・ページネーション境界のパリティ
     const queries: Array<
       [
         Record<string, string>,
-        { query?: string; exercise_id?: string; completion?: string },
+        {
+          query?: string;
+          exercise_id?: string;
+          completion?: string;
+          cursor?: LocalDate;
+          until_date?: LocalDate;
+          limit?: number;
+        },
       ]
     > = [
       [{}, {}],
@@ -349,6 +352,18 @@ test('SQLite アダプタとローカルアダプタが全スコープ取得・�
       [{ exercise_id: benchId }, { exercise_id: benchId }],
       [{ completion: 'completed' }, { completion: 'completed' }],
       [{ completion: 'incomplete' }, { completion: 'incomplete' }],
+      [{ limit: '1' }, { limit: 1 }],
+      [{ limit: '0' }, { limit: 0 }],
+      [{ limit: '-5' }, { limit: -5 }],
+      [{ limit: '500' }, { limit: 500 }],
+      [
+        { limit: '1', cursor: '2026-11-10' },
+        { limit: 1, cursor: new LocalDate('2026-11-10') },
+      ],
+      [
+        { limit: '1', until_date: '2026-11-05' },
+        { limit: 1, until_date: new LocalDate('2026-11-05') },
+      ],
     ];
 
     for (const [params, sqlOpts] of queries) {
@@ -357,6 +372,7 @@ test('SQLite アダプタとローカルアダプタが全スコープ取得・�
 
       assert.equal(localPage.totalRecordedDays, sqlPage.totalRecordedDays);
       assert.deepEqual(localPage.dates, sqlPage.dates);
+      assert.equal(localPage.nextCursor, sqlPage.nextCursor);
       assert.deepEqual(
         localPage.workout_exercises.map((row) => row.id).sort(),
         sqlPage.workout_exercises.map((row) => row.id).sort(),
@@ -365,6 +381,7 @@ test('SQLite アダプタとローカルアダプタが全スコープ取得・�
         localPage.sets.map((row) => row.id).sort(),
         sqlPage.sets.map((row) => row.id).sort(),
       );
+      assert.deepEqual(localPage.previousByLink, sqlPage.previousByLink);
     }
 
     // 6. analyticsSummary: 期間・部位・種目・完了状態フィルタの一致

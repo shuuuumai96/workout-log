@@ -1,19 +1,13 @@
-import type {
-  AppState,
-  HomeOverviewData,
-  SetData,
-} from '../../../../shared/schemas';
+import type { AppState, HomeOverviewData } from '../../../../shared/schemas';
 import { SECONDS_PER_MINUTE } from '../../../../shared/domain';
-import { exerciseKind } from '../../../../shared/exerciseRules';
-import { hasSetInput } from '../../../../shared/recordContent';
-import { groupBy } from '../../../../shared/recordIndex';
-import { SET_TYPES } from '../../../../shared/setFields';
-import { shiftDate } from '../../lib/dates';
+import {
+  computeHomeOverviewFromState,
+  OVERVIEW_DAYS,
+  RECENT_PERIODS,
+} from '../../../../shared/homeOverview';
 
-export const OVERVIEW_DAYS = 7;
+export { OVERVIEW_DAYS, RECENT_PERIODS };
 
-export const RECENT_PERIODS = [7, 28] as const;
-const MAX_RECENT_DAYS = Math.max(...RECENT_PERIODS);
 const KILOGRAMS_PER_TONNE = 1000;
 const LOCALE_JA = 'ja-JP';
 const TONNE_UNIT = 't';
@@ -30,22 +24,6 @@ const kilogramFormat = new Intl.NumberFormat(LOCALE_JA, {
   maximumFractionDigits: KILOGRAM_FRACTION_DIGITS,
 });
 
-type DayMetrics = { volume: number; duration_seconds: number };
-
-const DAY_METRIC_ACCUMULATORS: Record<
-  ReturnType<typeof exerciseKind>,
-  (metrics: DayMetrics, set: SetData) => void
-> = {
-  weighted: (metrics, set) => {
-    metrics.volume += (set.weight_kg ?? 0) * (set.reps ?? 0);
-  },
-  cardio: (metrics, set) => {
-    metrics.duration_seconds += set.duration_seconds ?? 0;
-  },
-  assisted: () => undefined,
-  bodyweight: () => undefined,
-};
-
 export function formatHomeVolume(kilograms: number) {
   const useTonnes = kilograms >= KILOGRAMS_PER_TONNE;
   const value = useTonnes ? kilograms / KILOGRAMS_PER_TONNE : kilograms;
@@ -57,117 +35,20 @@ export function formatHomeVolume(kilograms: number) {
 }
 
 export function homeOverview(data: AppState, today: string) {
-  const recentWindowStart = shiftDate(today, -(MAX_RECENT_DAYS - 1));
-  const exercises = new Map(
-    data.exercises.map((exercise) => [exercise.id, exercise]),
+  const computed = computeHomeOverviewFromState(
+    data,
+    0,
+    today,
+    today.slice(0, 7),
   );
-  const setsByLink = groupBy(
-    data.sets.filter(hasSetInput),
-    (set) => set.workout_exercise_id,
-  );
-  const linksByWorkout = groupBy(
-    data.workout_exercises.filter(
-      (link) => link.notes.trim() || setsByLink.has(link.id),
-    ),
-    (link) => link.session_id,
-  );
-  const summaries: {
-    date: string;
-    names: string[];
-    exerciseCount: number;
-    completed: number;
-    total: number;
-    notes: string;
-  }[] = [];
-  const totals: { date: string; volume: number; duration_seconds: number }[] =
-    [];
-  const totalsByDate = new Map<string, DayMetrics>();
-  let todaySummary: (typeof summaries)[number] | undefined;
-
-  for (const workout of data.workouts) {
-    const links = linksByWorkout.get(workout.id) ?? [];
-
-    if (!links.length && !workout.notes.trim()) {
-      continue;
-    }
-
-    links.sort((first, second) => first.order_index - second.order_index);
-    const inRecentWindow =
-      workout.local_date >= recentWindowStart && workout.local_date <= today;
-    const dayMetrics: DayMetrics = { volume: 0, duration_seconds: 0 };
-    const names: string[] = [];
-    let completed = 0;
-    let total = 0;
-
-    for (const link of links) {
-      const exercise = exercises.get(link.exercise_id);
-
-      if (exercise) {
-        names.push(exercise.name);
-      }
-
-      const accumulate = exercise
-        ? DAY_METRIC_ACCUMULATORS[exerciseKind(exercise)]
-        : undefined;
-      const sets = setsByLink.get(link.id);
-
-      if (!sets) {
-        continue;
-      }
-
-      total += sets.length;
-      for (const set of sets) {
-        if (set.is_completed) {
-          completed++;
-          if (
-            inRecentWindow &&
-            accumulate &&
-            set.set_type !== SET_TYPES.WARMUP
-          ) {
-            accumulate(dayMetrics, set);
-          }
-        }
-      }
-    }
-
-    const summary = {
-      date: workout.local_date,
-      names,
-      exerciseCount: links.length,
-      completed,
-      total,
-      notes: workout.notes,
-    };
-
-    summaries.push(summary);
-    if (workout.local_date === today) {
-      todaySummary = summary;
-    }
-
-    if (inRecentWindow) {
-      totals.push({ date: workout.local_date, ...dayMetrics });
-      totalsByDate.set(workout.local_date, dayMetrics);
-    }
-  }
-
-  const week = Array.from({ length: OVERVIEW_DAYS }, (_, index) => {
-    const date = shiftDate(today, index - OVERVIEW_DAYS + 1);
-    const row = totalsByDate.get(date);
-
-    return {
-      date,
-      volume: row?.volume ?? 0,
-      duration_seconds: row?.duration_seconds ?? 0,
-    };
-  });
 
   return {
-    summaries,
-    totals,
-    today: todaySummary,
-    volume: totalsByDate.get(today)?.volume ?? 0,
-    cardioSeconds: totalsByDate.get(today)?.duration_seconds ?? 0,
-    week,
+    summaries: computed.recent,
+    totals: computed.totals,
+    today: computed.today ?? undefined,
+    volume: computed.volume,
+    cardioSeconds: computed.cardioSeconds,
+    week: computed.week,
   };
 }
 
