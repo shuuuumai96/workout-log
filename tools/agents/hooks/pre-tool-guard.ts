@@ -1,4 +1,3 @@
-import { basename } from 'node:path';
 import {
   readJsonFromStdin,
   writeJsonToStdout,
@@ -28,23 +27,80 @@ const FORBIDDEN_GIT_SUBCOMMANDS = new Set([
   'tag',
 ]);
 
-const GIT_FLAGS_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree']);
+const GIT_FLAGS_WITH_VALUE = new Set(['-c', '--git-dir', '--work-tree']);
 const JJ_FLAGS_WITH_VALUE = new Set([
-  '-R',
+  '-r',
   '--repository',
   '--at-op',
   '--color',
   '--config',
   '--config-file',
 ]);
-const WRAPPER_COMMANDS = new Set(['env', 'command', 'exec', 'nohup']);
-const SHELL_COMMANDS = new Set(['sh', 'bash', 'zsh', 'dash']);
-const DELETE_OR_MOVE_COMMANDS = new Set(['rm', 'unlink', 'mv']);
+const WRAPPER_COMMANDS = new Set(['env', 'command', 'exec', 'nohup', 'call']);
+const POSIX_SHELL_COMMANDS = new Set(['sh', 'bash', 'zsh', 'dash']);
+const PWSH_COMMANDS = new Set(['powershell', 'pwsh']);
+const DELETE_OR_MOVE_COMMANDS = new Set([
+  'rm',
+  'unlink',
+  'mv',
+  'del',
+  'erase',
+  'rd',
+  'rmdir',
+  'move',
+  'ren',
+  'rename',
+  'remove-item',
+  'ri',
+  'move-item',
+  'mi',
+  'rename-item',
+  'rni',
+  'clear-content',
+  'clc',
+]);
+const PROTECTED_DB_EXTENSIONS = [
+  '.db',
+  '.db-wal',
+  '.db-shm',
+  '.sqlite',
+  '.sqlite3',
+  '.sqlite-wal',
+  '.sqlite-shm',
+  '.sqlite3-wal',
+  '.sqlite3-shm',
+];
+const UNQUOTED_ESCAPABLE_CHARS = new Set([
+  '"',
+  "'",
+  ';',
+  '&',
+  '|',
+  '(',
+  ')',
+  '$',
+  '`',
+  '\\',
+]);
+const DOUBLE_QUOTED_ESCAPABLE_CHARS = new Set(['"', '\\', '$', '`']);
+const MAX_RECURSION_DEPTH = 3;
+
+/**
+ * Windows パス区切り（`\`）・大文字小文字・実行拡張子（`.exe` / `.cmd` 等）を正規化してコマンド名を返す。
+ * POSIX 上で `node:path` の `basename()` を使うと `\` が区切り扱いされないため自前で処理する。
+ */
+function normalizeCommandName(rawToken: string): string {
+  const normalized = rawToken.replace(/\\/g, '/').replace(/\/+$/, '');
+  const lastSlash = normalized.lastIndexOf('/');
+  const leaf = lastSlash >= 0 ? normalized.slice(lastSlash + 1) : normalized;
+
+  return leaf.toLowerCase().replace(/\.(exe|cmd|bat|ps1|com)$/, '');
+}
 
 /**
  * コマンドライン文字列からクォート外のコマンドセグメントを抽出する。
- * `jj describe -m "fix: block git commit"` のような文字列リテラル内の誤検知を防ぐ一方、
- * `$(...)` 内のサブシェルは再帰的に抽出して危険コマンドの隠蔽を防ぐ。
+ * Windows パスのバックスラッシュ（例：`.\data\workout.db`、`C:\Program Files\Git\cmd\git.exe`）を壊さないよう、
+ * エスケープ解除はシェルメタ文字・空白の前に限定する。
  */
 export function extractCommandSegments(commandLine: string): string[][] {
   const segments: string[][] = [];
@@ -86,13 +142,6 @@ export function extractCommandSegments(commandLine: string): string[][] {
       continue;
     }
 
-    if (ch === '\\' && i + 1 < commandLine.length) {
-      current += commandLine[i + 1];
-      hasToken = true;
-      i += 1;
-      continue;
-    }
-
     if (ch === '$' && next === '(') {
       const subshellEnd = findMatchingParen(commandLine, i + 2);
 
@@ -108,6 +157,17 @@ export function extractCommandSegments(commandLine: string): string[][] {
     }
 
     if (inDouble) {
+      if (
+        ch === '\\' &&
+        next !== undefined &&
+        DOUBLE_QUOTED_ESCAPABLE_CHARS.has(next)
+      ) {
+        current += next;
+        hasToken = true;
+        i += 1;
+        continue;
+      }
+
       if (ch === '"') {
         inDouble = false;
       } else {
@@ -115,6 +175,17 @@ export function extractCommandSegments(commandLine: string): string[][] {
       }
 
       hasToken = true;
+      continue;
+    }
+
+    if (
+      ch === '\\' &&
+      next !== undefined &&
+      (/\s/.test(next) || UNQUOTED_ESCAPABLE_CHARS.has(next))
+    ) {
+      current += next;
+      hasToken = true;
+      i += 1;
       continue;
     }
 
@@ -147,7 +218,17 @@ export function extractCommandSegments(commandLine: string): string[][] {
       continue;
     }
 
-    if (ch === '|' || ch === '&') {
+    if (ch === '&') {
+      // PowerShell の呼び出し演算子（例：`& "C:\Program Files\Git\cmd\git.exe" commit`）を区切りにしない。
+      if (tokens.length === 0 && !hasToken) {
+        continue;
+      }
+
+      pushSegment();
+      continue;
+    }
+
+    if (ch === '|') {
       pushSegment();
       continue;
     }
@@ -173,6 +254,7 @@ function findMatchingParen(input: string, startIndex: number): number {
 
   for (let i = startIndex; i < input.length; i += 1) {
     const ch = input[i];
+    const next = input[i + 1];
 
     if (inSingle) {
       if (ch === "'") {
@@ -182,16 +264,29 @@ function findMatchingParen(input: string, startIndex: number): number {
       continue;
     }
 
-    if (ch === '\\' && i + 1 < input.length) {
-      i += 1;
-      continue;
-    }
-
     if (inDouble) {
+      if (
+        ch === '\\' &&
+        next !== undefined &&
+        DOUBLE_QUOTED_ESCAPABLE_CHARS.has(next)
+      ) {
+        i += 1;
+        continue;
+      }
+
       if (ch === '"') {
         inDouble = false;
       }
 
+      continue;
+    }
+
+    if (
+      ch === '\\' &&
+      next !== undefined &&
+      (/\s/.test(next) || UNQUOTED_ESCAPABLE_CHARS.has(next))
+    ) {
+      i += 1;
       continue;
     }
 
@@ -233,7 +328,7 @@ function unwrapCommand(tokens: readonly string[]): readonly string[] {
       continue;
     }
 
-    const cmd = basename(token);
+    const cmd = normalizeCommandName(token);
 
     if (WRAPPER_COMMANDS.has(cmd)) {
       index += 1;
@@ -265,14 +360,15 @@ function findSubcommand(
 ): { value: string; index: number } | null {
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
+    const lowerArg = arg.toLowerCase();
 
     if (arg === '--') {
       const next = args[i + 1];
 
-      return next ? { value: next, index: i + 1 } : null;
+      return next ? { value: next.toLowerCase(), index: i + 1 } : null;
     }
 
-    if (flagsWithValue.has(arg)) {
+    if (flagsWithValue.has(lowerArg)) {
       i += 1;
       continue;
     }
@@ -281,68 +377,129 @@ function findSubcommand(
       continue;
     }
 
-    return { value: arg, index: i };
+    return { value: lowerArg, index: i };
   }
 
   return null;
 }
 
-function isProtectedDatabaseOrBackupTarget(rawTarget: string): boolean {
-  const normalized = rawTarget.replace(/\\/g, '/').replace(/^\.\//, '');
-  const trimmed = normalized.replace(/\/+$/, '');
+function extractTargetArgs(args: readonly string[]): string[] {
+  const targets: string[] = [];
 
-  if (
-    trimmed === 'data' ||
-    trimmed === 'backups' ||
-    trimmed.startsWith('backups/')
-  ) {
+  for (const arg of args) {
+    const namedPathMatch = /^-(?:literal)?path[=:](.+)$/i.exec(arg);
+
+    if (namedPathMatch) {
+      targets.push(namedPathMatch[1]);
+      continue;
+    }
+
+    // cmd.exe の短いスイッチ（/f, /q, /s, /y など）は除外し、Unix 絶対パスは保持する。
+    if (arg.startsWith('-') || /^\/[a-zA-Z?]$/.test(arg)) {
+      continue;
+    }
+
+    targets.push(arg);
+  }
+
+  return targets;
+}
+
+function isProtectedDatabaseOrBackupTarget(rawTarget: string): boolean {
+  const unquoted = rawTarget.replace(/^['"]|['"]$/g, '');
+  const normalized = unquoted
+    .replace(/\\/g, '/')
+    .replace(/\/+$/, '')
+    .toLowerCase();
+  const segments = normalized
+    .split('/')
+    .filter((segment) => segment.length > 0);
+
+  if (segments.length === 0) {
+    return false;
+  }
+
+  const lastSegment = segments[segments.length - 1];
+
+  if (segments.includes('backups') || lastSegment === 'data') {
     return true;
   }
 
-  if (!trimmed.startsWith('data/')) {
+  if (!segments.includes('data')) {
     return false;
   }
 
-  const fileName = basename(trimmed);
-
-  if (fileName.startsWith('browser-test.db')) {
+  if (lastSegment.startsWith('browser-test.db')) {
     return false;
   }
 
-  return (
-    fileName.endsWith('.db') ||
-    fileName.endsWith('.db-wal') ||
-    fileName.endsWith('.db-shm') ||
-    fileName.endsWith('.sqlite') ||
-    fileName.endsWith('.sqlite3') ||
-    fileName.endsWith('.sqlite-wal') ||
-    fileName.endsWith('.sqlite-shm')
-  );
+  if (lastSegment.includes('*')) {
+    return true;
+  }
+
+  return PROTECTED_DB_EXTENSIONS.some((ext) => lastSegment.endsWith(ext));
 }
 
 function hasShortFlag(args: readonly string[], flag: string): boolean {
-  return args.some(
-    (arg) =>
-      arg === `-${flag}` ||
-      (arg.startsWith('-') && !arg.startsWith('--') && arg.includes(flag)),
-  );
+  const lowerFlag = flag.toLowerCase();
+
+  return args.some((arg) => {
+    const lowerArg = arg.toLowerCase();
+
+    return (
+      lowerArg === `-${lowerFlag}` ||
+      (lowerArg.startsWith('-') &&
+        !lowerArg.startsWith('--') &&
+        lowerArg.includes(lowerFlag))
+    );
+  });
+}
+
+function rejoinUnquotedWindowsCommandPath(
+  tokens: readonly string[],
+): readonly string[] {
+  if (tokens.length < 2) {
+    return tokens;
+  }
+
+  const first = tokens[0];
+
+  if (
+    !/^[A-Za-z]:[\\/]/.test(first) ||
+    /\.(exe|cmd|bat|ps1|com)$/i.test(first)
+  ) {
+    return tokens;
+  }
+
+  for (let i = 1; i < tokens.length; i += 1) {
+    if (/\.(exe|cmd|bat|ps1|com)$/i.test(tokens[i])) {
+      return [tokens.slice(0, i + 1).join(' '), ...tokens.slice(i + 1)];
+    }
+
+    if (tokens[i].startsWith('-')) {
+      break;
+    }
+  }
+
+  return tokens;
 }
 
 function evaluateSingleSegment(
   rawTokens: readonly string[],
   depth: number,
 ): PreToolUseOutput | null {
-  const tokens = unwrapCommand(rawTokens);
+  const tokens = rejoinUnquotedWindowsCommandPath(unwrapCommand(rawTokens));
 
   if (tokens.length === 0) {
     return null;
   }
 
-  const cmd = basename(tokens[0]);
+  const cmd = normalizeCommandName(tokens[0]);
   const args = tokens.slice(1);
+  const lowerArgs = args.map((arg) => arg.toLowerCase());
 
-  if (SHELL_COMMANDS.has(cmd) && depth < 3) {
-    const cIndex = args.findIndex(
+  if (POSIX_SHELL_COMMANDS.has(cmd) && depth < MAX_RECURSION_DEPTH) {
+    const cIndex = lowerArgs.findIndex(
       (arg) => arg === '-c' || arg === '-lc' || arg === '-ic',
     );
 
@@ -352,7 +509,10 @@ function evaluateSingleSegment(
 
     const scriptArg = args.find((arg) => !arg.startsWith('-'));
 
-    if (scriptArg && basename(scriptArg) === 'deploy-prod.sh') {
+    if (
+      scriptArg &&
+      scriptArg.replace(/\\/g, '/').toLowerCase().endsWith('deploy-prod.sh')
+    ) {
       return {
         decision: 'force_ask',
         reason:
@@ -361,7 +521,33 @@ function evaluateSingleSegment(
     }
   }
 
-  if (cmd === 'deploy-prod.sh') {
+  if (cmd === 'cmd' && depth < MAX_RECURSION_DEPTH) {
+    const cIndex = lowerArgs.findIndex((arg) => arg === '/c' || arg === '/k');
+
+    if (cIndex !== -1 && args.length > cIndex + 1) {
+      const inner = args.slice(cIndex + 1).join(' ');
+
+      return evaluateCommandGuardWithDepth(inner, depth + 1);
+    }
+  }
+
+  if (PWSH_COMMANDS.has(cmd) && depth < MAX_RECURSION_DEPTH) {
+    const cIndex = lowerArgs.findIndex(
+      (arg) =>
+        arg === '-c' ||
+        arg === '-command' ||
+        arg === '/c' ||
+        arg === '/command',
+    );
+
+    if (cIndex !== -1 && args.length > cIndex + 1) {
+      const inner = args.slice(cIndex + 1).join(' ');
+
+      return evaluateCommandGuardWithDepth(inner, depth + 1);
+    }
+  }
+
+  if (cmd === 'deploy-prod.sh' || cmd === 'deploy-prod') {
     return {
       decision: 'force_ask',
       reason:
@@ -419,14 +605,16 @@ function evaluateSingleSegment(
   }
 
   const isDockerCompose =
-    cmd === 'docker-compose' || (cmd === 'docker' && args[0] === 'compose');
+    cmd === 'docker-compose' ||
+    (cmd === 'docker' && lowerArgs[0] === 'compose');
 
   if (isDockerCompose) {
     const composeArgs = cmd === 'docker' ? args.slice(1) : args;
+    const lowerComposeArgs = cmd === 'docker' ? lowerArgs.slice(1) : lowerArgs;
 
     if (
-      composeArgs.includes('down') &&
-      (composeArgs.includes('--volumes') || hasShortFlag(composeArgs, 'v'))
+      lowerComposeArgs.includes('down') &&
+      (lowerComposeArgs.includes('--volumes') || hasShortFlag(composeArgs, 'v'))
     ) {
       return {
         decision: 'deny',
@@ -435,7 +623,7 @@ function evaluateSingleSegment(
       };
     }
 
-    if (composeArgs.some((arg) => arg.includes('compose.prod.yaml'))) {
+    if (lowerComposeArgs.some((arg) => arg.includes('compose.prod.yaml'))) {
       return {
         decision: 'force_ask',
         reason: '本番構成（`compose.prod.yaml`）の操作は事前承認が必須です。',
@@ -444,7 +632,7 @@ function evaluateSingleSegment(
   }
 
   if (DELETE_OR_MOVE_COMMANDS.has(cmd)) {
-    const targets = args.filter((arg) => !arg.startsWith('-'));
+    const targets = extractTargetArgs(args);
 
     if (targets.some(isProtectedDatabaseOrBackupTarget)) {
       return {
@@ -455,7 +643,10 @@ function evaluateSingleSegment(
     }
   }
 
-  if (cmd === 'tailscale' && (args[0] === 'serve' || args[0] === 'funnel')) {
+  if (
+    cmd === 'tailscale' &&
+    (lowerArgs[0] === 'serve' || lowerArgs[0] === 'funnel')
+  ) {
     return {
       decision: 'force_ask',
       reason:
@@ -463,11 +654,11 @@ function evaluateSingleSegment(
     };
   }
 
-  if (cmd === 'gh' && args[0] === 'release') {
-    const action = args[1];
+  if (cmd === 'gh' && lowerArgs[0] === 'release') {
+    const action = lowerArgs[1];
 
     if (action === 'create' || action === 'edit') {
-      const hasInlineNotes = args.some(
+      const hasInlineNotes = lowerArgs.some(
         (arg) =>
           arg === '--notes' || arg.startsWith('--notes=') || arg === '-n',
       );

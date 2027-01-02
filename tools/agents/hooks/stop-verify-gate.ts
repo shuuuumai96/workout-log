@@ -1,4 +1,11 @@
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import {
@@ -36,6 +43,15 @@ interface PlaywrightLastRun {
 }
 
 /**
+ * Stop フックが実行する `check` コマンドの選択結果。
+ */
+export interface CheckCommandSpec {
+  command: string;
+  args: string[];
+  mode: 'host' | 'docker';
+}
+
+/**
  * Stop フックの外部依存。単体テストから差し替えられるように分離する。
  */
 export interface StopGateDeps {
@@ -48,6 +64,48 @@ export interface StopGateDeps {
   getFileMtimeMs: (fullPath: string) => number | null;
   readTextFile: (fullPath: string) => string | null;
   writeTextFile: (fullPath: string, content: string) => void;
+}
+
+/**
+ * ホスト環境に `node_modules` があれば起動元ランタイム（`bun` / `bun.exe`）で直接実行し、
+ * Docker Compose 完結環境（ホスト `node_modules` なし）では `api` コンテナへフォールバックする。
+ */
+export function selectCheckCommand(
+  workspaceRoot: string,
+  hasFile: (fullPath: string) => boolean = existsSync,
+  bunExecPath: string = process.execPath,
+): CheckCommandSpec {
+  if (hasFile(resolve(workspaceRoot, 'node_modules'))) {
+    return {
+      command: bunExecPath,
+      args: ['run', 'check'],
+      mode: 'host',
+    };
+  }
+
+  if (hasFile(resolve(workspaceRoot, 'compose.dev.yaml'))) {
+    return {
+      command: 'docker',
+      args: [
+        'compose',
+        '-f',
+        'compose.dev.yaml',
+        'exec',
+        '-T',
+        'api',
+        'bun',
+        'run',
+        'check',
+      ],
+      mode: 'docker',
+    };
+  }
+
+  return {
+    command: bunExecPath,
+    args: ['run', 'check'],
+    mode: 'host',
+  };
 }
 
 function isNonCodeFile(filePath: string): boolean {
@@ -310,20 +368,39 @@ function createDefaultDeps(): StopGateDeps {
     getChangedFiles,
     computeFingerprint: computeFilesFingerprint,
     runCheck(workspaceRoot) {
-      const result = Bun.spawnSync(['bun', 'run', 'check'], {
+      const spec = selectCheckCommand(workspaceRoot);
+      const result = spawnSync(spec.command, spec.args, {
         cwd: workspaceRoot,
-        stdout: 'pipe',
-        stderr: 'pipe',
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
       });
-      const combined = [
-        result.stdout.toString('utf8'),
-        result.stderr.toString('utf8'),
-      ]
+      const combined = [result.stdout ?? '', result.stderr ?? '']
         .filter((part) => part.trim().length > 0)
         .join('\n');
 
+      if (result.error) {
+        const guidance =
+          spec.mode === 'docker'
+            ? 'ホストに `node_modules` がなく、Docker の `api` コンテナでも `bun run check` を実行できませんでした。`bun install --frozen-lockfile` または `docker compose -f compose.dev.yaml up -d` を実行してください。'
+            : `\`bun run check\` の起動に失敗しました: ${result.error.message}`;
+
+        return {
+          exitCode: 1,
+          output: combined ? `${guidance}\n${combined}` : guidance,
+        };
+      }
+
+      if ((result.status ?? 1) !== 0 && spec.mode === 'docker' && !combined) {
+        return {
+          exitCode: result.status ?? 1,
+          output:
+            'ホストに `node_modules` がなく、Docker の `api` コンテナでも `bun run check` を実行できませんでした。`bun install --frozen-lockfile` または `docker compose -f compose.dev.yaml up -d` を実行してください。',
+        };
+      }
+
       return {
-        exitCode: result.exitCode ?? 1,
+        exitCode: result.status ?? 1,
         output: combined,
       };
     },

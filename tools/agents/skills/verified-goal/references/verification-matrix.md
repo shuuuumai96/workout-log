@@ -21,3 +21,9 @@
 - API 関連ファイル変更時の `docs/openapi.json` 鮮度
 
 上記フックは最終防波堤であり、開発中は上記の全条件を能動的に実行して結果を確認します。
+
+## クロスプラットフォーム確認（Windows / macOS）
+
+- パス比較や出力解析は `\` と `/` の両方を許容し、`node:path` の OS 依存区切りに依存させない。
+- Windows PowerShell で `gh release` を扱う場合は必ず `--notes-file` を使用する。
+- Playwright E2E のブラウザ指定は環境変数 `PLAYWRIGHT_CHANNEL`（Docker 内は空文字）で切り替える。

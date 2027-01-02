@@ -68,7 +68,7 @@ test('VAPID公開鍵を永続化し、予約時刻に署名付きWeb Pushを送�
         url: '/api/v1/push/timer',
         payload: {
           endpoint: VALID_APNS_ENDPOINT,
-          fireAtMs: Date.now() + 80,
+          fireAtMs: Date.now() + 5000,
         },
       });
 

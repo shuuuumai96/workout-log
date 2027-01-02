@@ -7,8 +7,13 @@ import {
 import { evaluateCommandGuard } from '../tools/agents/hooks/pre-tool-guard';
 import {
   evaluateStopGate,
+  selectCheckCommand,
   type StopGateDeps,
 } from '../tools/agents/hooks/stop-verify-gate';
+
+function toPosix(filePath: string): string {
+  return filePath.replace(/\\/g, '/');
+}
 
 function createMockStopDeps(overrides: Partial<StopGateDeps> = {}): {
   deps: StopGateDeps;
@@ -41,20 +46,34 @@ function createMockStopDeps(overrides: Partial<StopGateDeps> = {}): {
   };
 }
 
-test('pre-tool-guard は禁止された git / docker / DB 削除 / gh release --notes を deny にする', () => {
+test('pre-tool-guard は禁止された git / docker / DB 削除 / gh release --notes を deny にする（Windows 含む）', () => {
   const deniedCommands = [
     'git commit -m "test"',
     'git add .',
     'git push origin main',
+    'GIT ADD .',
+    'git.exe commit -m "test"',
+    'C:\\Program Files\\Git\\cmd\\git.exe commit -m "test"',
+    '& "C:\\Program Files\\Git\\cmd\\git.exe" push origin main',
     'jj --no-pager status && git commit -m "test"',
     'sh -c "git reset --hard"',
+    'cmd /c git reset --hard',
+    'cmd /C "del /f /q .\\data\\workout.db"',
+    'powershell.exe -NoProfile -Command "Remove-Item -Path .\\data\\workout.db -Force"',
+    'pwsh -Command "Remove-Item C:\\work\\workout-log\\backups\\2026.db"',
+    'del data\\workout.db',
+    'rd /s /q backups',
+    'Remove-Item -Path=data\\*.db -Force',
+    'move C:\\work\\workout-log\\data\\workout.db C:\\tmp\\x.db',
     'docker compose down -v',
     'docker compose -f compose.dev.yaml down --volumes',
+    'DOCKER.EXE COMPOSE DOWN -V',
     'rm data/workout.db',
     'rm -rf backups/',
     'mv data/workout.db /tmp/workout.db',
     'gh release create v1.9.0 --notes "inline body"',
     'gh release edit v1.9.0 -n "inline body"',
+    'gh.exe release create v1.9.0 --notes "inline"',
   ];
 
   for (const command of deniedCommands) {
@@ -65,15 +84,19 @@ test('pre-tool-guard は禁止された git / docker / DB 削除 / gh release --
   }
 });
 
-test('pre-tool-guard は対外操作・本番操作を force_ask にする', () => {
+test('pre-tool-guard は対外操作・本番操作を force_ask にする（Windows 含む）', () => {
   const forceAskCommands = [
     'jj git push',
+    'jj.exe git push',
     'jj --no-pager git push',
+    'pwsh -Command "jj --no-pager git push"',
     'sh tools/deploy-prod.sh',
     'ENV_FILE=/opt/workout-log/.env sh tools/deploy-prod.sh',
     'docker compose -f compose.yaml -f compose.prod.yaml up -d',
+    'cmd /c docker compose -f compose.yaml -f compose.prod.yaml up -d',
     'tailscale serve --bg --https=8443 http://127.0.0.1:3000',
     'gh release create v1.9.0 --notes-file release-notes.md',
+    'powershell -Command "gh release create v1.9.0 --notes-file release.md"',
     'gh release delete v1.9.0',
     'jj abandon',
     'jj op restore abcdef',
@@ -91,7 +114,7 @@ test('pre-tool-guard は対外操作・本番操作を force_ask にする', () 
   }
 });
 
-test('pre-tool-guard は安全なローカルコマンドと引用符内の文字列を誤ブロックしない', () => {
+test('pre-tool-guard は安全なローカルコマンドと引用符内の文字列を誤ブロックしない（Windows 含む）', () => {
   const allowedCommands = [
     '',
     'bun run check',
@@ -100,9 +123,13 @@ test('pre-tool-guard は安全なローカルコマンドと引用符内の文�
     'git status',
     'git log -1',
     'git diff --stat',
+    'C:\\Program Files\\Git\\cmd\\git.exe status',
     'rm -f data/browser-test.db',
+    'del .\\data\\browser-test.db',
+    'Remove-Item C:\\work\\workout-log\\data\\browser-test.db -Force',
     'jj --no-pager status',
     'jj describe -m "feat: block git commit and rm data/workout.db in hook"',
+    'jj.exe describe -m "fix: handle data\\workout.db on Windows"',
   ];
 
   for (const command of allowedCommands) {
@@ -122,9 +149,9 @@ test('pre-tool-guard は連結コマンドで最も厳しい判定（deny > forc
   assert.equal(result.decision, 'deny');
 });
 
-test('parseJjDiffSummary と parseGitStatusPorcelain は追加・変更・削除・リネームを抽出する', () => {
+test('parseJjDiffSummary と parseGitStatusPorcelain は追加・変更・削除・リネームと Windows パスを抽出する', () => {
   const jjOutput = [
-    'M frontend/src/App.tsx',
+    'M frontend\\src\\App.tsx',
     'A tools/agents/hooks/hook-io.ts',
     'D old/file.ts',
     'R shared/{oldName => newName}.ts',
@@ -140,15 +167,47 @@ test('parseJjDiffSummary と parseGitStatusPorcelain は追加・変更・削除
   ]);
 
   const gitOutput = [
-    ' M docs/development.md',
+    ' M backend\\routes\\workouts.ts',
     '?? tools/agents/hooks/pre-tool-guard.ts',
     'R  old.ts -> new.ts',
   ].join('\n');
 
   assert.deepEqual(parseGitStatusPorcelain(gitOutput), [
-    'docs/development.md',
+    'backend/routes/workouts.ts',
     'new.ts',
     'tools/agents/hooks/pre-tool-guard.ts',
+  ]);
+});
+
+test('selectCheckCommand は node_modules 有無に応じて host / docker を切り替える', () => {
+  const hostSpec = selectCheckCommand(
+    '/repo',
+    (fullPath) => toPosix(fullPath).endsWith('/node_modules'),
+    'C:\\Users\\dev\\.bun\\bin\\bun.exe',
+  );
+
+  assert.equal(hostSpec.mode, 'host');
+  assert.equal(hostSpec.command, 'C:\\Users\\dev\\.bun\\bin\\bun.exe');
+  assert.deepEqual(hostSpec.args, ['run', 'check']);
+
+  const dockerSpec = selectCheckCommand(
+    '/repo',
+    (fullPath) => toPosix(fullPath).endsWith('/compose.dev.yaml'),
+    'bun',
+  );
+
+  assert.equal(dockerSpec.mode, 'docker');
+  assert.equal(dockerSpec.command, 'docker');
+  assert.deepEqual(dockerSpec.args, [
+    'compose',
+    '-f',
+    'compose.dev.yaml',
+    'exec',
+    '-T',
+    'api',
+    'bun',
+    'run',
+    'check',
   ]);
 });
 
@@ -276,11 +335,11 @@ test('stop-verify-gate は UI 変更時に Playwright last-run.json の存在・
     const mock = createMockStopDeps({
       getChangedFiles: () => ['frontend/src/App.tsx'],
       getFileMtimeMs: (fullPath) =>
-        fullPath.endsWith('test-results/.last-run.json')
+        toPosix(fullPath).endsWith('test-results/.last-run.json')
           ? scenario.lastRunMtime
           : 2000,
       readTextFile: (fullPath) =>
-        fullPath.endsWith('test-results/.last-run.json')
+        toPosix(fullPath).endsWith('test-results/.last-run.json')
           ? scenario.lastRunRaw
           : null,
     });
@@ -304,7 +363,7 @@ test('stop-verify-gate は API 変更時に docs/openapi.json の鮮度を検証
   const staleMock = createMockStopDeps({
     getChangedFiles: () => ['backend/routes/workouts.ts'],
     getFileMtimeMs: (fullPath) =>
-      fullPath.endsWith('docs/openapi.json') ? 1000 : 2000,
+      toPosix(fullPath).endsWith('docs/openapi.json') ? 1000 : 2000,
   });
 
   const staleOutput = await evaluateStopGate(
@@ -323,7 +382,7 @@ test('stop-verify-gate は API 変更時に docs/openapi.json の鮮度を検証
   const freshMock = createMockStopDeps({
     getChangedFiles: () => ['backend/routes/workouts.ts'],
     getFileMtimeMs: (fullPath) =>
-      fullPath.endsWith('docs/openapi.json') ? 3000 : 2000,
+      toPosix(fullPath).endsWith('docs/openapi.json') ? 3000 : 2000,
   });
 
   const freshOutput = await evaluateStopGate(

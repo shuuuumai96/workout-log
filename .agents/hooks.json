@@ -18,7 +18,7 @@
       {
         "type": "command",
         "command": "bun ../tools/agents/hooks/stop-verify-gate.ts",
-        "timeout": 45
+        "timeout": 90
       }
     ]
   }

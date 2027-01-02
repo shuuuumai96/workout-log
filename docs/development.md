@@ -111,6 +111,20 @@ Bun を使わない環境では `npx skills install --frozen-lockfile` でも同
 - **Project-Level Settings > Tool Execution Policy**：`proceed-in-sandbox` または Command Allowlist に安全な開発コマンド（`bun run check`, `bun run build`, `bun run test`, `bun run test:ui`, `bun test *`, `bun run lint*`, `bun run format*`, `bun run typecheck`, `jj --no-pager status`, `jj --no-pager diff*`, `jj --no-pager log*`, `jj describe *`, `jj new*`）を登録します。危険コマンドは `PreToolUse` フックが機械的にブロック／確認要求します。
 - **App Settings（長時間・夜間稼働時）**：`Keep computer awake` と `Notifications` を有効にします。
 
+#### 別環境（Windows を含む）でのセットアップと動作確認
+
+1. リポジトリ取得後、`bun run skills:install` で外部スキル（`.agents/skills/*`）を復元します（`.agents/skills.json` と `.agents/hooks.json` はリポジトリに含まれているためそのまま有効化されます）。
+2. Antigravity のライフサイクルフックはホスト上で実行されるため、**Windows ホストに Bun（`winget install Oven-sh.Bun`）をインストールして PATH を通します**。Docker Compose 開発でホストに `node_modules` を置かない構成でも、`Stop` フックは起動中の `compose.dev.yaml` の `api` コンテナへ自動フォールバックします。
+3. Windows 実機（PowerShell）でのフック動作確認例：
+   ```powershell
+   Push-Location .agents
+   '{"hookEventName":"PreToolUse","toolCall":{"name":"run_command","args":{"CommandLine":"Remove-Item -Path .\\data\\workout.db -Force"}}}' | bun ../tools/agents/hooks/pre-tool-guard.ts
+   '{"hookEventName":"PreToolUse","toolCall":{"name":"run_command","args":{"CommandLine":"del .\\data\\browser-test.db"}}}' | bun ../tools/agents/hooks/pre-tool-guard.ts
+   '{"hookEventName":"Stop","terminationReason":"USER_CANCELED","fullyIdle":true}' | bun ../tools/agents/hooks/stop-verify-gate.ts
+   Pop-Location
+   ```
+   1 行目は `{"decision":"deny",...}`、2 行目は `{}`、3 行目は `{"decision":"allow"}` が返れば正常です（UTF-8 BOM 付き入力にも対応しています）。
+
 #### フィードバックループと並列化
 
 - レビューでエージェントのミスを見つけたら、`AGENTS.md` へ長文を足す前に「決定的レイヤー」へ昇格させます（静的な誤り → Lint・型・依存ルール、危険コマンド → `pre-tool-guard.ts`、境界取りこぼし → 回帰テスト、手順抜け → `verified-goal` の `references/`）。

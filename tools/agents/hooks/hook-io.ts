@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -54,11 +55,24 @@ export interface StopHookOutput {
 
 /**
  * stdin から JSON ペイロードを読み取る。
+ * Windows PowerShell のパイプ経由で混入し得る UTF-8 BOM を除去し、
  * 空入力・破損 JSON の場合はフックを異常終了させず null を返す（fail-open）。
  */
 export async function readJsonFromStdin<T>(): Promise<T | null> {
   try {
-    const raw = await new Response(Bun.stdin.stream()).text();
+    const chunks: Buffer[] = [];
+
+    for await (const chunk of process.stdin) {
+      chunks.push(
+        typeof chunk === 'string'
+          ? Buffer.from(chunk, 'utf8')
+          : Buffer.from(chunk),
+      );
+    }
+
+    const raw = Buffer.concat(chunks)
+      .toString('utf8')
+      .replace(/^\uFEFF/, '');
 
     if (!raw.trim()) {
       return null;
@@ -105,12 +119,18 @@ export function resolveWorkspaceRoot(input: CommonHookInput): string {
 }
 
 function normalizePath(rawPath: string): string {
-  return rawPath.trim().replace(/\\/g, '/').replace(/^\.\//, '');
+  const unquoted =
+    rawPath.startsWith('"') && rawPath.endsWith('"')
+      ? rawPath.slice(1, -1)
+      : rawPath;
+
+  return unquoted.trim().replace(/\\/g, '/').replace(/^\.\//, '');
 }
 
 /**
  * `jj --no-pager diff --summary` の出力から変更対象ファイルパスを抽出する。
- * リネーム表記（`R {old => new}` / `R dir/{a => b}.ts` / `R old => new`）は変更後パスへ展開する。
+ * リネーム表記（`R {old => new}` / `R dir/{a => b}.ts` / `R old => new`）は変更後パスへ展開し、
+ * Windows のバックスラッシュ区切りは POSIX 形式（`/`）へ正規化する。
  */
 export function parseJjDiffSummary(output: string): string[] {
   const files = new Set<string>();
@@ -172,11 +192,7 @@ export function parseGitStatusPorcelain(output: string): string[] {
       pathPart = parts[parts.length - 1].trim();
     }
 
-    const unquoted =
-      pathPart.startsWith('"') && pathPart.endsWith('"')
-        ? pathPart.slice(1, -1)
-        : pathPart;
-    const normalized = normalizePath(unquoted);
+    const normalized = normalizePath(pathPart);
 
     if (normalized) {
       files.add(normalized);
@@ -192,28 +208,30 @@ export function parseGitStatusPorcelain(output: string): string[] {
  */
 export function getChangedFiles(workspaceRoot: string): string[] {
   try {
-    const jjResult = Bun.spawnSync(['jj', '--no-pager', 'diff', '--summary'], {
+    const jjResult = spawnSync('jj', ['--no-pager', 'diff', '--summary'], {
       cwd: workspaceRoot,
-      stdout: 'pipe',
-      stderr: 'ignore',
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
     });
 
-    if (jjResult.exitCode === 0) {
-      return parseJjDiffSummary(jjResult.stdout.toString('utf8'));
+    if (jjResult.status === 0 && typeof jjResult.stdout === 'string') {
+      return parseJjDiffSummary(jjResult.stdout);
     }
   } catch {
     // jj が存在しない環境では git へフォールバックする。
   }
 
   try {
-    const gitResult = Bun.spawnSync(['git', 'status', '--porcelain'], {
+    const gitResult = spawnSync('git', ['status', '--porcelain'], {
       cwd: workspaceRoot,
-      stdout: 'pipe',
-      stderr: 'ignore',
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
     });
 
-    if (gitResult.exitCode === 0) {
-      return parseGitStatusPorcelain(gitResult.stdout.toString('utf8'));
+    if (gitResult.status === 0 && typeof gitResult.stdout === 'string') {
+      return parseGitStatusPorcelain(gitResult.stdout);
     }
   } catch {
     // VCS 情報を取得できない場合は安全側（空扱い）で終了する。
