@@ -102,7 +102,7 @@ Bun を使わない環境では `npx skills install --frozen-lockfile` でも同
 - **配線ファイル（VCS 追跡対象）**：`.agents/skills.json` と `.agents/hooks.json` のみ `.gitignore` の例外として追跡しています（`.agents/skills/*` は引き続き `skills-lock.json` 管理）。
 - **スキル本体**：`tools/agents/skills/verified-goal/`（`SKILL.md`・`references/principles.md`・`references/verification-matrix.md`・`references/playbooks/`）
 - **フック本体**：
-  - `PreToolUse`（`tools/agents/hooks/pre-tool-guard.ts`）：`git commit/push`・通常 DB / `backups/` の削除・`docker compose down -v`・`gh release --notes` 直接渡しを `deny`、本番デプロイ（`deploy-prod.sh` / `compose.prod.yaml`）・`tailscale serve/funnel`・`gh release` 操作・破壊的 `jj` 操作を `force_ask` で自動防御します。
+  - `PreToolUse`（`tools/agents/hooks/pre-tool-guard.ts`）：`git commit/push`・通常 DB / `backups/` の削除・`docker compose down -v`・`gh release --notes` 直接渡し・**未コミット／バージョン不一致／未 push／GitHub Actions CI 未通過コミットへの `gh release create`** を `deny`、本番デプロイ（`deploy-prod.sh` / `compose.prod.yaml`）・`tailscale serve/funnel`・CI 通過済み `gh release` 操作・`jj tag set/delete`・破壊的 `jj` 操作を `force_ask` で自動防御します。
   - `Stop`（`tools/agents/hooks/stop-verify-gate.ts`）：コード変更がある場合に `bun run check`、UI 変更時の `test-results/.last-run.json` 鮮度・合否、API 変更時の `docs/openapi.json` 鮮度を自動検証します（変更なし・ドキュメント／画像のみ・異常終了・バックグラウンド稼働中は即スルー、同一差分の連続差し戻しは最大 2 回まで）。
 - **一時無効化**：緊急時のみ `.agents/hooks.json` の対象フックに `"enabled": false` を設定し、作業後に元へ戻します。
 
@@ -152,7 +152,7 @@ React / Vite、Konsta UI / Tailwind CSSで画面を作り、Fastify 5 / TypeBox�
 
 `bun run check` はLint・整形・型チェック・単体/APIテストをまとめて実行します。Oxlintはコードの誤りとReact Hooks、ESLint＋Stylisticは可読性、Prettierは整形を担当します。`bun run lint:fix` はこの順で自動修正するため、実行後に差分を確認してください。
 
-`bun run check:release` は、`bun run check`・`bun run build`・`docs/openapi.json` 差分検査・バージョン表記一致検査（`package.json` / `README.md` / `android/app/build.gradle` / `docs/openapi.json`）・README 用画像の存在と鮮度チェック・`bun run test:ui` を一括実行します。GitHub Actions（`.github/workflows/ci.yml`）でも `main` 向け PR・リリースタグ（`v*`）の push・手動実行時に同じ検証が実行されます。
+`bun run check:release` は、`bun run check`・`bun audit --prod`・`bun run build`・`docs/openapi.json` 差分検査・バージョン表記一致検査（`package.json` / `README.md` / `android/app/build.gradle` / `docs/openapi.json`）・README 用画像の存在と鮮度チェック・`bun run test:ui` を一括実行します。GitHub Actions（`.github/workflows/ci.yml`）でも `main` への push・`main` 向け PR・リリースタグ（`v*`）の push・手動実行時に同じ検証が実行されます。リリース公開は必ず `main` push 後の CI 通過を確認してから実行します。
 
 UI や主要導線を変更したリリース前には、`bun run build` のあとに次を実行して `docs/images/hero-light.png`・`docs/images/hero-dark.png`・`docs/images/demo-workflow.gif` を再生成できます（一時テスト用 SQLite を使うため、通常利用の `data/workout.db` には影響しません）。
 
@@ -202,6 +202,9 @@ gh release view vX.Y.Z --json body
    - `backend/db/` または `frontend/src/lib/inMemoryApiEngine.ts` / `localQueries.ts` を変更した際は、`tests/query-adapter-parity.test.ts` で両アダプタの出力一致を確認し、ローカル保存モードのブラウザ E2E を維持する。
 6. **UI・CSS・ルーティング変更時の E2E 必須化とリリース前ゲート**
    - UI や状態接続部に触れた変更では `bun run check` のみで完了とせず、必ず `bun run test:ui`（リリース前・push 前は `bun run check:release`）を通過させる。
+7. **クリーン環境・CI 先行確認（教訓: v1.9.0 未ビルド時 404 欠落と SW による E2E ルートバイパス）**
+   - サーバーの 404 ハンドラなど API 契約は `dist/` 未生成環境（CI 初回テスト・開発 API 単体起動）でも成立することを回帰テストで固定し、Playwright E2E は `playwright.config.ts` で `serviceWorkers: 'block'` を共通適用して SW の `clients.claim()` による `page.route()` バイパスを防ぐ。
+   - タグ作成・GitHub Release 公開は必ず `main` push 後の GitHub Actions CI（`ci.yml`）成功を確認してから実行する（`pre-tool-guard.ts` が未通過コミットへの `gh release create` を `deny` で阻止）。
 
 機能と受入条件は[要件定義書](requirements.md)、画面と外部仕様は[基本設計書](basic-design.md)、内部処理とデータ形式は[詳細設計書](detailed-design.md)を参照してください。モジュールの責務は[ソース構成](architecture.md)、変更時の約束は[開発ガイド](../AGENTS.md)に記載しています。アプリのバージョンは `package.json` を正本とし、APIの `/api/v1/` とバックアップの `schema_version` は別に管理します。
 
@@ -270,6 +273,7 @@ ENV_FILE=/opt/workout-log/.env sh tools/deploy-prod.sh
 ```
 
 - `compose.prod.yaml` は `WORKOUT_ALLOWED_ORIGINS` の必須化と `WORKOUT_REQUIRE_ALLOWED_ORIGINS=true` を有効化し、設定漏れによるサイレント起動（全リクエスト 403）を防ぎます。
+- `tools/deploy-prod.sh` は既定の Compose プロジェクト名を `workout-log`（`-p workout-log`）に固定してリリースディレクトリ切替時の別ボリューム作成事故を防ぎ、起動後に永続ボリューム接続・非 root 稼働・稼働 API バージョン・`Host` ヘッダー疎通・不正 `Host` / Funnel 拒否を一括検証します。
 - コンテナの `healthcheck`（`backend/healthcheck.ts`）は、`WORKOUT_ALLOWED_ORIGINS` が設定されている場合、その各オリジンの `Host` ヘッダーで `/api/v1/health` が `200` を返すことを検証します（未設定のローカル単体起動時のみ `127.0.0.1` で検証）。
 - 公開 URL 自体への疎通も確認したい場合は `VERIFY_PUBLIC_ORIGIN=1 ENV_FILE=/opt/workout-log/.env sh tools/deploy-prod.sh` を使用します。
 - 最終イメージには `bun install --frozen-lockfile --production` で実行用依存のみを同梱します。
@@ -313,7 +317,7 @@ bun run android:release
 bun run android:open
 ```
 
-- `tools/build-android.mjs` は `VITE_ANDROID_APP=true`・`VITE_BASE_PATH=./` でフロントエンドをビルドし、`cap sync android` を実行します。`--apk` で `assembleDebug`、`--release` で `assembleRelease`（R8 最適化・リソース縮小・署名）を実行します。
+- `tools/build-android.ts` は `VITE_ANDROID_APP=true`・`VITE_BASE_PATH=./` でフロントエンドをビルドし、`cap sync android` を実行します。`--apk` で `assembleDebug`、`--release` で `assembleRelease`（R8 最適化・リソース縮小・署名）を実行します。JDK は `JAVA_HOME` や Android Studio 同梱 JBR 等の候補から **JDK 21 以上** を自動選択するため、ホストの既定 `JAVA_HOME` が古い版を指していても切り替わります。
 - Release 署名には `android/keystore.properties`（Git 管理外）または環境変数 `ANDROID_KEYSTORE_PATH` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD` を使用します。秘密鍵（`.jks`）とパスワードはリポジトリへ含めず、手元の安全な場所へバックアップしてください。
 - サーバー接続モードでは `CapacitorHttp` 経由でリクエストするため、既存サーバー側の `WORKOUT_ALLOWED_ORIGINS` 設定やセキュリティ制約を緩める必要はありません。
 - Web 本番ビルド（`bun run build`）や GitHub Pages デモ版ビルド（`bun run build:pages`）へ影響を与えないため、Android ビルド後にローカルサーバーをそのまま起動する場合は `bun run build` で Web 向け `dist/` を再生成してください。

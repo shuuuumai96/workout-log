@@ -13,11 +13,12 @@ description: >-
 ## 実行パイプライン
 
 1. **自動分類（Playbook 選択）**
-   依頼内容を次の 4 種類に分類し、該当ファイルを読みます（複合する場合は主目的から順に適用）。
+   依頼内容を次の 5 種類に分類し、該当ファイルを読みます（複合する場合は主目的から順に適用）。
    - 新機能・仕様追加 → [references/playbooks/feature.md](references/playbooks/feature.md)
    - 不具合・回帰修正 → [references/playbooks/bug-fix.md](references/playbooks/bug-fix.md)
    - 構造整理・重複削減 → [references/playbooks/refactor.md](references/playbooks/refactor.md)
    - UI・操作性・見た目改善 → [references/playbooks/ui-polish.md](references/playbooks/ui-polish.md)
+   - リリース・タグ公開 → [references/playbooks/release.md](references/playbooks/release.md)
 
 2. **原則と境界の確認**
    [references/principles.md](references/principles.md) の 8 原則を判断基準にします。
