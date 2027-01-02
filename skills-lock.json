@@ -1,8 +1,8 @@
 {
   "skills": {
     "apple-design": {
-      "commit": "8191efe18fc813cc77854c0b7dc10960d18130fa",
-      "computedHash": "431b1fa8b7046af942eaaaaf4875ba635c0376b576e526e6f64721a1fbd2f9e0",
+      "commit": "f5ea3bc7340940483154e298c5c30905bad43b94",
+      "computedHash": "d1286bfd40bb6612bda04ae5d3bdc9dcbafe13980e97d5e721b076a7b90942ad",
       "skillPath": "skills/apple-design/SKILL.md",
       "source": "emilkowalski/skills",
       "sourceType": "github"
@@ -22,8 +22,8 @@
       "sourceType": "github"
     },
     "impeccable": {
-      "commit": "4216d6b1d942f86182a098b63badabaff4019138",
-      "computedHash": "15cf2d33fb76c6778f85707788206038de0a85d522e0469fd215100c5390c454",
+      "commit": "a4c486206b5f17c7aab885bc314046352c62877a",
+      "computedHash": "48b10cd4340170104779e01ccabc54210976cf2366c556a0ec31e91275e3b20a",
       "skillPath": ".agents/skills/impeccable/SKILL.md",
       "source": "pbakaus/impeccable",
       "sourceType": "github"
@@ -36,8 +36,8 @@
       "sourceType": "github"
     },
     "mobile-native": {
-      "commit": "3ee2f065beba5b627beba0217d79d17b9c2a8423",
-      "computedHash": "6f92ddd89e79fea825c1ad99fccb9eba5fb031bf9f492f55ed0bf700bc8db0c9",
+      "commit": "f5ea3bc7340940483154e298c5c30905bad43b94",
+      "computedHash": "7f7a4286b748c20bbf47d78840b3912d79de164531e154f38134158911d23e11",
       "skillPath": "skills/mobile-native/SKILL.md",
       "source": "emilkowalski/skills",
       "sourceType": "github"
