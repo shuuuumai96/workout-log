@@ -154,10 +154,15 @@ function assertReadmeImagesReady() {
 }
 
 const skipE2e = process.argv.includes('--skip-e2e');
+const skipAudit = process.argv.includes('--skip-audit');
 const openapiPath = resolve(ROOT_DIR, 'docs/openapi.json');
 const openapiBefore = readFileSync(openapiPath, 'utf8');
 
 runCommand('check', ['bun', 'run', 'check']);
+if (!skipAudit) {
+  runCommand('audit:prod', ['bun', 'audit', '--prod']);
+}
+
 runCommand('build', ['bun', 'run', 'build']);
 
 const openapiAfter = readFileSync(openapiPath, 'utf8');
