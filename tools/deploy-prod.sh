@@ -5,6 +5,7 @@ set -eu
 # リリースディレクトリ切替時にも環境変数が失われないよう、共有 .env を明示指定して起動する。
 
 ENV_FILE="${ENV_FILE:-/opt/workout-log/.env}"
+COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-workout-log}"
 APP_PORT="${PORT:-3000}"
 VERIFY_PUBLIC_ORIGIN="${VERIFY_PUBLIC_ORIGIN:-0}"
 
@@ -24,12 +25,33 @@ if [ -z "${WORKOUT_ALLOWED_ORIGINS:-}" ]; then
   exit 1
 fi
 
-echo "==> コンテナをビルド・起動します (env: $ENV_FILE)"
+echo "==> コンテナをビルド・起動します (project: $COMPOSE_PROJECT_NAME, env: $ENV_FILE)"
 docker compose \
+  -p "$COMPOSE_PROJECT_NAME" \
   -f compose.yaml \
   -f compose.prod.yaml \
   --env-file "$ENV_FILE" \
   up --build -d --wait
+
+CONTAINER_NAME="${COMPOSE_PROJECT_NAME}-workout-log-1"
+EXPECTED_VOLUME="${COMPOSE_PROJECT_NAME}_workout-data"
+MOUNTED_VOLUMES=$(docker inspect "$CONTAINER_NAME" --format '{{range .Mounts}}{{.Name}} {{end}}')
+case " $MOUNTED_VOLUMES " in
+  *" $EXPECTED_VOLUME "*)
+    echo "  OK: 永続ボリューム接続を確認 ($EXPECTED_VOLUME)"
+    ;;
+  *)
+    echo "エラー: 期待する永続ボリューム ($EXPECTED_VOLUME) がマウントされていません: $MOUNTED_VOLUMES" >&2
+    exit 1
+    ;;
+esac
+
+CONTAINER_UID=$(docker exec "$CONTAINER_NAME" id -u)
+if [ "$CONTAINER_UID" = "0" ]; then
+  echo "エラー: コンテナが root (uid=0) で動作しています。" >&2
+  exit 1
+fi
+echo "  OK: 非 root ユーザーで稼働中 (uid=$CONTAINER_UID)"
 
 echo "==> 許可オリジンの Host ヘッダーでヘルスチェックを実行します"
 OLD_IFS="$IFS"
@@ -90,4 +112,6 @@ if [ "$funnel_status" != "403" ]; then
   exit 1
 fi
 
+running_version=$(curl -sS -H "Host: $FIRST_HOST" "http://127.0.0.1:${APP_PORT}/api/v1/openapi.json" | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+echo "  OK: 稼働 API バージョン=${running_version:-unknown}"
 echo "デプロイと疎通チェックが完了しました。"
